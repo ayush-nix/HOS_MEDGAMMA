@@ -1,0 +1,16 @@
+__pycache__/
+base.pt/
+venv/
+.python-version
+.env
+ds_models/
+*.pt
+*.pth
+*.bin
+*.model
+*.pyc
+.venv/
+*__init__.py
+*tar
+output/
+.DS_Store

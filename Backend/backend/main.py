@@ -1,0 +1,111 @@
+from fastapi_offline import FastAPIOffline
+from contextlib import asynccontextmanager
+from fastapi.middleware.cors import CORSMiddleware
+
+from api.v1.api_router import api_router
+from core.config import settings
+from db.connection import connect_to_mongo, close_mongo_connection
+from db.session import engine, Base
+# from core.model_loader import preload_models, MODELS_TO_PRELOAD
+
+from fastapi import HTTPException, Form
+from fastapi.responses import FileResponse
+from fastapi.middleware.cors import CORSMiddleware
+import os
+
+@asynccontextmanager
+async def lifespan(app: FastAPIOffline):
+    # PostgreSQL: Create tables
+    try:
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
+            print("PostgreSQL tables created")
+    except Exception as e:
+        print(f"PostgreSQL init failed: {e}")
+
+    # MongoDB: Connect
+    try:
+        await connect_to_mongo()
+        print(" MongoDB connected")
+    except Exception as e:
+        print(f"MongoDB connection failed: {e}")
+
+    # Preload ML models into VRAM
+    # try:
+    #     await preload_models(MODELS_TO_PRELOAD)
+    #     print("Model preloading completed")
+    # except Exception as e:
+    #     print(f"Model preloading warning: {e}")
+
+    yield
+
+    try:
+        await close_mongo_connection()
+        print("MongoDB connection closed")
+    except Exception as e:
+        print(f"Error closing MongoDB: {e}")
+
+
+app = FastAPIOffline(
+    title=settings.PROJECT_NAME,
+     lifespan=lifespan
+)
+
+# CORS
+origins = ["http://localhost:3000", "http://127.0.0.1:3000","https://iam2.army.mil"]
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=origins,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+app.include_router(api_router)
+
+APP_FILE_MAP = {
+    'Chitra AI': r'standalone/Psychological_App.tar',
+    'Document Query': r'standalone/AI_Doc_App.tar',
+    'Psychological Assessment': r'standalone/Psychological_App.tar',
+    'Medical Assessment': r'standalone/Medical_App.tar',
+    'News Aggregator': r'standalone/news-agg.zip'
+    # 'Virtual Clerk': r'C:\Users\Idex\Desktop\standalone\Psychological_App.tar',
+    # 'AI File Organiser': r'C:\Users\Idex\Desktop\standalone\AI_Doc_App.tar',
+    # 'X Face': r'C:\Users\Idex\Desktop\standalone\Psychological_App.tar',
+    # 'Avekshan': r'C:\Users\Idex\Desktop\standalone\AI_Doc_App.tar',
+    # 'RDDS': r'C:\Users\Idex\Desktop\standalone\Medical_App.tar',
+    # 'VTS': r'C:\Users\Idex\Desktop\standalone\Psychological_App.tar',
+}
+
+HELPBOOK_FILENAME = "EKAM Helpbook.docx"
+HELPBOOK_PATH = os.path.join(os.path.dirname(__file__), "help", HELPBOOK_FILENAME)
+
+@app.get("/helpbook/download")
+async def download_app():
+    return FileResponse(
+        path=HELPBOOK_PATH,
+        filename=HELPBOOK_FILENAME,
+        media_type='application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+    )
+
+@app.post("/download")
+async def download_app(app: str = Form(...)):
+    """Download app file by name sent in FormData"""
+    if not app:
+        raise HTTPException(status_code=400, detail="App name is required")
+    
+    file_path = APP_FILE_MAP.get(app)
+    print("==================================================standalone==============================================")
+    if not file_path:
+        raise HTTPException(status_code=404, detail="App not found")
+    
+    if not os.path.exists(file_path):
+        raise HTTPException(status_code=404, detail="File not found")
+    
+    filename = os.path.basename(file_path)
+    print(filename)
+    return FileResponse(
+        path=file_path,
+        filename=filename,
+        media_type='application/x-tar'
+    )

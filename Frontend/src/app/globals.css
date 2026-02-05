@@ -1,0 +1,607 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* :root {
+  --background: #ffffff;
+  --foreground: #171717;
+  --secondary: 267 46% 95%;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+@media (prefers-color-scheme: light) {
+  :root {
+    --background: #0a0a0a;
+    --foreground: #ededed;
+    --card: 0 0% 100%;
+    --card-foreground: 222.2 84% 4.9%;
+
+    --popover: 0 0% 100%;
+    --popover-foreground: 222.2 84% 4.9%;
+
+    --primary: 265 40% 50%;
+    --primary-foreground: 210 40% 98%;
+
+    --secondary: 267 46% 95%;
+    --secondary-foreground: 222.2 47.4% 11.2%;
+
+    --muted: 210 40% 96.1%;
+    --muted-foreground: 215.4 16.3% 46.9%;
+
+    --accent: 210 40% 96.1%;
+    --accent-foreground: 222.2 47.4% 11.2%;
+
+    --destructive: 0 84.2% 60.2%;
+    --destructive-foreground: 210 40% 98%;
+
+    --border: 214.3 31.8% 91.4%;
+    --input: 214.3 31.8% 91.4%;
+    --ring: 265 40% 50%;
+
+    --radius: 0.75rem;
+
+    --sidebar-background: 0 0% 98%;
+    --sidebar-foreground: 240 5.3% 26.1%;
+    --sidebar-primary: 240 5.9% 10%;
+    --sidebar-primary-foreground: 0 0% 98%;
+    --sidebar-accent: 240 4.8% 95.9%;
+    --sidebar-accent-foreground: 240 5.9% 10%;
+    --sidebar-border: 220 13% 91%;
+    --sidebar-ring: 217.2 91.2% 59.8%;
+  }
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: Arial, Helvetica, sans-serif;
+} */
+
+@layer base {
+  :root {
+    --background: 240 33% 99%;
+    --foreground: 222.2 84% 4.9%;
+
+    --card: 0 0% 100%;
+    --card-foreground: 222.2 84% 4.9%;
+
+    --popover: 0 0% 100%;
+    --popover-foreground: 222.2 84% 4.9%;
+
+    --primary: 78 39% 35%;
+    --primary-foreground: 0 0% 98%;
+
+    --secondary: 78 25% 92%;
+    --secondary-foreground: 78 39% 25%;
+
+    --muted: 210 40% 96.1%;
+    --muted-foreground: 215.4 16.3% 46.9%;
+
+    --accent: 78 25% 95%;
+    --accent-foreground: 78 39% 25%;
+
+    --destructive: 0 84.2% 60.2%;
+    --destructive-foreground: 210 40% 98%;
+
+    --border: 214.3 31.8% 91.4%;
+    --input: 214.3 31.8% 91.4%;
+    --ring: 78 39% 35%;
+
+    --radius: 0.75rem;
+
+    --sidebar-background: 0 0% 98%;
+    --sidebar-foreground: 240 5.3% 26.1%;
+    --sidebar-primary: 240 5.9% 10%;
+    --sidebar-primary-foreground: 0 0% 98%;
+    --sidebar-accent: 240 4.8% 95.9%;
+    --sidebar-accent-foreground: 240 5.9% 10%;
+    --sidebar-border: 220 13% 91%;
+    --sidebar-ring: 217.2 91.2% 59.8%;
+  }
+
+  .dark {
+    --background: 140 35% 6%;
+    --foreground: 210 40% 95%;
+
+    --card: 140 30% 10%;
+    --card-foreground: 210 40% 95%;
+
+    --popover: 140 30% 10%;
+    --popover-foreground: 210 40% 95%;
+
+    --primary: 78 55% 50%;
+    --primary-foreground: 0 0% 98%;
+
+    --secondary: 140 25% 18%;
+    --secondary-foreground: 78 40% 85%;
+
+    --muted: 140 20% 18%;
+    --muted-foreground: 215 25% 70%;
+
+    --accent: 140 25% 18%;
+    --accent-foreground: 78 40% 85%;
+
+    --destructive: 0 65% 55%;
+    --destructive-foreground: 210 40% 98%;
+
+    --border: 140 20% 25%;
+    --input: 140 20% 25%;
+    --ring: 78 55% 50%;
+
+    --sidebar-background: 140 35% 6%;
+    --sidebar-foreground: 78 30% 88%;
+    --sidebar-primary: 78 55% 50%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 140 25% 15%;
+    --sidebar-accent-foreground: 78 30% 88%;
+    --sidebar-border: 140 20% 20%;
+    --sidebar-ring: 78 55% 50%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply bg-background text-foreground font-sans transition-colors duration-300;
+  }
+
+  /* Dark theme background image */
+  .dark body {
+    background-image:
+      linear-gradient(rgba(45, 74, 31, 0.85), rgba(206, 214, 201, 0.85)),
+      url('/Images/background.jpg');
+    background-size: cover;
+    background-position: center;
+    background-attachment: fixed;
+    background-repeat: no-repeat;
+    opacity: 0.8;
+  }
+
+  /* Smooth theme transitions */
+  * {
+    transition:
+      background-color 0.3s ease,
+      border-color 0.3s ease,
+      color 0.3s ease;
+  }
+
+  .glass-card {
+    @apply backdrop-blur-sm border bg-white/80 border-white/20 shadow-lg;
+  }
+
+  .feature-card {
+    @apply p-6 rounded-xl bg-white shadow-md hover:shadow-lg transition-all duration-300 border border-gray-100;
+  }
+
+  .feature-icon {
+    @apply p-3 rounded-lg text-white mb-4 inline-flex items-center justify-center;
+  }
+
+  .section-title {
+    @apply text-3xl font-bold text-center mb-2 tracking-tight;
+  }
+
+  .section-subtitle {
+    @apply text-lg text-muted-foreground text-center mb-10 max-w-3xl mx-auto;
+  }
+
+  .opacity-0 {
+    opacity: 0;
+  }
+}
+
+/* Enhanced Color Palette - Light Theme */
+:root {
+  /* Primary navigation colors */
+  --nav-bg: #013311;
+  --nav-text: #ffffff;
+
+  /* Enhanced army colors - more vibrant and varied */
+  --army-olive: #7cb342;
+  --army-gold: #ffc107;
+  --army-orange: #ff9800;
+  --army-burgundy: #c62828;
+  --army-khaki: #d4af7a;
+  --army-forest: #2e7d32;
+  --army-tan: #bcaaa4;
+  --army-steel: #546e7a;
+  --army-copper: #ff8f00;
+  --arcade-yellow: #ffeb3b;
+
+  /* UI enhancement colors */
+  --accent-blue: #2196f3;
+  --accent-purple: #9c27b0;
+  --accent-teal: #009688;
+  --accent-indigo: #3f51b5;
+
+  --scrollbar-thumb: #7cb342;
+  --scrollbar-thumb-hover: #689f38;
+  --scrollbar-track: #f5f5f5;
+}
+
+.dark {
+  /* Primary navigation colors - same as light theme */
+  --nav-bg: #013311;
+  --nav-text: #ffffff;
+
+  /* Enhanced dark theme colors - vibrant and varied */
+  --army-olive: #8bc34a;
+  --army-gold: #ffd54f;
+  --army-orange: #ffb74d;
+  --army-burgundy: #e53935;
+  --army-khaki: #dcc69d;
+  --army-forest: #43a047;
+  --army-tan: #d7ccc8;
+  --army-steel: #78909c;
+  --army-copper: #ffb300;
+  --arcade-yellow: #ffee58;
+
+  /* UI enhancement colors for dark theme */
+  --accent-blue: #42a5f5;
+  --accent-purple: #ab47bc;
+  --accent-teal: #26a69a;
+  --accent-indigo: #5c6bc0;
+  --accent-cyan: #26c6da;
+  --accent-pink: #ec407a;
+  --accent-lime: #d4e157;
+  --accent-amber: #ffca28;
+
+  --scrollbar-thumb: #8bc34a;
+  --scrollbar-thumb-hover: #ab47bc;
+  --scrollbar-track: #2d2d2d;
+}
+
+.custom-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+}
+
+.custom-scrollbar::-webkit-scrollbar {
+  width: 8px;
+  background: var(--scrollbar-track);
+  border-radius: 8px;
+}
+
+.custom-scrollbar::-webkit-scrollbar-thumb {
+  background: var(--scrollbar-thumb);
+  border-radius: 8px;
+  transition: background 0.2s;
+}
+
+.custom-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: var(--scrollbar-thumb-hover);
+}
+
+/* Indian Army Animated Background */
+.army-background {
+  background: linear-gradient(
+    45deg,
+    var(--army-olive) 0%,
+    var(--army-forest) 25%,
+    var(--army-tan) 50%,
+    var(--army-copper) 75%,
+    var(--army-olive) 100%
+  );
+  background-size: 400% 400%;
+  animation: armyGradientShift 8s ease infinite;
+}
+
+@keyframes armyGradientShift {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+/* Army Badge - Subtle */
+.army-badge {
+  background: linear-gradient(135deg, var(--army-gold), var(--army-orange));
+  box-shadow: 0 4px 12px rgba(139, 105, 20, 0.2);
+  transition: box-shadow 0.3s ease;
+}
+
+.army-badge:hover {
+  box-shadow: 0 6px 16px rgba(139, 105, 20, 0.3);
+}
+
+/* Army Pattern Overlay */
+.army-pattern {
+  background-image: repeating-linear-gradient(
+    45deg,
+    transparent,
+    transparent 2px,
+    rgba(107, 142, 35, 0.1) 2px,
+    rgba(107, 142, 35, 0.1) 4px
+  );
+}
+
+/* Floating Army Elements */
+.army-float {
+  animation: armyFloat 6s ease-in-out infinite;
+}
+
+@keyframes armyFloat {
+  0%,
+  100% {
+    transform: translateY(0px) rotate(0deg);
+  }
+  33% {
+    transform: translateY(-10px) rotate(2deg);
+  }
+  66% {
+    transform: translateY(-5px) rotate(-1deg);
+  }
+}
+
+/* Enhanced Army Themed Gradients */
+.army-gradient-primary {
+  background: linear-gradient(135deg, var(--army-olive), var(--army-forest));
+}
+
+.army-gradient-secondary {
+  background: linear-gradient(135deg, var(--army-gold), var(--army-orange));
+}
+
+.army-gradient-tertiary {
+  background: linear-gradient(135deg, var(--army-burgundy), var(--accent-purple));
+}
+
+/* Army Card Styles */
+.army-card {
+  background: rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(107, 142, 35, 0.2);
+  box-shadow: 0 8px 32px rgba(107, 142, 35, 0.1);
+  transition: all 0.3s ease;
+}
+
+.army-card:hover {
+  transform: translateY(-5px);
+  box-shadow: 0 12px 40px rgba(107, 142, 35, 0.2);
+}
+
+/* Rank Stripes - Subtle Static */
+.rank-stripes {
+  background: repeating-linear-gradient(
+    90deg,
+    var(--army-gold) 0px,
+    var(--army-gold) 2px,
+    transparent 2px,
+    transparent 6px
+  );
+  opacity: 0.3;
+}
+
+/* Dark Theme Army Gradients */
+.dark .army-gradient-primary {
+  background: linear-gradient(135deg, var(--army-forest), var(--army-olive));
+}
+
+/* Solid navigation background for both themes */
+.nav-solid-bg {
+  background: var(--nav-bg) !important;
+}
+
+/* Enhanced gradient backgrounds */
+.army-gradient-vibrant {
+  background: linear-gradient(135deg, var(--accent-blue), var(--accent-purple));
+}
+
+.army-gradient-warm {
+  background: linear-gradient(135deg, var(--army-orange), var(--army-copper));
+}
+
+.army-gradient-cool {
+  background: linear-gradient(135deg, var(--accent-teal), var(--accent-indigo));
+}
+
+.dark .army-gradient-secondary {
+  background: linear-gradient(135deg, var(--army-gold), var(--army-copper));
+}
+
+.dark .army-gradient-tertiary {
+  background: linear-gradient(135deg, var(--army-burgundy), var(--army-steel));
+}
+
+.dark .army-background {
+  background: linear-gradient(
+    45deg,
+    var(--army-forest) 0%,
+    var(--army-olive) 25%,
+    var(--army-khaki) 50%,
+    var(--army-copper) 75%,
+    var(--army-forest) 100%
+  );
+}
+
+.dark .army-card {
+  background: rgba(36, 59, 26, 0.6);
+  border: 1px solid rgba(74, 102, 37, 0.6);
+  box-shadow: 0 8px 32px rgba(74, 102, 37, 0.3);
+  backdrop-filter: blur(12px);
+}
+
+.dark .army-card:hover {
+  box-shadow: 0 12px 40px rgba(74, 102, 37, 0.4);
+}
+
+/* Enhanced card backgrounds for dark theme with background image */
+.dark .bg-card {
+  background: rgba(45, 74, 31, 0.8) !important;
+  backdrop-filter: blur(12px);
+  border-color: rgba(107, 142, 35, 0.3);
+}
+
+.dark .bg-card\/90 {
+  background: rgba(45, 74, 31, 0.9) !important;
+  backdrop-filter: blur(16px);
+}
+
+.dark .army-badge {
+  background: linear-gradient(135deg, var(--army-gold), var(--army-copper));
+  box-shadow: 0 4px 12px rgba(166, 122, 23, 0.3);
+}
+
+.dark .army-badge:hover {
+  box-shadow: 0 6px 16px rgba(166, 122, 23, 0.4);
+}
+
+/* Dark theme option styling */
+.dark option {
+  background-color: hsl(var(--background));
+  color: hsl(var(--foreground));
+}
+
+.dark select option {
+  background-color: hsl(var(--background));
+  color: hsl(var(--foreground));
+}
+
+/* Custom Markdown Styling for better readability */
+.markdown-content {
+  @apply text-sm leading-relaxed;
+}
+
+.markdown-content p {
+  @apply mb-4 last:mb-0;
+}
+
+.markdown-content h1,
+.markdown-content h2,
+.markdown-content h3,
+.markdown-content h4,
+.markdown-content h5,
+.markdown-content h6 {
+  @apply font-semibold mb-3 mt-4 first:mt-0;
+}
+
+.markdown-content h1 {
+  @apply text-lg;
+}
+
+.markdown-content h2 {
+  @apply text-base;
+}
+
+.markdown-content h3 {
+  @apply text-sm;
+}
+
+.markdown-content ul,
+.markdown-content ol {
+  @apply mb-4 pl-6;
+}
+
+.markdown-content li {
+  @apply mb-2;
+}
+
+.markdown-content ul li {
+  @apply list-disc;
+}
+
+.markdown-content ol li {
+  @apply list-decimal;
+}
+
+.markdown-content blockquote {
+  @apply border-l-4 border-muted-foreground/30 pl-4 mb-4 italic;
+}
+
+.markdown-content code {
+  @apply bg-muted px-1 py-0.5 rounded text-xs font-mono;
+}
+
+.markdown-content pre {
+  @apply bg-muted p-3 rounded mb-4 overflow-x-auto;
+}
+
+.markdown-content pre code {
+  @apply bg-transparent p-0;
+}
+
+.markdown-content strong {
+  @apply font-semibold;
+}
+
+.markdown-content em {
+  @apply italic;
+}
+
+.markdown-content hr {
+  @apply border-muted-foreground/30 my-6;
+}
+
+/* Table styles for GitHub Flavored Markdown */
+.markdown-content table {
+  @apply w-full border-collapse border border-muted-foreground/30 mb-4 text-sm;
+}
+
+.markdown-content th,
+.markdown-content td {
+  @apply border border-muted-foreground/30 px-3 py-2 text-left;
+}
+
+.markdown-content th {
+  @apply bg-muted font-semibold;
+}
+
+.markdown-content tr:nth-child(even) {
+  @apply bg-muted/50;
+}
+
+.markdown-content tr:hover {
+  @apply bg-muted/70 transition-colors;
+}
+
+/* Responsive table wrapper */
+.markdown-content table {
+  @apply overflow-x-auto block whitespace-nowrap;
+}
+
+@media (min-width: 640px) {
+  .markdown-content table {
+    @apply table whitespace-normal;
+  }
+}
+
+/* HTML elements support for rehype-raw */
+.markdown-content br {
+  @apply block mb-2;
+}
+
+.markdown-content span {
+  @apply inline;
+}
+
+.markdown-content div {
+  @apply block;
+}
+
+/* Ensure table cells with HTML content render properly */
+.markdown-content td br,
+.markdown-content th br {
+  @apply inline;
+  line-height: 1.2;
+}
+
+/* Better spacing for HTML content in tables */
+.markdown-content table td,
+.markdown-content table th {
+  @apply align-top;
+  line-height: 1.4;
+}

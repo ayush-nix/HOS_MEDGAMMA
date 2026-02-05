@@ -1,0 +1,9 @@
+fastapi
+uvicorn
+python-multipart
+pdf2docx
+docx2pdf
+pillow
+pikepdf
+PyMuPDF==1.22.5
+fastapi_offline

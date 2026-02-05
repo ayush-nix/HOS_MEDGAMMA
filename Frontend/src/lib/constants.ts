@@ -1,0 +1,138 @@
+// Base URL - dynamically resolved from browser location
+export const URL = typeof window !== "undefined" ? window.location.origin : "";
+
+// auth
+export const login = "/api/v1/auth/login";
+export const me = "/api/v1/auth/me";
+
+// voice-to-text (routed via Nginx)
+export const voiceToText = "/api/speech-to-text/api/speech-to-text/";
+
+// text-to-speech (routed via Nginx)
+export const textToVoice = "/api/text-to-speech/synthesize/text";
+export const textToVoiceFile = "/api/text-to-speech/synthesize/file";
+
+// translation (routed via Nginx)
+export const mltText = '/api/backend/translate-text';
+export const mltFile = '/api/backend/translate-file';
+
+// doc-query (via backend app)
+export const uploadDocument = "/upload";
+export const previewDoc = "/api/backend/preview";
+export const createChat = "/api/backend/create";
+export const deleteFile = "/api/backend/delete-file";
+
+// presentation generator (pptx service via Nginx)
+export const presentationGenerator = "/api/pptx/generate-content";
+export const regenerateSlide = "/api/pptx/regenerate-slide";
+export const createPPT = "/api/pptx/create-pptx";
+export const clearSessionEndpoint = "/api/backend/clear-session";
+
+// doc-generator (routed via Nginx)
+export const generateDocumentPrompt = "/api/doc-generator/generate";
+export const convertPdfToDoc = "/api/doc-generator/convert";
+
+// sop-compendium (via backend app)
+export const createSOPChat = "/api/backend/sop/chats/create";
+export const updateSOPFeedback = "/api/backend/sop/feedback/update";
+
+// LLM-chat (via backend app)
+export const getModels = "/api/backend/models/";
+export const createChatSession = "/api/backend/new_chat";
+export const getChatResponse = "/api/backend/query";
+export const getChatResponseStream = "/api/backend/query/stream";
+export const chatHistory = "/api/backend/history/";
+export const deleteChat = "/api/backend/delete";
+
+// mil bots admin (sop-compendium via backend app)
+export const createMILBot = "/api/backend/sop/domains";
+export const updateMILBot = "/api/backend/sop/domains";
+export const getMILBotDetails = (domainName: string) =>
+  `/api/backend/sop/domains/details/${encodeURIComponent(domainName)}`;
+export const getPublishedCategories = "/api/backend/sop/domains/published";
+export const getUnpublishedCategories = "/api/backend/sop/domains/unpublished";
+export const deleteDomain = "/api/backend/sop/domains/delete";
+export const deleteMILBotFile = "/api/backend/sop/domains/files/remove";
+export const publishMILBot = "/api/backend/sop/domains/publish";
+export const deleteCategory = "/api/backend/sop/categories/delete";
+export const addFileToMILBot = "/api/backend/sop/domains/files/upload";
+export const addFileToPublishedMILBot =
+  "/api/backend/sop/domains/files/upload-published";
+export const downloadFile = "/api/backend/sop/domains/files/download";
+export const deleteFileFromPublishedMILBot =
+  "/api/backend/sop/domains/files/delete";
+export const deleteFileFromUnpublishedMILBot =
+  "/api/backend/sop/domains/files/remove";
+export const addFileToUnpublishedMILBot =
+  "/api/backend/sop/domains/files/upload-published";
+export const getSummaryMILBot = "/api/backend/sop/domains/summary";
+export const getSummaryOfMILBot = "/api/backend/sop/domains/summary";
+export const assignSubadmin = "/api/backend/sop/domains/subadmins/assign";
+export const removeSubadmin = "/api/backend/sop/domains/subadmins/remove";
+export const listSubadmins = "/api/backend/sop/domains"; // + /{domain}/subadmins
+export const getMyDomains = "/api/backend/sop/domains/my-domains";
+export const getAllUsers = "/api/v1/auth/all_users";
+export const unpublishMILBot = "/api/backend/sop/domains/unpublish";
+// doc-generator session (routed via Nginx)
+export const getGeneratedDOC = "/api/doc_generator/soc/session";
+export const startSocSession = "/api/doc_generator/soc/start-session"
+
+// service-letter (routed via Nginx)
+export const startServiceLetterSession = "/api/service-letter/start-session";
+export const serviceLetterChat = "/api/service-letter/chat";
+export const generateServiceLetter = "/api/service-letter/generate-letter";
+export const saveSenderInfo = "/api/service-letter/sender-info"
+export const getLatestSenderInfo = "/api/service-letter/sender-info/latest"
+
+
+// soc-simple (routed via Nginx)
+export const startSocSimpleSession = "/api/soc-simple/start-session";
+export const socSimpleChat = "/api/soc-simple/chat";
+export const generateSocSimple = "/api/soc-simple/generate-soc";
+
+// ocr (routed via Nginx)
+export const getOcrResponse = "/api/ocr/ocr";
+
+// summariser (routed via Nginx)
+export const getDocSummary = '/api/backend/summarise';
+
+// utilities (routed via Nginx)
+export const pdfToWord = "/api/utilities/convert/pdf-to-docx";
+export const wordToPdf = "/api/utilities/convert/docx-to-pdf";
+export const protectPdf = "/api/utilities/pdf/add-password";
+export const compressPdf = "/api/utilities/pdf/compress";
+export const mergePdf = "/api/utilities/pdf/merge";
+export const pdfToJpeg = "/api/utilities/convert/pdf-to-jpeg";
+export const jpegToPdf = "/api/utilities/convert/jpeg-to-pdf";
+export const pptToPdf = "/api/utilities/convert/ppt-to-pdf";
+
+//Download app
+export const downloadApplication = "/api/backend/download";
+
+
+//logger
+export const getAllLogs = '/api/logger/get-all-logs'
+export const getLogs = '/api/logger/filtered-logs'
+export const getAllUsersLogger = '/api/logger/get-all-users'
+export const getActiveUsers = '/api/v1/auth/daily_active_users'
+export const getTotalActiveUsers = '/api/v1/auth/total_active_users'
+//Chat Admin
+export const chatAdminUpload = "/api/backend/chat-admin/upload"
+export const chatAdminDocuments = "/api/backend/chat-admin/documents"
+export const chatAdminDeleteDocument =  "api/backend/chat-admin/documents"
+export const chatAdminDownloadDocument = "api/backend/chat-admin/documents"
+
+
+export const messagesEndpoint = "/api/v1/messages/"
+
+//feedback
+export const submitFeedback = '/api/backend/feedback/submit'
+export const getFeedback = '/api/backend/feedback/get'
+export const updateFeedback = (id: number) => `/api/backend/feedback/${id}`
+export const updateFeedbackStatus = (id: number) => `/api/backend/feedback/${id}/status`
+export const replyToFeedback = (id: number) => `/api/backend/feedback/${id}/reply`
+export const getMyFeedback = '/api/backend/feedback/my-feedback'
+export const downloadAttachment = (feedbackId: number, storedFilename: string) => `/api/backend/feedback/${feedbackId}/attachments/${storedFilename}`
+
+// Helpbook
+export const downloadHelpbook = "/api/backend/helpbook/download"; 

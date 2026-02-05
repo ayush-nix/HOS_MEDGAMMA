@@ -1,0 +1,13 @@
+.textLayer {
+    font-family: sans-serif;
+    line-height: 1;
+    opacity: 0.2;
+  }
+  
+  .textLayer span {
+    position: absolute;
+    white-space: pre;
+    cursor: text;
+    transform-origin: 0% 0%;
+  }
+  

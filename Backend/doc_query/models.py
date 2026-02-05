@@ -1,0 +1,18 @@
+"""Pydantic models for AI document query service."""
+from typing import Optional, List
+from pydantic import BaseModel
+
+class QueryRequest(BaseModel):
+    """Request model for document queries."""
+    user_id: str
+    session_id: str
+    query: str
+    history: Optional[List[str]] = []
+
+
+class SessionSummaryResponse(BaseModel):
+    """Response model for session summary and questions."""
+    user_id: str
+    session_id: str
+    summary: str
+    suggested_questions: List[str]

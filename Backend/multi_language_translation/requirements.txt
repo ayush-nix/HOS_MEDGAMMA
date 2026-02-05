@@ -1,0 +1,30 @@
+
+# fastapi
+fastapi==0.115.14
+uvicorn==0.35.0
+python-multipart==0.0.20
+structlog
+
+# Core Translation Dependencies
+torch>=2.0.0
+transformers>=4.30.0
+sentencepiece>=0.1.99
+sacremoses>=0.0.53
+git+https://github.com/VarunGumma/IndicTransToolkit.git
+regex
+tqdm
+numpy<2.0.0
+
+# File Processing Dependencies
+PyMuPDF>=1.23.0        # PDF text extraction and processing
+python-docx>=0.8.11    # Word document processing  
+Pillow>=9.0.0          # Image processing for OCR
+pytesseract>=0.3.10    # OCR for scanned documents
+
+# Data Processing 
+pandas>=1.5.0          # Enhanced CSV and data processing
+
+# Enhanced PDF and Image Processing
+Pillow>=10.0.0         # Advanced image processing for OCR
+langchain-community>=0.2.0
+langchain-ollama>=0.1.0

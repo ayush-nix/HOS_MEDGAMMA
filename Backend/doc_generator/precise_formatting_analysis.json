@@ -1,0 +1,3772 @@
+{
+  "page_setup": {
+    "left_margin": 0.8,
+    "right_margin": 0.5,
+    "top_margin": 0.5,
+    "bottom_margin": 0.5,
+    "page_width": 8.268055555555556,
+    "page_height": 11.693055555555556
+  },
+  "paragraphs": [
+    {
+      "index": 0,
+      "full_text": "STATEMENT OF CASE FOR [HEADING] OUT OF [ENTER GRANT] (SER NO xxxxx)",
+      "alignment": "CENTER (1)",
+      "space_before": null,
+      "space_after": null,
+      "line_spacing": 1.0,
+      "left_indent": null,
+      "first_line_indent": null,
+      "runs": [
+        {
+          "index": 0,
+          "text": "STATEMENT OF CASE FOR ",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 1,
+          "text": "[HEADING]",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 2,
+          "text": " ",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 3,
+          "text": "OUT OF ",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 4,
+          "text": "[ENTER GRANT]",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 5,
+          "text": " (SER NO ",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 6,
+          "text": "xxxxx",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 7,
+          "text": ")",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        }
+      ]
+    },
+    {
+      "index": 1,
+      "full_text": "",
+      "alignment": "CENTER (1)",
+      "space_before": null,
+      "space_after": null,
+      "line_spacing": 1.0,
+      "left_indent": null,
+      "first_line_indent": null,
+      "runs": []
+    },
+    {
+      "index": 2,
+      "full_text": "",
+      "alignment": "CENTER (1)",
+      "space_before": null,
+      "space_after": null,
+      "line_spacing": 1.0,
+      "left_indent": null,
+      "first_line_indent": null,
+      "runs": []
+    },
+    {
+      "index": 3,
+      "full_text": "Unit/Directorate/Office initiating the SoC.  [ENTER DETAILS].",
+      "alignment": "JUSTIFY (3)",
+      "space_before": null,
+      "space_after": 6.0,
+      "line_spacing": 1.5,
+      "left_indent": null,
+      "first_line_indent": null,
+      "runs": [
+        {
+          "index": 0,
+          "text": "Unit/Directorate",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 1,
+          "text": "/Office initiating the SoC",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 2,
+          "text": ".",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 3,
+          "text": "  ",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 4,
+          "text": "[ENTER DETAILS]",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 5,
+          "text": ".",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        }
+      ]
+    },
+    {
+      "index": 4,
+      "full_text": "Name of the item(s)/ Service being Procured.   The case refers to [ENTER THROUGH AI].",
+      "alignment": "JUSTIFY (3)",
+      "space_before": null,
+      "space_after": 6.0,
+      "line_spacing": 1.5,
+      "left_indent": null,
+      "first_line_indent": null,
+      "runs": [
+        {
+          "index": 0,
+          "text": "Name of ",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 1,
+          "text": "the ",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 2,
+          "text": "i",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 3,
+          "text": "tem",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 4,
+          "text": "(s)/ Service being Procured",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 5,
+          "text": ".   ",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 6,
+          "text": "The case refer",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 7,
+          "text": "s to ",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 8,
+          "text": "[ENTER ",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 9,
+          "text": "THROUGH AI",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 10,
+          "text": "]",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 11,
+          "text": ".",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        }
+      ]
+    },
+    {
+      "index": 5,
+      "full_text": "Justification for procurement.",
+      "alignment": "None",
+      "space_before": null,
+      "space_after": 6.0,
+      "line_spacing": 1.5,
+      "left_indent": null,
+      "first_line_indent": null,
+      "runs": [
+        {
+          "index": 0,
+          "text": "Justification for procurement",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 1,
+          "text": ".",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        }
+      ]
+    },
+    {
+      "index": 6,
+      "full_text": "Authority for procurement.   The project has been included in [ENTER DETAILS].",
+      "alignment": "JUSTIFY (3)",
+      "space_before": null,
+      "space_after": 6.0,
+      "line_spacing": 1.5,
+      "left_indent": 0.5,
+      "first_line_indent": null,
+      "runs": [
+        {
+          "index": 0,
+          "text": "Authority",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 1,
+          "text": " for procurement",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 2,
+          "text": ".",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 3,
+          "text": " ",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 4,
+          "text": "  ",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 5,
+          "text": "The project has been included in",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 6,
+          "text": " ",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 7,
+          "text": "[ENTER DETAILS]",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 8,
+          "text": ".",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        }
+      ]
+    },
+    {
+      "index": 7,
+      "full_text": "Scaling.   [ENTER DETAILS].",
+      "alignment": "JUSTIFY (3)",
+      "space_before": null,
+      "space_after": 6.0,
+      "line_spacing": 1.5,
+      "left_indent": 0.5,
+      "first_line_indent": null,
+      "runs": [
+        {
+          "index": 0,
+          "text": "Scaling",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 1,
+          "text": ".",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 2,
+          "text": "   ",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 3,
+          "text": "[ENTER DETAILS]",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 4,
+          "text": ".",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        }
+      ]
+    },
+    {
+      "index": 8,
+      "full_text": "If it is non scaled item, the fwg information to be provided:-",
+      "alignment": "JUSTIFY (3)",
+      "space_before": null,
+      "space_after": 6.0,
+      "line_spacing": 1.5,
+      "left_indent": 0.5,
+      "first_line_indent": null,
+      "runs": [
+        {
+          "index": 0,
+          "text": "If it is non scaled item, the fwg information to be provided",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 1,
+          "text": ":-",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        }
+      ]
+    },
+    {
+      "index": 9,
+      "full_text": "Which item was serving the purpose till the date.\tNA.",
+      "alignment": "JUSTIFY (3)",
+      "space_before": null,
+      "space_after": 6.0,
+      "line_spacing": 1.5,
+      "left_indent": null,
+      "first_line_indent": null,
+      "runs": [
+        {
+          "index": 0,
+          "text": "Which item was serving the purpose till the date",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 1,
+          "text": ".",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 2,
+          "text": "\t",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 3,
+          "text": "NA",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 4,
+          "text": ".",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        }
+      ]
+    },
+    {
+      "index": 10,
+      "full_text": "How the present proposal will serve the purpose. to [ENTER THROUGH AI]  .",
+      "alignment": "JUSTIFY (3)",
+      "space_before": null,
+      "space_after": 6.0,
+      "line_spacing": 1.5,
+      "left_indent": null,
+      "first_line_indent": null,
+      "runs": [
+        {
+          "index": 0,
+          "text": "How the present proposal will serve the purpose",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 1,
+          "text": ".",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 2,
+          "text": " ",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 3,
+          "text": "to ",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 4,
+          "text": "[ENTER ",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 5,
+          "text": "THROUGH AI",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 6,
+          "text": "]",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 7,
+          "text": "  ",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 8,
+          "text": ".",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        }
+      ]
+    },
+    {
+      "index": 11,
+      "full_text": "Whether scaling action has been initiated?  NA.",
+      "alignment": "JUSTIFY (3)",
+      "space_before": null,
+      "space_after": 6.0,
+      "line_spacing": 1.5,
+      "left_indent": null,
+      "first_line_indent": null,
+      "runs": [
+        {
+          "index": 0,
+          "text": "Whether scaling action has been initiated",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 1,
+          "text": "?",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 2,
+          "text": "  ",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 3,
+          "text": "NA",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 4,
+          "text": ".",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        }
+      ]
+    },
+    {
+      "index": 12,
+      "full_text": "Broad Purpose of items being Procured.  ",
+      "alignment": "JUSTIFY (3)",
+      "space_before": null,
+      "space_after": 6.0,
+      "line_spacing": 1.5,
+      "left_indent": 0.5,
+      "first_line_indent": null,
+      "runs": [
+        {
+          "index": 0,
+          "text": "B",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 1,
+          "text": "r",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 2,
+          "text": "oad Purpose of ",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 3,
+          "text": "items",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 4,
+          "text": " ",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 5,
+          "text": "b",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 6,
+          "text": "eing Procured",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 7,
+          "text": ".",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 8,
+          "text": " ",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 9,
+          "text": " ",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        }
+      ]
+    },
+    {
+      "index": 13,
+      "full_text": "[ENTER THROUGH AI].    ",
+      "alignment": "JUSTIFY (3)",
+      "space_before": null,
+      "space_after": 6.0,
+      "line_spacing": 1.5,
+      "left_indent": null,
+      "first_line_indent": null,
+      "runs": [
+        {
+          "index": 0,
+          "text": "[ENTER ",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 1,
+          "text": "THROUGH AI",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 2,
+          "text": "]",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 3,
+          "text": ". ",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 4,
+          "text": "   ",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        }
+      ]
+    },
+    {
+      "index": 14,
+      "full_text": "Detailed Justification from User.   Detailed justification for AI Training is as given below:- ",
+      "alignment": "JUSTIFY (3)",
+      "space_before": null,
+      "space_after": 6.0,
+      "line_spacing": 1.5,
+      "left_indent": 0.5,
+      "first_line_indent": null,
+      "runs": [
+        {
+          "index": 0,
+          "text": "Detailed Justification from ",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 1,
+          "text": "User",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 2,
+          "text": ".  ",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 3,
+          "text": " Detailed justification for ",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 4,
+          "text": "AI ",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 5,
+          "text": "Training ",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 6,
+          "text": "is ",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 7,
+          "text": "as ",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 8,
+          "text": "giv",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 9,
+          "text": "en ",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 10,
+          "text": "below",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 11,
+          "text": ":- ",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        }
+      ]
+    },
+    {
+      "index": 15,
+      "full_text": "Background.\t[ENTER THROUGH AI].",
+      "alignment": "JUSTIFY (3)",
+      "space_before": null,
+      "space_after": 6.0,
+      "line_spacing": 1.5,
+      "left_indent": null,
+      "first_line_indent": null,
+      "runs": [
+        {
+          "index": 0,
+          "text": "Background",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 1,
+          "text": ".",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 2,
+          "text": "\t",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 3,
+          "text": "[ENTER ",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 4,
+          "text": "THROUGH AI",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 5,
+          "text": "]",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 6,
+          "text": ".",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        }
+      ]
+    },
+    {
+      "index": 16,
+      "full_text": "Objectives.\t[ENTER THROUGH AI].",
+      "alignment": "JUSTIFY (3)",
+      "space_before": null,
+      "space_after": 6.0,
+      "line_spacing": 1.5,
+      "left_indent": null,
+      "first_line_indent": null,
+      "runs": [
+        {
+          "index": 0,
+          "text": "Objectives",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 1,
+          "text": ".",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 2,
+          "text": "\t",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 3,
+          "text": "[ENTER ",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 4,
+          "text": "THROUGH AI",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 5,
+          "text": "]",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 6,
+          "text": ".",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        }
+      ]
+    },
+    {
+      "index": 17,
+      "full_text": "Scope.  ",
+      "alignment": "JUSTIFY (3)",
+      "space_before": null,
+      "space_after": 6.0,
+      "line_spacing": 1.5,
+      "left_indent": null,
+      "first_line_indent": null,
+      "runs": [
+        {
+          "index": 0,
+          "text": "Scope",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 1,
+          "text": ".  ",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        }
+      ]
+    },
+    {
+      "index": 18,
+      "full_text": "[ENTER THROUGH AI].",
+      "alignment": "JUSTIFY (3)",
+      "space_before": null,
+      "space_after": 6.0,
+      "line_spacing": 1.5,
+      "left_indent": null,
+      "first_line_indent": null,
+      "runs": [
+        {
+          "index": 0,
+          "text": "[ENTER ",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 1,
+          "text": "THROUGH AI",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 2,
+          "text": "]",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 3,
+          "text": ".",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        }
+      ]
+    },
+    {
+      "index": 19,
+      "full_text": "Timeline.\t[ENTER THROUGH AI].",
+      "alignment": "JUSTIFY (3)",
+      "space_before": null,
+      "space_after": 6.0,
+      "line_spacing": 1.5,
+      "left_indent": null,
+      "first_line_indent": null,
+      "runs": [
+        {
+          "index": 0,
+          "text": "Timeline",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 1,
+          "text": ".",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 2,
+          "text": "\t",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 3,
+          "text": "[ENTER ",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 4,
+          "text": "THROUGH AI",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 5,
+          "text": "]",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 6,
+          "text": ".",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        }
+      ]
+    },
+    {
+      "index": 20,
+      "full_text": "Benefits Envisaged.  The benefits of [ENTER THROUGH AI] are envisaged as:-",
+      "alignment": "JUSTIFY (3)",
+      "space_before": null,
+      "space_after": 6.0,
+      "line_spacing": 1.5,
+      "left_indent": null,
+      "first_line_indent": null,
+      "runs": [
+        {
+          "index": 0,
+          "text": "Benefits Envisaged",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 1,
+          "text": ".  ",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 2,
+          "text": "The ",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 3,
+          "text": "benefits",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 4,
+          "text": " of ",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 5,
+          "text": "[ENTER ",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 6,
+          "text": "THROUGH AI",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 7,
+          "text": "]",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 8,
+          "text": " ",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 9,
+          "text": "are",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 10,
+          "text": " envisaged as",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 11,
+          "text": ":-",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        }
+      ]
+    },
+    {
+      "index": 21,
+      "full_text": "[ENTER THROUGH AI]. ",
+      "alignment": "JUSTIFY (3)",
+      "space_before": null,
+      "space_after": 6.0,
+      "line_spacing": 1.5,
+      "left_indent": null,
+      "first_line_indent": null,
+      "runs": [
+        {
+          "index": 0,
+          "text": "[ENTER ",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 1,
+          "text": "THROUGH AI",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 2,
+          "text": "]",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 3,
+          "text": ". ",
+          "font_name": "None",
+          "font_size": null,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        }
+      ]
+    },
+    {
+      "index": 22,
+      "full_text": "Category of Proposal.   [ENTER MANUALLY].",
+      "alignment": "JUSTIFY (3)",
+      "space_before": null,
+      "space_after": 6.0,
+      "line_spacing": 1.5,
+      "left_indent": 0.5,
+      "first_line_indent": null,
+      "runs": [
+        {
+          "index": 0,
+          "text": "Category of Proposal",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 1,
+          "text": ".   ",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 2,
+          "text": "[ENTER",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 3,
+          "text": " MANUALLY",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 4,
+          "text": "]",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 5,
+          "text": ".",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        }
+      ]
+    },
+    {
+      "index": 23,
+      "full_text": "If it is a fresh purchase, how was the purpose being served till date. [ENTER MANUALLY].",
+      "alignment": "JUSTIFY (3)",
+      "space_before": null,
+      "space_after": 6.0,
+      "line_spacing": 1.5,
+      "left_indent": 1.0,
+      "first_line_indent": null,
+      "runs": [
+        {
+          "index": 0,
+          "text": "If it is a fresh purchase, ",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 1,
+          "text": "how was the ",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 2,
+          "text": "purpose",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 3,
+          "text": " being served till date",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 4,
+          "text": ".",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 5,
+          "text": " ",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 6,
+          "text": "[ENTER",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 7,
+          "text": " MANUALLY",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 8,
+          "text": "]",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 9,
+          "text": ".",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        }
+      ]
+    },
+    {
+      "index": 24,
+      "full_text": "Why it can’t be served with the upgradation of existing items.   [ENTER MANUALLY].",
+      "alignment": "JUSTIFY (3)",
+      "space_before": null,
+      "space_after": 6.0,
+      "line_spacing": 1.5,
+      "left_indent": 1.0,
+      "first_line_indent": null,
+      "runs": [
+        {
+          "index": 0,
+          "text": "Why it can’t be served with the upgradation of existing items",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 1,
+          "text": ". ",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 2,
+          "text": "  ",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 3,
+          "text": "[ENTER",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 4,
+          "text": " MANUALLY",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 5,
+          "text": "]",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 6,
+          "text": ".",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        }
+      ]
+    },
+    {
+      "index": 25,
+      "full_text": "If it is a case of upgradation, the following information to be provided. [ENTER MANUALLY].",
+      "alignment": "JUSTIFY (3)",
+      "space_before": null,
+      "space_after": 6.0,
+      "line_spacing": 1.5,
+      "left_indent": 1.0,
+      "first_line_indent": null,
+      "runs": [
+        {
+          "index": 0,
+          "text": "If it is a case of upgradation, the following information to be provided",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 1,
+          "text": ".",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 2,
+          "text": " ",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 3,
+          "text": "[ENTER",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 4,
+          "text": " MANUALLY",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 5,
+          "text": "]",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 6,
+          "text": ".",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        }
+      ]
+    },
+    {
+      "index": 26,
+      "full_text": "If it is a case of replacement, what will be done with the items being replaced.\t[ENTER MANUALLY].",
+      "alignment": "JUSTIFY (3)",
+      "space_before": null,
+      "space_after": 6.0,
+      "line_spacing": 1.5,
+      "left_indent": 1.0,
+      "first_line_indent": null,
+      "runs": [
+        {
+          "index": 0,
+          "text": "If it is a case of replacement, what will be done with the items being replaced",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 1,
+          "text": ".",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 2,
+          "text": "\t",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 3,
+          "text": "[ENTER",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 4,
+          "text": " MANUALLY",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 5,
+          "text": "]",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 6,
+          "text": ".",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        }
+      ]
+    },
+    {
+      "index": 27,
+      "full_text": "Possibility of buy back or otherwise, along with reasons.  [ENTER MANUALLY].  ",
+      "alignment": "JUSTIFY (3)",
+      "space_before": null,
+      "space_after": 6.0,
+      "line_spacing": 1.5,
+      "left_indent": 1.0,
+      "first_line_indent": null,
+      "runs": [
+        {
+          "index": 0,
+          "text": "Possibility of buy back or otherwise, along with reasons",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 1,
+          "text": ".  ",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 2,
+          "text": "[ENTER",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 3,
+          "text": " MANUALLY",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 4,
+          "text": "]",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 5,
+          "text": ".",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 6,
+          "text": "  ",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        }
+      ]
+    },
+    {
+      "index": 28,
+      "full_text": "Basis for working out the Quantity.\tProposal received by [ENTER MANUALLY].\t",
+      "alignment": "JUSTIFY (3)",
+      "space_before": null,
+      "space_after": 6.0,
+      "line_spacing": 1.5,
+      "left_indent": null,
+      "first_line_indent": null,
+      "runs": [
+        {
+          "index": 0,
+          "text": "Basis for working out the ",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 1,
+          "text": "Quantity",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 2,
+          "text": ".",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 3,
+          "text": "\t",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 4,
+          "text": "Proposal received by ",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 5,
+          "text": "[ENTER",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 6,
+          "text": " MANUALLY",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 7,
+          "text": "]",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 8,
+          "text": ".",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 9,
+          "text": "\t",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        }
+      ]
+    },
+    {
+      "index": 29,
+      "full_text": "Estimated Cost of Proposal.\tThe cost of [ENTER MANUALLY].  ",
+      "alignment": "JUSTIFY (3)",
+      "space_before": null,
+      "space_after": 6.0,
+      "line_spacing": 1.5,
+      "left_indent": null,
+      "first_line_indent": null,
+      "runs": [
+        {
+          "index": 0,
+          "text": "Estimated Cost of Proposal",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 1,
+          "text": ".",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 2,
+          "text": "\t",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 3,
+          "text": "The cost of ",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 4,
+          "text": "[ENTER",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 5,
+          "text": " MANUALLY",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 6,
+          "text": "]",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 7,
+          "text": ".  ",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        }
+      ]
+    },
+    {
+      "index": 30,
+      "full_text": "Competent Financial Authority\t",
+      "alignment": "None",
+      "space_before": null,
+      "space_after": 6.0,
+      "line_spacing": 1.5,
+      "left_indent": null,
+      "first_line_indent": null,
+      "runs": [
+        {
+          "index": 0,
+          "text": "Competent Financial Authority",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 1,
+          "text": "\t",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        }
+      ]
+    },
+    {
+      "index": 31,
+      "full_text": "The project has been included in the [ENTER MANUALLY].",
+      "alignment": "JUSTIFY (3)",
+      "space_before": null,
+      "space_after": 6.0,
+      "line_spacing": 1.5,
+      "left_indent": null,
+      "first_line_indent": null,
+      "runs": [
+        {
+          "index": 0,
+          "text": "The project has been included in the ",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 1,
+          "text": "[ENTER",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 2,
+          "text": " MANUALLY",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 3,
+          "text": "]",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 4,
+          "text": ".",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        }
+      ]
+    },
+    {
+      "index": 32,
+      "full_text": "The CFA for the project is [ENTER MANUALLY].",
+      "alignment": "JUSTIFY (3)",
+      "space_before": null,
+      "space_after": 6.0,
+      "line_spacing": 1.5,
+      "left_indent": null,
+      "first_line_indent": null,
+      "runs": [
+        {
+          "index": 0,
+          "text": "The ",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 1,
+          "text": "CFA for the project is ",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 2,
+          "text": "[ENTER",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 3,
+          "text": " MANUALLY",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 4,
+          "text": "]",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 5,
+          "text": ".",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        }
+      ]
+    },
+    {
+      "index": 33,
+      "full_text": "Details of the Last Purchase.   NA",
+      "alignment": "None",
+      "space_before": null,
+      "space_after": 6.0,
+      "line_spacing": 1.5,
+      "left_indent": null,
+      "first_line_indent": null,
+      "runs": [
+        {
+          "index": 0,
+          "text": "Details of the Last Purchase",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 1,
+          "text": ".   NA",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        }
+      ]
+    },
+    {
+      "index": 34,
+      "full_text": "Availability of funds :-",
+      "alignment": "None",
+      "space_before": null,
+      "space_after": 6.0,
+      "line_spacing": 1.5,
+      "left_indent": null,
+      "first_line_indent": null,
+      "runs": [
+        {
+          "index": 0,
+          "text": "Availability of funds",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 1,
+          "text": " :-",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        }
+      ]
+    },
+    {
+      "index": 35,
+      "full_text": "Is it included in the PPP\t\t:\t[ENTER MANUALLY]",
+      "alignment": "JUSTIFY (3)",
+      "space_before": null,
+      "space_after": 6.0,
+      "line_spacing": 1.5,
+      "left_indent": null,
+      "first_line_indent": null,
+      "runs": [
+        {
+          "index": 0,
+          "text": "Is it included in the PPP",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 1,
+          "text": "\t",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 2,
+          "text": "\t:",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 3,
+          "text": "\t",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 4,
+          "text": "[ENTER",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 5,
+          "text": " MANUALLY",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 6,
+          "text": "]",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        }
+      ]
+    },
+    {
+      "index": 36,
+      "full_text": "If Yes, PPP Ser No.\t\t\t:\t[ENTER MANUALLY].",
+      "alignment": "JUSTIFY (3)",
+      "space_before": null,
+      "space_after": 6.0,
+      "line_spacing": 1.5,
+      "left_indent": null,
+      "first_line_indent": null,
+      "runs": [
+        {
+          "index": 0,
+          "text": "If Yes, PPP Ser No.",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 1,
+          "text": "\t",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 2,
+          "text": "\t",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 3,
+          "text": "\t:",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 4,
+          "text": "\t",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 5,
+          "text": "[ENTER",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 6,
+          "text": " MANUALLY",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 7,
+          "text": "]",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 8,
+          "text": ".",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        }
+      ]
+    },
+    {
+      "index": 37,
+      "full_text": "Major Head, Minor Head\t\t:\t[ENTER MANUALLY]",
+      "alignment": "JUSTIFY (3)",
+      "space_before": null,
+      "space_after": 6.0,
+      "line_spacing": 1.5,
+      "left_indent": null,
+      "first_line_indent": null,
+      "runs": [
+        {
+          "index": 0,
+          "text": "Major Head, Minor Head",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 1,
+          "text": "\t",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 2,
+          "text": "\t:",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 3,
+          "text": "\t",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 4,
+          "text": "[ENTER",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 5,
+          "text": " MANUALLY",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 6,
+          "text": "]",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        }
+      ]
+    },
+    {
+      "index": 38,
+      "full_text": "Code Head\t\t\t\t:\t[ENTER MANUALLY]",
+      "alignment": "JUSTIFY (3)",
+      "space_before": null,
+      "space_after": 6.0,
+      "line_spacing": 1.5,
+      "left_indent": null,
+      "first_line_indent": null,
+      "runs": [
+        {
+          "index": 0,
+          "text": "Code Head",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 1,
+          "text": "\t",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 2,
+          "text": "\t",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 3,
+          "text": "\t",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 4,
+          "text": "\t:",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 5,
+          "text": "\t",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 6,
+          "text": "[ENTER",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 7,
+          "text": " MANUALLY",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 8,
+          "text": "]",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        }
+      ]
+    },
+    {
+      "index": 39,
+      "full_text": "Fund availability certificate\t\t:\t[ENTER MANUALLY]",
+      "alignment": "JUSTIFY (3)",
+      "space_before": null,
+      "space_after": 6.0,
+      "line_spacing": 1.5,
+      "left_indent": null,
+      "first_line_indent": null,
+      "runs": [
+        {
+          "index": 0,
+          "text": "Fund availability certificate",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 1,
+          "text": "\t",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 2,
+          "text": "\t:",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 3,
+          "text": "\t",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 4,
+          "text": "[ENTER",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 5,
+          "text": " MANUALLY",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 6,
+          "text": "]",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        }
+      ]
+    },
+    {
+      "index": 40,
+      "full_text": "Name of the paying agency\t:\t[ENTER MANUALLY]",
+      "alignment": "JUSTIFY (3)",
+      "space_before": null,
+      "space_after": 6.0,
+      "line_spacing": 1.5,
+      "left_indent": null,
+      "first_line_indent": null,
+      "runs": [
+        {
+          "index": 0,
+          "text": "Name of the paying agency",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 1,
+          "text": "\t:",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 2,
+          "text": "\t",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 3,
+          "text": "[ENTER",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 4,
+          "text": " MANUALLY",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 5,
+          "text": "]",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        }
+      ]
+    },
+    {
+      "index": 41,
+      "full_text": "Mode of Tendering\t.   On Government e-Marketplace as per Rule 149 (ii) of GFR 2017 through e-bidding (as applicable).",
+      "alignment": "None",
+      "space_before": null,
+      "space_after": 6.0,
+      "line_spacing": 1.5,
+      "left_indent": null,
+      "first_line_indent": null,
+      "runs": [
+        {
+          "index": 0,
+          "text": "Mode of Tendering",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 1,
+          "text": "\t.",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 2,
+          "text": " ",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 3,
+          "text": "  ",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 4,
+          "text": "On Government e-Marketplace a",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 5,
+          "text": "s per Rule 149 (ii) of GFR 2017 ",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 6,
+          "text": "through e-bidding (as applicable).",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        }
+      ]
+    },
+    {
+      "index": 42,
+      "full_text": "",
+      "alignment": "JUSTIFY (3)",
+      "space_before": null,
+      "space_after": null,
+      "line_spacing": 1.0,
+      "left_indent": null,
+      "first_line_indent": null,
+      "runs": []
+    },
+    {
+      "index": 43,
+      "full_text": "",
+      "alignment": "JUSTIFY (3)",
+      "space_before": null,
+      "space_after": null,
+      "line_spacing": 1.0,
+      "left_indent": null,
+      "first_line_indent": null,
+      "runs": []
+    },
+    {
+      "index": 44,
+      "full_text": "",
+      "alignment": "JUSTIFY (3)",
+      "space_before": null,
+      "space_after": null,
+      "line_spacing": 1.0,
+      "left_indent": null,
+      "first_line_indent": null,
+      "runs": []
+    },
+    {
+      "index": 45,
+      "full_text": "",
+      "alignment": "JUSTIFY (3)",
+      "space_before": null,
+      "space_after": null,
+      "line_spacing": 1.0,
+      "left_indent": null,
+      "first_line_indent": null,
+      "runs": []
+    },
+    {
+      "index": 46,
+      "full_text": "",
+      "alignment": "JUSTIFY (3)",
+      "space_before": null,
+      "space_after": null,
+      "line_spacing": 1.0,
+      "left_indent": null,
+      "first_line_indent": null,
+      "runs": []
+    },
+    {
+      "index": 47,
+      "full_text": "Station: [ENTER MANUALLY]\t\t\t\t\t\t(Name)",
+      "alignment": "JUSTIFY (3)",
+      "space_before": null,
+      "space_after": null,
+      "line_spacing": 1.0,
+      "left_indent": null,
+      "first_line_indent": null,
+      "runs": [
+        {
+          "index": 0,
+          "text": "Station",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 1,
+          "text": ": ",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 2,
+          "text": "[ENTER",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 3,
+          "text": " MANUALLY",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 4,
+          "text": "]",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 5,
+          "text": "\t",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 6,
+          "text": "\t",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 7,
+          "text": "\t",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 8,
+          "text": "\t",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 9,
+          "text": "\t",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 10,
+          "text": "\t",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 11,
+          "text": "(",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 12,
+          "text": "Name",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 13,
+          "text": ")",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        }
+      ]
+    },
+    {
+      "index": 48,
+      "full_text": "\t\t\t\t\t\t\t\t\t\tRank",
+      "alignment": "JUSTIFY (3)",
+      "space_before": null,
+      "space_after": null,
+      "line_spacing": 1.0,
+      "left_indent": null,
+      "first_line_indent": null,
+      "runs": [
+        {
+          "index": 0,
+          "text": "\t",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 1,
+          "text": "\t",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 2,
+          "text": "\t",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 3,
+          "text": "\t",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 4,
+          "text": "\t",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 5,
+          "text": "\t",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 6,
+          "text": "\t",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 7,
+          "text": "\t",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 8,
+          "text": "\t",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 9,
+          "text": "\t",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 10,
+          "text": "Rank",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        }
+      ]
+    },
+    {
+      "index": 49,
+      "full_text": "Dated\t: [ENTER THROUGH AI]\t\t\t\t\t\tAppt",
+      "alignment": "JUSTIFY (3)",
+      "space_before": null,
+      "space_after": null,
+      "line_spacing": 1.0,
+      "left_indent": null,
+      "first_line_indent": null,
+      "runs": [
+        {
+          "index": 0,
+          "text": "Date",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 1,
+          "text": "d",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 2,
+          "text": "\t: ",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 3,
+          "text": "[",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 4,
+          "text": "ENTER",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 5,
+          "text": " THROUGH AI]",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 6,
+          "text": "\t",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 7,
+          "text": "\t",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 8,
+          "text": "\t",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 9,
+          "text": "\t",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 10,
+          "text": "\t",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 11,
+          "text": "\t",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 12,
+          "text": "Appt",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        }
+      ]
+    },
+    {
+      "index": 50,
+      "full_text": "\t\t\t\t\t",
+      "alignment": "JUSTIFY (3)",
+      "space_before": null,
+      "space_after": null,
+      "line_spacing": 1.0,
+      "left_indent": null,
+      "first_line_indent": null,
+      "runs": [
+        {
+          "index": 0,
+          "text": "\t",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 1,
+          "text": "\t",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 2,
+          "text": "\t",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 3,
+          "text": "\t",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 4,
+          "text": "\t",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        }
+      ]
+    },
+    {
+      "index": 51,
+      "full_text": "",
+      "alignment": "JUSTIFY (3)",
+      "space_before": null,
+      "space_after": null,
+      "line_spacing": 1.0,
+      "left_indent": null,
+      "first_line_indent": null,
+      "runs": []
+    },
+    {
+      "index": 52,
+      "full_text": "",
+      "alignment": "JUSTIFY (3)",
+      "space_before": null,
+      "space_after": null,
+      "line_spacing": 1.0,
+      "left_indent": null,
+      "first_line_indent": null,
+      "runs": []
+    },
+    {
+      "index": 53,
+      "full_text": "COUNTERSIGNED",
+      "alignment": "CENTER (1)",
+      "space_before": null,
+      "space_after": null,
+      "line_spacing": 1.0,
+      "left_indent": null,
+      "first_line_indent": null,
+      "runs": [
+        {
+          "index": 0,
+          "text": "COUNTERSIGNED",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        }
+      ]
+    },
+    {
+      "index": 54,
+      "full_text": "",
+      "alignment": "JUSTIFY (3)",
+      "space_before": null,
+      "space_after": null,
+      "line_spacing": 1.0,
+      "left_indent": null,
+      "first_line_indent": null,
+      "runs": []
+    },
+    {
+      "index": 55,
+      "full_text": "",
+      "alignment": "JUSTIFY (3)",
+      "space_before": null,
+      "space_after": null,
+      "line_spacing": 1.0,
+      "left_indent": null,
+      "first_line_indent": null,
+      "runs": []
+    },
+    {
+      "index": 56,
+      "full_text": "",
+      "alignment": "JUSTIFY (3)",
+      "space_before": null,
+      "space_after": null,
+      "line_spacing": 1.0,
+      "left_indent": null,
+      "first_line_indent": null,
+      "runs": []
+    },
+    {
+      "index": 57,
+      "full_text": "Station: [ENTER MANUALLY]\t\t\t\t\t\t\t",
+      "alignment": "JUSTIFY (3)",
+      "space_before": null,
+      "space_after": null,
+      "line_spacing": 1.0,
+      "left_indent": 0.5,
+      "first_line_indent": -0.5,
+      "runs": [
+        {
+          "index": 0,
+          "text": "Station: ",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 1,
+          "text": "[ENTER",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 2,
+          "text": " MANUALLY",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 3,
+          "text": "]",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 4,
+          "text": "\t",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 5,
+          "text": "\t",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 6,
+          "text": "\t",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 7,
+          "text": "\t",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 8,
+          "text": "\t",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 9,
+          "text": "\t",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 10,
+          "text": "\t",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        }
+      ]
+    },
+    {
+      "index": 58,
+      "full_text": "\t\t\t\t\t\t\t\t\t\t",
+      "alignment": "JUSTIFY (3)",
+      "space_before": null,
+      "space_after": null,
+      "line_spacing": 1.0,
+      "left_indent": 0.5,
+      "first_line_indent": -0.5,
+      "runs": [
+        {
+          "index": 0,
+          "text": "\t",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 1,
+          "text": "\t",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 2,
+          "text": "\t",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 3,
+          "text": "\t",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 4,
+          "text": "\t",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 5,
+          "text": "\t",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 6,
+          "text": "\t",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 7,
+          "text": "\t",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 8,
+          "text": "\t",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 9,
+          "text": "\t",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        }
+      ]
+    },
+    {
+      "index": 59,
+      "full_text": "Dated :         \t[ENTER THROUGH AI]\t\t",
+      "alignment": "JUSTIFY (3)",
+      "space_before": null,
+      "space_after": null,
+      "line_spacing": 1.0,
+      "left_indent": 0.5,
+      "first_line_indent": -0.5,
+      "runs": [
+        {
+          "index": 0,
+          "text": "Dated",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 1,
+          "text": " ",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 2,
+          "text": ":         ",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 3,
+          "text": "\t",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 4,
+          "text": "[ENTER",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 5,
+          "text": " ",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 6,
+          "text": "THROUGH AI",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 7,
+          "text": "]",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": true,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 8,
+          "text": "\t",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        },
+        {
+          "index": 9,
+          "text": "\t",
+          "font_name": "Arial",
+          "font_size": 12.0,
+          "bold": null,
+          "italic": null,
+          "underline": null
+        }
+      ]
+    }
+  ],
+  "numbering_patterns": []
+}

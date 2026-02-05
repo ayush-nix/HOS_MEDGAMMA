@@ -1,0 +1,7 @@
+# Large model and database folders
+Backend/multi_language_translation/models/
+Backend/sop_compendium/db/
+Backend/sop_compendium/documents/
+Backend/sop_compendium/unpublished/
+Backend/doc_query/db/
+Backend/doc_query/documents/

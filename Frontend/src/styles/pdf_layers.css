@@ -1,0 +1,12 @@
+@import 'pdfjs-dist/web/pdf_viewer.css';
+@import './TextLayer.css';
+@import './AnnotationLayer.css';
+@import 'react-pdf/dist/Page/TextLayer.css';
+@import 'react-pdf/dist/Page/AnnotationLayer.css';
+
+.pdf-container .textLayer {
+  z-index: 1;
+}
+.pdf-container .annotationLayer {
+  z-index: 2;
+}

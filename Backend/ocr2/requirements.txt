@@ -1,0 +1,22 @@
+# Core document processing libraries
+PyMuPDF
+Pillow
+pytesseract
+
+# LangChain for document loading
+langchain-community
+langchain-core
+langchain
+
+# Additional dependencies for document processing
+unstructured
+python-docx
+python-magic
+
+# Optional: For better OCR results
+opencv-python
+
+#backend 
+fastapi_offline
+uvicorn[all]
+python-multipart
