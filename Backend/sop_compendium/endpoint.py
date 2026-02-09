@@ -2,10 +2,12 @@ import os
 import shutil
 import mimetypes
 import urllib.parse
+import zipfile
+import io
 from fastapi import UploadFile, Form, File, APIRouter, HTTPException
 from typing import Optional, List
 import subprocess
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from ds import MultiCollectionQueryManager
 from langchain_core.messages import HumanMessage
 from models import QueryRequest
@@ -191,7 +193,8 @@ async def query_docs(data: QueryRequest):
     if data.query.strip() == "give me the synopsis":
         summary_data = dq.get_domain_summary_and_questions(domain)
 
-        summary_text = summary_data.get("summary", "") or ""
+        # Use injected summary (from MongoDB) if available, else use local RAG summary
+        summary_text = data.summary or summary_data.get("summary", "") or ""
         questions_list = (
             summary_data.get("suggested_questions", []) or []
         )
@@ -329,8 +332,15 @@ async def upload_unpublished_files(
     domain: str = Form(...),
     unpublished: str = Form(...)
 ):
-    """Upload files to unpublished storage."""
+    """Upload files to unpublished storage and track as pending additions."""
     try:
+        from ds import read_domain_metadata, write_domain_metadata
+        from datetime import datetime, timedelta, timezone
+        
+        # Helper for UTC time - frontend will convert to local timezone
+        def get_ist_time():
+            return datetime.now().isoformat()
+        
         # Create unpublished directory for domain
         unpublished_dir = os.path.join("unpublished", domain)
         os.makedirs(unpublished_dir, exist_ok=True)
@@ -344,6 +354,28 @@ async def upload_unpublished_files(
                 out.write(content)
             saved_files.append(filename)
         
+        # Track pending additions in metadata with timestamps
+        db_dir = f"db/{domain}"
+        metadata = read_domain_metadata(db_dir)
+        current_time = get_ist_time()
+        
+        # Get list of existing pending filenames
+        existing_pending = [item["filename"] if isinstance(item, dict) else item 
+                           for item in metadata["pending_added_files"]]
+        
+        for filename in saved_files:
+            if filename not in existing_pending:
+                metadata["pending_added_files"].append({
+                    "filename": filename,
+                    "added_at": current_time
+                })
+            # If file was marked for deletion, remove from pending_deleted
+            metadata["pending_deleted_files"] = [
+                item for item in metadata["pending_deleted_files"]
+                if (item["filename"] if isinstance(item, dict) else item) != filename
+            ]
+        write_domain_metadata(db_dir, metadata)
+        
         return {"message": "Files uploaded to unpublished storage", "filenames": saved_files}
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Upload failed: {str(e)}")
@@ -355,93 +387,226 @@ async def delete_unpublished_file(
     filename: str = Form(...),
     unpublished: str = Form(...)
 ):
-    """Delete a file from unpublished storage."""
+    """Delete a file from unpublished storage and track as pending deletion."""
     try:
+        from ds import read_domain_metadata, write_domain_metadata
+        from datetime import datetime, timedelta, timezone
+
+        # Helper for UTC time - frontend will convert to local timezone
+        def get_ist_time():
+            return datetime.now().isoformat()
+        
         file_path = os.path.join("unpublished", domain, filename)
         if os.path.exists(file_path):
             os.remove(file_path)
+        
+        # Track pending deletions in metadata with timestamps
+        db_dir = f"db/{domain}"
+        metadata = read_domain_metadata(db_dir)
+        current_time = get_ist_time()
+        
+        # If file was a previously published file, mark for vector deletion
+        if filename in metadata["last_published_files"]:
+            # Get list of existing pending deleted filenames
+            existing_deleted = [item["filename"] if isinstance(item, dict) else item 
+                               for item in metadata["pending_deleted_files"]]
+            if filename not in existing_deleted:
+                metadata["pending_deleted_files"].append({
+                    "filename": filename,
+                    "deleted_at": current_time
+                })
+        
+        # If file was pending add (never published), just remove from pending
+        metadata["pending_added_files"] = [
+            item for item in metadata["pending_added_files"]
+            if (item["filename"] if isinstance(item, dict) else item) != filename
+        ]
+        
+        write_domain_metadata(db_dir, metadata)
+        
         return {"message": "File deleted from unpublished storage", "filename": filename}
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Delete failed: {str(e)}")
 
 
 @router.post("/publish")
-async def publish_domain_files(
+def publish_domain_files(
     domain: str = Form(...)
 ):
-    """Publish unpublished files for a domain."""
+    """Incremental publish - only process pending file changes with rollback support."""
+    from ds import read_domain_metadata, write_domain_metadata, DocumentQuerySystem
+    
+    db_dir = f"db/{domain}"
+    unpublished_dir = os.path.join("unpublished", domain)
+    published_dir = os.path.join("documents", domain)
+    
     try:
-        unpublished_dir = os.path.join("unpublished", domain)
-        if not os.path.isdir(unpublished_dir):
-            return {"status": "published", "message": "No unpublished files to publish", "filenames": []}
+        metadata = read_domain_metadata(db_dir)
         
-        filenames = [f for f in os.listdir(unpublished_dir) if os.path.isfile(os.path.join(unpublished_dir, f))]
-        if not filenames:
-            return {"status": "published", "message": "No unpublished files to publish", "filenames": []}
+        # Extract filenames from pending files (handle both old string format and new dict format)
+        def get_filename(item):
+            return item["filename"] if isinstance(item, dict) else item
         
-        # Create published directory
-        published_dir = os.path.join("documents", domain)
-        os.makedirs(published_dir, exist_ok=True)
+        pending_added_raw = list(metadata.get("pending_added_files", []))
+        pending_deleted_raw = list(metadata.get("pending_deleted_files", []))
+        pending_added = [get_filename(item) for item in pending_added_raw]
+        pending_deleted = [get_filename(item) for item in pending_deleted_raw]
         
-        print("working")
-        # Move files from unpublished to published
-        decoded_filenames = []
-        for filename in filenames:
-            # Decode URL-encoded filename to restore spaces
-            decoded_filename = urllib.parse.unquote(filename)
-            decoded_filenames.append(decoded_filename)
-            src = os.path.join(unpublished_dir, filename)
-            dst = os.path.join(published_dir, decoded_filename)
-            shutil.move(src, dst)
-        print("working till here")
-        # Remove empty unpublished directory
-        os.rmdir(unpublished_dir)
+        # No pending changes - check if there are files in unpublished (first-time publish or re-publish after unpublish)
+        already_published_files = []  # Files already in vector DB, just need to move back
+        if not pending_added and not pending_deleted:
+            # Check for files in unpublished directory
+            if os.path.isdir(unpublished_dir):
+                existing_unpublished = [f for f in os.listdir(unpublished_dir) 
+                                        if os.path.isfile(os.path.join(unpublished_dir, f))]
+                if existing_unpublished:
+                    # Check which files are already in vector DB (from last_published_files)
+                    last_published_set = set(metadata.get("last_published_files", []))
+                    for f in existing_unpublished:
+                        decoded_f = urllib.parse.unquote(f)
+                        if decoded_f in last_published_set or f in last_published_set:
+                            # Already in vector DB - just move back, don't re-ingest
+                            already_published_files.append(f)
+                        else:
+                            # New file - needs ingestion
+                            pending_added.append(f)
+                    
+                    # If all files are already published, just move them back
+                    if not pending_added and already_published_files:
+                        os.makedirs(published_dir, exist_ok=True)
+                        moved_back = []
+                        for filename in already_published_files:
+                            src = os.path.join(unpublished_dir, filename)
+                            decoded_filename = urllib.parse.unquote(filename)
+                            dst = os.path.join(published_dir, decoded_filename)
+                            if os.path.exists(src):
+                                shutil.move(src, dst)
+                                moved_back.append(decoded_filename)
+                        # Cleanup empty unpublished dir
+                        try:
+                            if os.path.isdir(unpublished_dir) and not os.listdir(unpublished_dir):
+                                os.rmdir(unpublished_dir)
+                        except OSError:
+                            pass
+                        return {"status": "published", "message": f"Re-published {len(moved_back)} files (vector DB preserved)", "filenames": moved_back, "deleted": []}
+                else:
+                    return {"status": "published", "message": "No pending changes to publish", "filenames": [], "deleted": []}
+            else:
+                return {"status": "published", "message": "No pending changes to publish", "filenames": [], "deleted": []}
         
-        # Ingest files into the domain collection
-        dq = SESSION_DS["admin"]
-        if domain not in dq.collections:
-            from ds import DocumentQuerySystem
-            dq.collections[domain] = DocumentQuerySystem(persist_dir=f"db/{domain}")
-        else:
-            # Clear existing vectors while keeping the db folder to avoid ID collisions
-            try:
-                dq.collections[domain].clear_all_documents()
-            except Exception as e:
-                print(f"Warning: could not clear existing vectors for {domain}: {e}")
-        print("yo")
-        print(get_files(domain))
-        start_time = time.time()
+        # === ROLLBACK CHECKPOINT: Save current state ===
+        rollback_metadata = {k: list(v) if isinstance(v, list) else v for k, v in metadata.items()}
+        processed_deletes = []
+        processed_adds = []
+        moved_files = []  # Track files moved for rollback
+        
+        try:
+            os.makedirs(published_dir, exist_ok=True)
+            dq = SESSION_DS["admin"]
+            
+            # Step 1: Delete vectors for pending_deleted_files
+            for filename in pending_deleted:
+                try:
+                    if domain in dq.collections:
+                        dq.collections[domain].delete_file_from_vectordb(filename)
+                        print(f"[INCREMENTAL] Deleted vectors for: {filename}")
+                    processed_deletes.append(filename)
+                except Exception as e:
+                    print(f"[INCREMENTAL] Warning: Could not delete vectors for {filename}: {e}")
+                    # Continue - file may not exist in DB (idempotent)
+                    processed_deletes.append(filename)
+            
+            # Step 2: Move files from unpublished to documents
+            files_to_ingest = []
+            for filename in pending_added:
+                src = os.path.join(unpublished_dir, filename)
+                decoded_filename = urllib.parse.unquote(filename)
+                dst = os.path.join(published_dir, decoded_filename)
+                
+                if os.path.exists(src):
+                    shutil.move(src, dst)
+                    moved_files.append((dst, src, filename))  # (current_loc, original_loc, original_name)
+                    files_to_ingest.append(dst)
+                    processed_adds.append(decoded_filename)
+                    print(f"[INCREMENTAL] Moved file: {filename} -> {dst}")
+                else:
+                    print(f"[INCREMENTAL] Warning: File not found in unpublished: {filename}")
+            
+            # Step 3: Ingest only new files (incremental)
+            ingest_results = {}
+            if files_to_ingest:
+                if domain not in dq.collections:
+                    dq.collections[domain] = DocumentQuerySystem(persist_dir=db_dir)
+                
+                # Ingest only the new files
+                file_map = {domain: files_to_ingest}
+                ingest_results = dq.ingest_all(file_map)
+                print(f"[INCREMENTAL] Ingested {len(files_to_ingest)} files")
+            
+            # Step 4: Update metadata - SUCCESS
+            from datetime import datetime, timedelta, timezone
+            
+            # Helper for UTC time - frontend will convert to local timezone
+            def get_ist_time():
+                return datetime.now().isoformat()
 
-        ingest_results = dq.ingest_all(get_files(domain))
-        end = time.time()
-        print("debug ", end - start_time)
-        print("working pakka")
-        # Get summary and questions for the domain
-        domain_summary_data = dq.get_domain_summary_and_questions(domain)
-        print("debuggg ", time.time() - end)
-        return {
-            "status": "published", 
-            "message": "Files published successfully", 
-            "filenames": decoded_filenames,
-            "summary": domain_summary_data.get("summary", ""),
-            "suggested_questions": domain_summary_data.get("suggested_questions", []),
-            "ingest_results": ingest_results.get(domain, {})
-        }
+            last_published = set(metadata.get("last_published_files", []))
+            # Remove deleted files from last_published
+            for f in pending_deleted:
+                last_published.discard(f)
+            # Add new files to last_published  
+            for f in processed_adds:
+                last_published.add(f)
+            
+            metadata["last_published_files"] = list(last_published)
+            metadata["last_published_at"] = get_ist_time()
+            metadata["pending_added_files"] = []
+            metadata["pending_deleted_files"] = []
+            write_domain_metadata(db_dir, metadata)
+            
+            # Cleanup empty unpublished dir
+            try:
+                if os.path.isdir(unpublished_dir) and not os.listdir(unpublished_dir):
+                    os.rmdir(unpublished_dir)
+            except OSError:
+                pass
+            
+            # Get summary and questions for the domain
+            domain_summary_data = dq.get_domain_summary_and_questions(domain) if domain in dq.collections else {}
+            
+            return {
+                "status": "published",
+                "message": f"Incremental publish: +{len(processed_adds)} -{len(processed_deletes)} files",
+                "filenames": processed_adds,
+                "deleted": processed_deletes,
+                "summary": domain_summary_data.get("summary", ""),
+                "suggested_questions": domain_summary_data.get("suggested_questions", []),
+                "ingest_results": ingest_results.get(domain, {})
+            }
+            
+        except Exception as e:
+            # === ROLLBACK: Restore state on failure ===
+            print(f"[INCREMENTAL] Publish failed, initiating rollback: {e}")
+            
+            # Move files back to unpublished
+            os.makedirs(unpublished_dir, exist_ok=True)
+            for current_loc, original_loc, original_name in moved_files:
+                try:
+                    if os.path.exists(current_loc):
+                        shutil.move(current_loc, original_loc)
+                        print(f"[ROLLBACK] Moved back: {current_loc} -> {original_loc}")
+                except Exception as rollback_err:
+                    print(f"[ROLLBACK] Failed to move back {current_loc}: {rollback_err}")
+            
+            # Restore metadata to pre-publish state
+            write_domain_metadata(db_dir, rollback_metadata)
+            print("[ROLLBACK] Metadata restored to pre-publish state")
+            
+            raise HTTPException(status_code=500, detail=f"Publish failed (rolled back): {str(e)}")
+            
+    except HTTPException:
+        raise
     except Exception as e:
-        # # Rollback: move files back to unpublished
-        # published_dir = os.path.join("documents", domain)
-        # unpublished_dir = os.path.join("unpublished", domain)
-        # if os.path.exists(published_dir):
-        #     os.makedirs(unpublished_dir, exist_ok=True)
-        #     for f in os.listdir(published_dir):
-        #         src = os.path.join(published_dir, f)
-        #         dst = os.path.join(unpublished_dir, urllib.parse.quote(f, safe=''))
-        #         if os.path.isfile(src):
-        #             shutil.move(src, dst)
-        #     try:
-        #         os.rmdir(published_dir)
-        #     except OSError:
-        #         pass
         raise HTTPException(status_code=500, detail=f"Publish failed: {str(e)}")
 
 
@@ -545,6 +710,75 @@ async def download_file(
         raise HTTPException(status_code=500, detail=f"Download failed: {str(e)}")
 
 
+
+@router.post("/download-all")
+async def download_all_files(domain: str = Form(...)):
+    """Download all files from a domain as a ZIP archive.
+    
+    Supports both published (documents/) and unpublished files.
+    Uses run_in_executor for cleaner async handling with single worker.
+    """
+    import asyncio
+    
+    try:
+        files_to_zip = []
+        
+        # Collect files from published directory
+        published_dir = os.path.join("documents", domain)
+        if os.path.isdir(published_dir):
+            for filename in os.listdir(published_dir):
+                file_path = os.path.join(published_dir, filename)
+                if os.path.isfile(file_path) and not filename.startswith("."):
+                    files_to_zip.append((file_path, filename))
+        
+        # Collect files from unpublished directory
+        unpublished_dir = os.path.join("unpublished", domain)
+        if os.path.isdir(unpublished_dir):
+            for filename in os.listdir(unpublished_dir):
+                file_path = os.path.join(unpublished_dir, filename)
+                if os.path.isfile(file_path) and not filename.startswith("."):
+                    # Decode URL-encoded filenames for proper display in ZIP
+                    decoded_filename = urllib.parse.unquote(filename)
+                    # Avoid duplicates (same file in both dirs)
+                    if not any(f[1] == decoded_filename for f in files_to_zip):
+                        files_to_zip.append((file_path, decoded_filename))
+        
+        if not files_to_zip:
+            raise HTTPException(status_code=404, detail="No files found in domain")
+        
+        def create_zip_sync(files):
+            """Create ZIP in thread pool - blocking I/O offloaded from event loop."""
+            buffer = io.BytesIO()
+            # Use ZIP_STORED (no compression) for faster processing with single worker
+            with zipfile.ZipFile(buffer, 'w', zipfile.ZIP_STORED) as zf:
+                for file_path, arcname in files:
+                    zf.write(file_path, arcname)
+            buffer.seek(0)
+            return buffer.read()
+        
+        async def generate_zip_async():
+            """Async generator that yields ZIP data using executor."""
+            loop = asyncio.get_event_loop()
+            # Run blocking ZIP creation in thread pool executor
+            zip_data = await loop.run_in_executor(None, create_zip_sync, files_to_zip)
+            yield zip_data
+        
+        zip_filename = f"{domain}_files.zip"
+        
+        return StreamingResponse(
+            generate_zip_async(),
+            media_type='application/zip',
+            headers={
+                "Content-Disposition": f"attachment; filename=\"{zip_filename}\""
+            }
+        )
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Download all failed: {str(e)}")
+
+
 @router.post("/domain/summary")
 async def get_domain_summary(domain: str = Form(...)):
     """Get summary and suggested questions for a specific domain."""
@@ -571,7 +805,7 @@ async def get_domain_summary(domain: str = Form(...)):
 async def unpublish_domain_files(
     domain: str = Form(...)
 ):
-    """Unpublish published files for a domain by moving them back to unpublished."""
+    """Unpublish published files for a domain - preserves vector DB for incremental updates."""
     try:
         published_dir = os.path.join("documents", domain)
         if not os.path.isdir(published_dir):
@@ -601,25 +835,42 @@ async def unpublish_domain_files(
         except OSError:
             pass  # Directory might not be empty if there are hidden files
         
-        # Remove from admin collection and clear database
-        dq_admin = SESSION_DS["admin"]
-        if domain in dq_admin.collections:
-            # Clear the vector database for this domain
-            try:
-                dq_admin.collections[domain].clear_all_documents()
-            except Exception as e:
-                print(f"Warning: Could not clear documents for {domain}: {e}")
-            del dq_admin.collections[domain]
-        
-        # Remove from all user sessions
-        for key, dq in SESSION_DS.items():
-            if key != "admin" and domain in dq.collections:
-                del dq.collections[domain]
+        # === PRESERVE VECTOR DB - DO NOT CLEAR ===
+        # Vector DB is preserved for incremental updates on next publish
+        # Only clear pending lists since files are now in unpublished state
+        from ds import read_domain_metadata, write_domain_metadata
+        db_dir = f"db/{domain}"
+        metadata = read_domain_metadata(db_dir)
+        metadata["pending_added_files"] = []
+        metadata["pending_deleted_files"] = []
+        # Keep last_published_files intact - needed for tracking deletions
+        write_domain_metadata(db_dir, metadata)
         
         return {
             "status": "unpublished", 
-            "message": "Files unpublished successfully", 
+            "message": "Files unpublished successfully. Vector DB preserved for incremental updates.", 
             "filenames": filenames
         }
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Unpublish failed: {str(e)}")
+
+
+@router.post("/pending-changes")
+async def get_pending_changes(
+    domain: str = Form(...)
+):
+    """Get pending file changes for admin review before publishing."""
+    try:
+        from ds import read_domain_metadata
+        db_dir = f"db/{domain}"
+        metadata = read_domain_metadata(db_dir)
+        
+        return {
+            "domain": domain,
+            "pending_added_files": metadata.get("pending_added_files", []),
+            "pending_deleted_files": metadata.get("pending_deleted_files", []),
+            "last_published_files": metadata.get("last_published_files", []),
+            "last_published_at": metadata.get("last_published_at")
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to get pending changes: {str(e)}")

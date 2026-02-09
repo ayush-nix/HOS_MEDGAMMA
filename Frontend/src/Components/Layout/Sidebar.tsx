@@ -334,7 +334,7 @@ const Sidebar = () => {
                             animate={{ opacity: 1, x: 0 }}
                             exit={{ opacity: 0, x: -10 }}
                             transition={{ duration: 0.2 }}
-                            className="text-white font-medium drop-shadow-sm flex-1""
+                            className="text-white font-medium drop-shadow-sm flex-1"
                           >
                             {item.label}
                           </motion.span>

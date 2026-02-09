@@ -91,14 +91,22 @@ async def list_categories(current_user: User = Depends(get_current_active_user))
 @router.post("/domains/unpublish")
 async def unpublish_domain_files(
     domain: str = Form(...),
-    current_user: User = Depends(admin_required)
+    current_user: User = Depends(get_current_active_user)
 ):
-    """Unpublish published files for a domain by forwarding them to SOP service (admin only)."""
+    """Unpublish published files for a domain (admin or assigned subadmin)."""
     await _ensure_domain_exists(domain)
+    
+    # Check if user is admin or subadmin of this domain
+    if not current_user.is_admin():
+        domain_service = get_domain_service()
+        subadmins = await domain_service.repository.get_subadmins(domain)
+        if str(current_user.id) not in subadmins:
+            raise HTTPException(status_code=403, detail="You are not authorized to unpublish this domain")
+    
     try:
         # Call SOP service to unpublish published files
         data = {"domain": domain}
-        async with httpx.AsyncClient(timeout=1200) as client:
+        async with httpx.AsyncClient(timeout=6000) as client:
             response = await client.post(f"{sop_compendium_url}/unpublish", data=data)
             response.raise_for_status()
             result = response.json()
@@ -110,7 +118,9 @@ async def unpublish_domain_files(
         domain_service = get_domain_service()
         await domain_service.mark_as_unpublished(domain)
 
-        return {"message": "Domain files unpublished", "filenames": result.get("filenames", [])}
+        return {"message": "Domain files unpublished. Vector DB preserved for incremental updates.", "filenames": result.get("filenames", [])}
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Unpublish failed: {str(e)}")
 
@@ -220,7 +230,7 @@ async def create_domain_with_files(
             
             # Send to SOP service for unpublished storage
             data = {"domain": name, "unpublished": "true"}
-            async with httpx.AsyncClient(timeout=1200) as client:
+            async with httpx.AsyncClient(timeout=6000) as client:
                 response = await client.post(f"{sop_compendium_url}/upload-unpublished", data=data, files=multipart_files)
                 response.raise_for_status()
         
@@ -295,7 +305,7 @@ async def update_domain(
                 raise HTTPException(status_code=404, detail="Domain not found")
             if await domain_service.repository.get_by_name(new_name):
                 raise HTTPException(status_code=400, detail="Domain with new name already exists")
-            async with httpx.AsyncClient(timeout=1200) as client:
+            async with httpx.AsyncClient(timeout=6000) as client:
                 resp = await client.post(
                     f"{sop_compendium_url}/rename-domain",
                     data={"old_domain": old_name, "new_domain": new_name},
@@ -363,7 +373,7 @@ async def delete_domain(
     # Then delete from SOP service (documents, unpublished, db folders)
     try:
         data = {"domain": name}
-        async with httpx.AsyncClient(timeout=600) as client:
+        async with httpx.AsyncClient(timeout=6000) as client:
             response = await client.post(f"{sop_compendium_url}/delete-domain", data=data)
             response.raise_for_status()
             result = response.json()
@@ -393,9 +403,18 @@ async def add_unpublished_files(
     """Add files to unpublished storage and record filenames in DB (admin or subadmin)."""
     await _ensure_domain_exists(domain)
     
+    domain_service = get_domain_service()
+    
+    # Check if domain is currently being published - block if so
+    domain_doc = await domain_service.repository.get_by_name(domain)
+    if domain_doc and domain_doc.get("is_publishing", False):
+        raise HTTPException(
+            status_code=423, 
+            detail="Domain is currently being published. Please wait for the publish to complete and try again."
+        )
+    
     # Check if user is admin or subadmin of this domain
     if not current_user.is_admin():
-        domain_service = get_domain_service()
         subadmins = await domain_service.repository.get_subadmins(domain)
         if str(current_user.id) not in subadmins:
             raise HTTPException(status_code=403, detail="You are not authorized to upload files to this domain")
@@ -417,7 +436,7 @@ async def add_unpublished_files(
         
         # Send to SOP service for unpublished storage FIRST
         data = {"domain": domain, "unpublished": "true"}
-        async with httpx.AsyncClient(timeout=1200) as client:
+        async with httpx.AsyncClient(timeout=6000) as client:
             response = await client.post(f"{sop_compendium_url}/upload-unpublished", data=data, files=multipart_files)
             response.raise_for_status()
         
@@ -466,7 +485,7 @@ async def add_published_files(
         
         # Send to SOP service for direct published storage and ingestion FIRST
         data = {"domain": domain}
-        async with httpx.AsyncClient(timeout=1200) as client:
+        async with httpx.AsyncClient(timeout=6000) as client:
             response = await client.post(f"{sop_compendium_url}/upload", data=data, files=multipart_files)
             if response.status_code != 200:
                 error_detail = "Unknown error"
@@ -515,9 +534,18 @@ async def remove_unpublished_file(
     """Remove a file from unpublished storage and DB list (admin or subadmin)."""
     await _ensure_domain_exists(domain)
     
+    domain_service = get_domain_service()
+    
+    # Check if domain is currently being published - block if so
+    domain_doc = await domain_service.repository.get_by_name(domain)
+    if domain_doc and domain_doc.get("is_publishing", False):
+        raise HTTPException(
+            status_code=423, 
+            detail="Domain is currently being published. Please wait for the publish to complete and try again."
+        )
+    
     # Check if user is admin or subadmin of this domain
     if not current_user.is_admin():
-        domain_service = get_domain_service()
         subadmins = await domain_service.repository.get_subadmins(domain)
         if str(current_user.id) not in subadmins:
             raise HTTPException(status_code=403, detail="You are not authorized to delete files from this domain")
@@ -527,7 +555,7 @@ async def remove_unpublished_file(
         
         # Call SOP service to remove unpublished file
         data = {"domain": domain, "filename": safe_name, "unpublished": "true"}
-        async with httpx.AsyncClient(timeout=600) as client:
+        async with httpx.AsyncClient(timeout=6000) as client:
             response = await client.post(f"{sop_compendium_url}/delete-unpublished", data=data)
             response.raise_for_status()
         
@@ -548,10 +576,15 @@ async def publish_domain_files(
 ):
     """Publish all unpublished files for a domain by forwarding them to SOP service (admin only)."""
     await _ensure_domain_exists(domain)
+    domain_service = get_domain_service()
+    
+    # Set publishing lock to prevent file operations during publish
+    await domain_service.mark_as_publishing(domain)
+    
     try:
         # Call SOP service to publish unpublished files
         data = {"domain": domain}
-        async with httpx.AsyncClient(timeout=1200) as client:
+        async with httpx.AsyncClient(timeout=6000) as client:
             response = await client.post(f"{sop_compendium_url}/publish", data=data)
             response.raise_for_status()
             result = response.json()
@@ -559,8 +592,7 @@ async def publish_domain_files(
         if result.get("status") != "published":
             raise HTTPException(status_code=500, detail="Publishing failed on remote service")
 
-        # Mark domain as published and update with summary/questions
-        domain_service = get_domain_service()
+        # Mark domain as published (this also clears is_publishing flag)
         await domain_service.mark_as_published(domain)
         
         # Update domain with summary and questions if available
@@ -571,9 +603,31 @@ async def publish_domain_files(
                 result["suggested_questions"]
             )
 
-        return {"message": "Domain files published", "filenames": result.get("filenames", [])}
+        return {
+            "message": "Domain files published", 
+            "filenames": result.get("filenames", []),
+            "deleted": result.get("deleted", [])
+        }
     except Exception as e:
+        # Clear publishing lock on failure
+        await domain_service.clear_publishing(domain)
         raise HTTPException(status_code=500, detail=f"Publish failed: {str(e)}")
+
+
+@router.get("/domains/{domain_name}/pending-changes")
+async def get_domain_pending_changes(
+    domain_name: str,
+    current_user: User = Depends(admin_required)
+):
+    """Get pending file changes for admin review before publishing (admin only)."""
+    await _ensure_domain_exists(domain_name)
+    try:
+        async with httpx.AsyncClient(timeout=60) as client:
+            response = await client.post(f"{sop_compendium_url}/pending-changes", data={"domain": domain_name})
+            response.raise_for_status()
+            return make_json_serializable(response.json())
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to get pending changes: {str(e)}")
 
 # @router.post("/{domain}/upload")
 # async def upload(
@@ -661,17 +715,30 @@ async def query(
             await _ensure_domain_exists(data.domain)
             domains_list = [data.domain]
 
-        # Prepare request data for SOP compendium service
         request_data = data.model_dump()
 
-        # if is_multi_domain:
-        #     request_data["domains"] = domains_list  # send as list for multi-domain
+        # Inject summary from MongoDB for RAG context (hybrid retrieval)
+        if not is_multi_domain:
+            try:
+                domain_service = get_domain_service()
+                domain_data = await domain_service.repository.get_by_name(data.domain)
+                
+                if domain_data:
+                    # Handle if domain_data is Pydantic model
+                    if isinstance(domain_data, dict) and domain_data.get("welcome_prompt"):
+                         request_data["summary"] = domain_data["welcome_prompt"]
+                    # Fallback if it somehow is an object (though repo returns dict)
+                    elif hasattr(domain_data, "welcome_prompt") and domain_data.welcome_prompt:
+                        request_data["summary"] = domain_data.welcome_prompt
+
+            except Exception as e:
+                print(f"Warning: Could not fetch summary (welcome_prompt) from DB for injection: {e}")
 
         request_data["user_id"] = str(current_user.id)
         request_data["session_id"] = chat_id
 
         # Forward query to SOP compendium service (handles multi-domain internally)
-        async with httpx.AsyncClient(timeout=1200) as client:
+        async with httpx.AsyncClient(timeout=6000) as client:
             response = await client.post(
                 f"{sop_compendium_url}/query/",
                 json=request_data,
@@ -751,7 +818,7 @@ async def delete_file(
     
     try:
         data = {"domain": domain, "filename": filename}
-        async with httpx.AsyncClient(timeout=600) as client:
+        async with httpx.AsyncClient(timeout=6000) as client:
             response = await client.post(f"{sop_compendium_url}/delete", data=data)
             response.raise_for_status()
             # remove file from domain
@@ -788,7 +855,7 @@ async def download_file(
         
         # Call SOP service to download the file
         data = {"domain": domain, "filename": filename}
-        async with httpx.AsyncClient(timeout=600) as client:
+        async with httpx.AsyncClient(timeout=6000) as client:
             response = await client.post(f"{sop_compendium_url}/download", data=data)
             response.raise_for_status()
             
@@ -803,6 +870,52 @@ async def download_file(
         raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Download failed: {str(e)}")
+
+
+@router.post("/domains/files/download-all")
+async def download_all_files(
+    domain: str = Form(...),
+    current_user: User = Depends(get_current_active_user)
+):
+    """Download all files from a domain as a ZIP archive (admin or subadmin).
+    
+    Uses true streaming to handle large files (5GB+) without loading into memory.
+    """
+    try:
+        await _ensure_domain_exists(domain)
+        
+        # Check if user is admin or subadmin of this domain
+        if not current_user.is_admin():
+            domain_service = get_domain_service()
+            subadmins = await domain_service.repository.get_subadmins(domain)
+            if str(current_user.id) not in subadmins:
+                raise HTTPException(status_code=403, detail="You are not authorized to download files from this domain")
+        
+        # Call SOP service to download all files as ZIP with true streaming
+        zip_filename = f"{domain}_files.zip"
+        
+        async def stream_zip():
+            """Stream ZIP from sop_compendium service in chunks."""
+            data = {"domain": domain}
+            async with httpx.AsyncClient(timeout=httpx.Timeout(1800.0, connect=30.0)) as client:
+                async with client.stream("POST", f"{sop_compendium_url}/download-all", data=data) as response:
+                    response.raise_for_status()
+                    async for chunk in response.aiter_bytes(chunk_size=1024 * 1024):  # 1MB chunks
+                        yield chunk
+        
+        return StreamingResponse(
+            stream_zip(),
+            media_type='application/zip',
+            headers={
+                "Content-Disposition": f"attachment; filename=\"{zip_filename}\""
+            }
+        )
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Download all failed: {str(e)}")
+
 
 # @router.post("/preview")
 # async def forward_preview(
@@ -881,7 +994,7 @@ async def get_domain_summary(
     """Get summary and suggested questions for a specific domain."""
     await _ensure_domain_exists(domain)
     try:
-        async with httpx.AsyncClient(timeout=600) as client:
+        async with httpx.AsyncClient(timeout=6000) as client:
             response = await client.post(f"{sop_compendium_url}/domain/summary", data={"domain": domain})
             response.raise_for_status()
             result = response.json()

@@ -20,6 +20,15 @@ class Config:
     GENERATIVE_BASE_URL = os.getenv("GENERATIVE_BASE_URL", "http://localhost:11434")
     GENERATIVE_TEMPERATURE = float(os.getenv("GENERATIVE_TEMPERATURE", "0"))
     
+    # Separate Ollama instances for isolation
+    # Ingestion container (port 11435) - for publishing/embedding documents (heavy batch work)
+    EMBEDDING_INGEST_BASE_URL = os.getenv("EMBEDDING_INGEST_BASE_URL", EMBEDDING_BASE_URL)
+    GENERATIVE_INGEST_BASE_URL = os.getenv("GENERATIVE_INGEST_BASE_URL", GENERATIVE_BASE_URL)
+    
+    # Query container (port 11434, default) - for user queries (interactive)
+    EMBEDDING_QUERY_BASE_URL = os.getenv("EMBEDDING_QUERY_BASE_URL", EMBEDDING_BASE_URL)
+    GENERATIVE_QUERY_BASE_URL = os.getenv("GENERATIVE_QUERY_BASE_URL", GENERATIVE_BASE_URL)
+    
     # Chunk configuration
     CHUNK_SIZE = int(os.getenv("CHUNK_SIZE", "1024"))
     CHUNK_OVERLAP = int(os.getenv("CHUNK_OVERLAP", "120"))

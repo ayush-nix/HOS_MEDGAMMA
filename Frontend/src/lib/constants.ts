@@ -59,6 +59,7 @@ export const addFileToMILBot = "/api/backend/sop/domains/files/upload";
 export const addFileToPublishedMILBot =
   "/api/backend/sop/domains/files/upload-published";
 export const downloadFile = "/api/backend/sop/domains/files/download";
+export const downloadAllFiles = "/api/backend/sop/domains/files/download-all";
 export const deleteFileFromPublishedMILBot =
   "/api/backend/sop/domains/files/delete";
 export const deleteFileFromUnpublishedMILBot =
@@ -73,6 +74,8 @@ export const listSubadmins = "/api/backend/sop/domains"; // + /{domain}/subadmin
 export const getMyDomains = "/api/backend/sop/domains/my-domains";
 export const getAllUsers = "/api/v1/auth/all_users";
 export const unpublishMILBot = "/api/backend/sop/domains/unpublish";
+export const getPendingChanges = (domainName: string) =>
+  `/api/backend/sop/domains/${encodeURIComponent(domainName)}/pending-changes`;
 // doc-generator session (routed via Nginx)
 export const getGeneratedDOC = "/api/doc_generator/soc/session";
 export const startSocSession = "/api/doc_generator/soc/start-session"

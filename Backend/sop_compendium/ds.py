@@ -44,6 +44,47 @@ from langchain_core.runnables import RunnableLambda
 def _log(stage: str, msg: str):
     print(f"[DS-LOG] [{stage}] {msg}")
 
+# --- Metadata Helpers for Incremental Publish ---
+def read_domain_metadata(persist_dir: str) -> dict:
+    """Read metadata from db/<domain>/metadata.json. Returns defaults if not exists."""
+    meta_path = os.path.join(persist_dir, "metadata.json")
+    default = {
+        "summary": "",
+        "suggested_questions": [],
+        "last_published_files": [],
+        "last_published_at": None,  # ISO timestamp of last publish
+        "pending_added_files": [],   # List of {"filename": str, "added_at": ISO timestamp}
+        "pending_deleted_files": []  # List of {"filename": str, "deleted_at": ISO timestamp}
+    }
+    if os.path.exists(meta_path):
+        try:
+            with open(meta_path, "r", encoding="utf-8") as f:
+                data = json.load(f)
+                # Ensure all default keys exist
+                for k, v in default.items():
+                    data.setdefault(k, v)
+                # Migrate old format: convert simple filename strings to objects with timestamps
+                if data.get("pending_added_files") and isinstance(data["pending_added_files"][0], str):
+                    data["pending_added_files"] = [{"filename": f, "added_at": None} for f in data["pending_added_files"]]
+                if data.get("pending_deleted_files") and isinstance(data["pending_deleted_files"][0], str):
+                    data["pending_deleted_files"] = [{"filename": f, "deleted_at": None} for f in data["pending_deleted_files"]]
+                return data
+        except Exception as e:
+            _log("ReadMetadata", f"Error reading metadata: {e}")
+            return default
+    return default
+
+def write_domain_metadata(persist_dir: str, metadata: dict) -> None:
+    """Write metadata atomically to db/<domain>/metadata.json."""
+    os.makedirs(persist_dir, exist_ok=True)
+    meta_path = os.path.join(persist_dir, "metadata.json")
+    try:
+        with open(meta_path, "w", encoding="utf-8") as f:
+            json.dump(metadata, f, ensure_ascii=False, indent=2)
+    except Exception as e:
+        _log("WriteMetadata", f"Error writing metadata: {e}")
+        raise
+
 class ApiCrossEncoder(BaseModel, BaseCrossEncoder):
     api_url: str = Field(...)
 
@@ -158,10 +199,11 @@ def chunk_documents(docs: List[Document], chunk_size=None, chunk_overlap=None) -
 
 def build_vector_store(chunks: List[Document], persist_dir="db", file_id_map=None) -> Chroma:
     _log("BuildVectorStore", f"Persisting to {persist_dir}")
+    # Use ingest-specific URL for publishing (batch work)
     embeddings = OllamaEmbeddings(
         model=Config.EMBEDDING_MODEL,
         temperature=Config.EMBEDDING_TEMPERATURE,
-        base_url=Config.EMBEDDING_BASE_URL
+        base_url=Config.EMBEDDING_INGEST_BASE_URL
     )
     if file_id_map is None:
         file_id_map = {}
@@ -263,10 +305,11 @@ class DocumentQuerySystem:
 
     def load_existing_store(self):
         _log("DQS:Init", "Loading existing store documents into memory...")
+        # Use query-specific URL for user queries (interactive)
         embeddings = OllamaEmbeddings(
             model=Config.EMBEDDING_MODEL,
             temperature=Config.EMBEDDING_TEMPERATURE,
-            base_url=Config.EMBEDDING_BASE_URL
+            base_url=Config.EMBEDDING_QUERY_BASE_URL
         )
         vectordb = Chroma(persist_directory=self.persist_dir, embedding_function=embeddings)
 
@@ -385,10 +428,11 @@ class DocumentQuerySystem:
         if not docs:
             return {"summary": "", "questions": []}
 
+        # Use ingest-specific URL for publishing (batch work)
         llm = ChatOllama(
             model=Config.GENERATIVE_MODEL,
             temperature=0.1,
-            base_url=Config.GENERATIVE_BASE_URL
+            base_url=Config.GENERATIVE_INGEST_BASE_URL
         )
         full_text = "\n\n---\n\n".join([doc.page_content for doc in docs])
         # Cap text length to avoid overlong context on many documents
@@ -471,10 +515,11 @@ Return only the questions, each on a new line. Do not add any introductory text 
         from langchain_core.runnables import RunnableLambda
         from langchain_core.runnables.passthrough import RunnablePassthrough
 
+        # Use query-specific URL for user queries (interactive)
         llm = ChatOllama(
             model=Config.GENERATIVE_MODEL,
             temperature=Config.GENERATIVE_TEMPERATURE,
-            base_url=Config.GENERATIVE_BASE_URL
+            base_url=Config.GENERATIVE_QUERY_BASE_URL
         )
 
         def enhanced_rag_process(inputs):
@@ -484,7 +529,9 @@ Return only the questions, each on a new line. Do not add any introductory text 
             
             # Get custom_prompt from inputs (passed from backend via MongoDB)
             custom_prompt = inputs.get("custom_prompt")
-
+            # Get summary from inputs (passed from MongoDB), fallback to self.summary
+            injected_summary = inputs.get("summary") or self.summary
+            
             INSUFFICIENT_INFO_MSG = "I do not have sufficient information in the provided documents to answer this question."
             SAFETY_GUARDRAIL_MSG = "I cannot answer this question."
             formatted_history = format_chat_history(chat_history[-3:]) if chat_history else ""
@@ -745,10 +792,11 @@ generated answer:
 
     def delete_file_from_vectordb(self, filename: str):
         _log("DeleteFile", f"Attempting to delete {filename}")
+        # Use ingest-specific URL (admin operation)
         embeddings = OllamaEmbeddings(
             model=Config.EMBEDDING_MODEL,
             temperature=Config.EMBEDDING_TEMPERATURE,
-            base_url=Config.EMBEDDING_BASE_URL
+            base_url=Config.EMBEDDING_INGEST_BASE_URL
         )
         vectordb = Chroma(persist_directory=self.persist_dir, embedding_function=embeddings)
         base_name = os.path.basename(filename)
@@ -785,10 +833,11 @@ generated answer:
             print(f"No chunks found for '{base_name}' in {self.persist_dir}.")
 
     def clear_all_documents(self):
+        # Use ingest-specific URL (admin operation)
         embeddings = OllamaEmbeddings(
             model=Config.EMBEDDING_MODEL,
             temperature=Config.EMBEDDING_TEMPERATURE,
-            base_url=Config.EMBEDDING_BASE_URL
+            base_url=Config.EMBEDDING_INGEST_BASE_URL
         )
         vectordb = Chroma(persist_directory=self.persist_dir, embedding_function=embeddings)
 
@@ -842,10 +891,11 @@ generated answer:
         }
 
     def verify_database_contents(self):
+        # Use ingest-specific URL (admin operation)
         embeddings = OllamaEmbeddings(
             model=Config.EMBEDDING_MODEL,
             temperature=Config.EMBEDDING_TEMPERATURE,
-            base_url=Config.EMBEDDING_BASE_URL
+            base_url=Config.EMBEDDING_INGEST_BASE_URL
         )
         vectordb = Chroma(persist_directory=self.persist_dir, embedding_function=embeddings)
 
@@ -925,10 +975,11 @@ class MultiCollectionQueryManager:
     
     def ask_multiple(self, domains: List[str], question: str, chat_history: Optional[List[HumanMessage]] = None, custom_prompt: Optional[str] = None):
         _log("MultiAsk", f"Domains: {domains} | Question: {question}")
+        # Use query-specific URL for user queries (interactive)
         llm = ChatOllama(
             model=Config.GENERATIVE_MODEL,
             temperature=Config.GENERATIVE_TEMPERATURE,
-            base_url=Config.GENERATIVE_BASE_URL
+            base_url=Config.GENERATIVE_QUERY_BASE_URL
         )
 
         INSUFFICIENT_INFO_MSG = "I do not have sufficient information in the provided documents to answer this question."

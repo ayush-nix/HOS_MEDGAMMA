@@ -10,6 +10,7 @@ class QueryRequest(BaseModel):
     history: Optional[List[str]] = []
     domain: str
     custom_prompt: Optional[str] = None
+    summary: Optional[str] = None
 
 
 class DomainSummaryResponse(BaseModel):

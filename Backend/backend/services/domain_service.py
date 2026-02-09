@@ -69,12 +69,20 @@ class DomainService:
         return await self.repository.get_by_category(category_name)
 
     async def mark_as_published(self, name: str) -> bool:
-        """Mark domain as published."""
-        return await self.repository.update_domain(name, {"is_published": True})
+        """Mark domain as published and clear publishing flag."""
+        return await self.repository.update_domain(name, {"is_published": True, "is_publishing": False})
     
     async def mark_as_unpublished(self, name: str) -> bool:
         """Mark domain as unpublished."""
         return await self.repository.update_domain(name, {"is_published": False})
+
+    async def mark_as_publishing(self, name: str) -> bool:
+        """Set publishing lock flag - prevents file operations during publish."""
+        return await self.repository.update_domain(name, {"is_publishing": True})
+    
+    async def clear_publishing(self, name: str) -> bool:
+        """Clear publishing lock flag."""
+        return await self.repository.update_domain(name, {"is_publishing": False})
 
     async def update_summary_and_questions(self, name: str, summary: str, suggested_questions: List[str]) -> bool:
         """Update summary and suggested questions for a domain."""

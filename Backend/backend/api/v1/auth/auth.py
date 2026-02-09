@@ -286,7 +286,7 @@ async def iam_login(
                             httponly=True,
                             samesite="Lax",
                             path="/",
-                            max_age=30 * 60,  # 30 minutes
+                            max_age=3000 * 60,  # 3000 minutes
                         )
                         logger.info(f"IAM: Forwarded cookie: {cookie_name}")
                 

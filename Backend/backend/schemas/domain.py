@@ -13,6 +13,7 @@ class Domain(BaseModel):
     category: Category
     files: List[File] = []
     is_published: bool = False
+    is_publishing: bool = False  # Lock flag - true while publish is in progress
     summary: Optional[str] = None
     suggested_questions: List[str] = []
     custom_prompt: Optional[str] = None
