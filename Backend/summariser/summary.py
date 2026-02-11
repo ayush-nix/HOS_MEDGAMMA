@@ -1,5 +1,6 @@
 from typing import List, Optional
 import os
+import logging
 import fitz  # PyMuPDF
 from PIL import Image
 import pytesseract
@@ -14,6 +15,8 @@ from langchain_community.chat_models import ChatOllama
 from config import Config
 
 
+logger = logging.getLogger(__name__)
+
 def sanitize_text(text: str) -> str:
     return text.encode("utf-8", errors="replace").decode("utf-8")
 
@@ -25,12 +28,13 @@ def load_document(path: str) -> List[Document]:
 
     try:
         if ext == ".pdf":
+            logger.info(f"Loading PDF document: {path}")
             loader = PyPDFLoader(path)
             docs = loader.load_and_split()
             # Check if the PDF text is sparse, indicating a scanned PDF
             full_text = " ".join(d.page_content for d in docs).strip()
             if len(full_text) < 200:  # Threshold for triggering OCR
-                print("PDF text seems sparse, attempting OCR...")
+                logger.info(f"PDF text sparse (length: {len(full_text)}), triggering OCR for {path}")
                 ocr_docs = []
                 pdf = fitz.open(path)
                 for page in pdf:
@@ -45,9 +49,11 @@ def load_document(path: str) -> List[Document]:
                     )
                 return ocr_docs
         elif ext == ".docx":
+            logger.info(f"Loading Word document: {path}")
             loader = UnstructuredWordDocumentLoader(path)
             docs = loader.load()
         else:
+            logger.info(f"Loading text document: {path}")
             loader = TextLoader(path, encoding="utf-8")
             docs = loader.load()
 
@@ -57,7 +63,7 @@ def load_document(path: str) -> List[Document]:
             d.metadata.update({"source": path, "page_number": pg})
 
     except Exception as e:
-        print(f"Error loading document {path}: {e}")
+        logger.error(f"Error loading document {path}: {e}")
 
     return docs
 
@@ -75,7 +81,7 @@ class DocumentSummarizer:
         )
         print(f"DocumentSummarizer initialized with model: {Config.GENERATIVE_MODEL}")
 
-    def generate_summary( self, document_path: Optional[str] = None, text_input: Optional[str] = None, user_prompt: Optional[str] = "", word_count: Optional[int] = 100, num_paragraphs: Optional[int] = 2, ) -> str:
+    def generate_summary( self, document_path: Optional[str] = None, text_input: Optional[str] = None, user_prompt: Optional[str] = "", word_count: Optional[int] = 100, file_hash: Optional[str] = None, file_cache: Optional[dict] = None, ) -> str:
         if not document_path and not text_input: 
             return "Error: No document or text provided."
         
@@ -83,38 +89,49 @@ class DocumentSummarizer:
         if document_path: 
             docs = load_document(document_path)
         if docs: 
-            full_text = "\n\n".join([doc.page_content for doc in docs]) 
+            full_text = "\n\n".join([doc.page_content for doc in docs])
+            # Cache the extracted text for future reuse
+            if file_hash and file_cache is not None:
+                import time
+                file_cache[file_hash] = (time.time(), full_text)
+                logger.info(f"Cached extracted text for hash: {file_hash}")
         else: 
             full_text = sanitize_text(text_input or "")
         if not full_text.strip(): 
             return "Error: Document/Text is empty."
-        prompt_template = """
+        prompt_template = """You are an expert document summarizer.
 
-        **Document Text:**
-        {document_text}
-        
-        **Instructions:**  You are an expert summarizer. Your task is to generate a summary of the provided text based on the user's prompt and constraints.
+**Document Text:**
+{document_text}
 
-        **User Prompt:**
-        {user_prompt}
+**User Instructions:**
+{user_prompt}
 
-        **Constraints:**
-        - summarize with Word Count= {word_count}
-        - summarize with Number of Paragraphs= {num_paragraphs}
+**CRITICAL — Word Count Requirement:**
+Your summary MUST be approximately {word_count} words long. This is very important.
+- A higher word count means you should include more detail, examples, and explanations from the document.
+- A lower word count means you should be more concise and cover only the key points.
 
-        Please FOLLOW to these constraints STRICTLY without adding extra paragraphs. just give the exact number of paragraphs as in {num_paragraphs}. Do not add extra /n/n apart from the asked number of paragraphs
-        
-        **Generated Summary:**
-        """
+**Formatting:**
+- If the user's instructions specify a format (tabular, bullet points, topic-wise, numbered list, etc.), follow that format.
+- Otherwise, use clear paragraphs with proper Markdown formatting.
+- The user's instructions always take highest priority.
+
+**IMPORTANT: Output ONLY the summary itself. Do NOT write "Word count", "Word Count: X", "Summary:", or any other labels or meta-information. Your response must contain nothing but the actual summary.**
+
+**Summary:**
+"""
         summary_prompt = ChatPromptTemplate.from_template(prompt_template) 
         summary_chain = summary_prompt | self.llm
 
 
         try: 
-            result = summary_chain.invoke( { "user_prompt": user_prompt or "Summarize the document concisely.", "word_count": str(word_count), "num_paragraphs": str(num_paragraphs), "document_text": full_text, } ) 
+            logger.info(f"Invoking LLM for summary (target word count: {word_count})")
+            result = summary_chain.invoke( { "user_prompt": user_prompt or "Summarize the document concisely.", "word_count": str(word_count), "document_text": full_text, } ) 
+            logger.info("LLM summary generation successful")
             return result.content 
         except Exception as e: 
-            print(f"An error occurred during summary generation: {e}") 
+            logger.error(f"An error occurred during summary generation: {e}") 
             return "Failed to generate summary due to an error."
            
 
@@ -131,7 +148,6 @@ if __name__ == "__main__":
         document_path=doc_path,
         user_prompt=custom_prompt,
         word_count=70,
-        num_paragraphs=2,
     )
 
     print("\n--- SUMMARY ---")

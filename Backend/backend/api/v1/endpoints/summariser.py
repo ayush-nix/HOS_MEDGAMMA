@@ -2,11 +2,14 @@ from fastapi import APIRouter, UploadFile, File, Form, Depends, HTTPException, s
 from typing import Optional
 import httpx
 import os
-
+import logging
 from api.v1.auth.dependencies import get_current_active_user
 from api.v1.auth.models import User
 
 router = APIRouter()
+
+# Set up logging
+logger = logging.getLogger(__name__)
 
 SUMMARISER_URL = "http://summarizer:8007"
 
@@ -32,19 +35,20 @@ async def summarize_proxy(
     text_input: Optional[str] = Form(None),
     user_prompt: str = Form("Summarize the content concisely."),
     word_count: int = Form(200),
-    num_paragraphs: int = Form(2),
     current_user: User = Depends(get_current_active_user),
 ):
     if not file and not text_input:
+        logger.warning(f"Summarize request failed: No file or text input provided by user {current_user.id}")
         raise HTTPException(
             status_code=400,
             detail="You must provide either a file or text input.",
         )
 
+    logger.info(f"Summarize request received from user {current_user.id}. Prompt: {user_prompt[:50]}...")
+
     data = {
         "user_prompt": user_prompt,
         "word_count": str(word_count),
-        "num_paragraphs": str(num_paragraphs),
     }
 
     if text_input:
@@ -60,19 +64,29 @@ async def summarize_proxy(
         ]
 
     async with httpx.AsyncClient(timeout=600) as client:
-        response = await client.post(
-            f"{SUMMARISER_URL}/summarize/",
-            data=data,
-            files=files,
-        )
+        try:
+            logger.info(f"Proxying request to summariser service: {SUMMARISER_URL}/summarize/")
+            response = await client.post(
+                f"{SUMMARISER_URL}/summarize/",
+                data=data,
+                files=files,
+            )
+        except Exception as e:
+            logger.error(f"Failed to connect to summariser service: {e}")
+            raise HTTPException(
+                status_code=500,
+                detail="Could not reach summarizer service",
+            )
 
     if response.status_code != 200:
+        logger.error(f"Summariser service returned error {response.status_code}: {response.text}")
         raise HTTPException(
             status_code=response.status_code,
             detail=response.text,
         )
 
     result = response.json()
+    logger.info(f"Summarization successful for user {current_user.id}")
     
     await log_request(
         user_id=str(current_user.id),
