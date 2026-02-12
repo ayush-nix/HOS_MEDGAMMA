@@ -76,6 +76,13 @@ export const getAllUsers = "/api/v1/auth/all_users";
 export const unpublishMILBot = "/api/backend/sop/domains/unpublish";
 export const getPendingChanges = (domainName: string) =>
   `/api/backend/sop/domains/${encodeURIComponent(domainName)}/pending-changes`;
+
+export const setDomainPrivacy = "/api/backend/sop/domains/privacy";
+export const addWhitelistedUser = "/api/backend/sop/domains/whitelist/add";
+export const removeWhitelistedUser = "/api/backend/sop/domains/whitelist/remove";
+export const getWhitelistedUsers = (domainName: string) =>
+  `/api/backend/sop/domains/${encodeURIComponent(domainName)}/whitelist`;
+
 // doc-generator session (routed via Nginx)
 export const getGeneratedDOC = "/api/doc_generator/soc/session";
 export const startSocSession = "/api/doc_generator/soc/start-session"

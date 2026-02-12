@@ -64,9 +64,12 @@ def _safe_filename(name: str) -> str:
 
 @router.get("/domains")
 async def list_domains(current_user: User = Depends(get_current_active_user)):
-    """List available SOP domains from MongoDB."""
+    """List available SOP domains from MongoDB with privacy filtering."""
     domain_service = get_domain_service()
-    domains = await domain_service.list_domains()
+    domains = await domain_service.list_domains_for_user(
+        user_id=str(current_user.id),
+        is_admin=current_user.is_admin(),
+    )
     return make_json_serializable({"domains": domains})
 
 @router.get("/domains/details/{domain_name}")
@@ -127,9 +130,12 @@ async def unpublish_domain_files(
 
 @router.get("/domains/published")
 async def list_published_domains(current_user: User = Depends(get_current_active_user)):
-    """List published domains grouped by category."""
+    """List published domains grouped by category with privacy filtering."""
     domain_service = get_domain_service()
-    domains = await domain_service.list_domains()
+    domains = await domain_service.list_domains_for_user(
+        user_id=str(current_user.id),
+        is_admin=current_user.is_admin(),
+    )
     
     # Filter published domains and group by category
     published_domains = [d for d in domains if d.get("is_published", False)]
@@ -141,12 +147,15 @@ async def list_published_domains(current_user: User = Depends(get_current_active
         if category_name not in categories_dict:
             categories_dict[category_name] = []
         
-        categories_dict[category_name].append({
-            "name": domain.get("name"),
-            "description": domain.get("description"),
-            "files": domain.get("files", []),
-            "subadmins": domain.get("subadmins", [])
-        })
+        categories_dict[category_name].append(
+            {
+                "name": domain.get("name"),
+                "description": domain.get("description"),
+                "files": domain.get("files", []),
+                "subadmins": domain.get("subadmins", []),
+                "is_private": domain.get("is_private", False),
+            }
+        )
     
     # Convert to list format
     result = []
@@ -161,9 +170,12 @@ async def list_published_domains(current_user: User = Depends(get_current_active
 
 @router.get("/domains/unpublished")
 async def list_unpublished_domains(current_user: User = Depends(get_current_active_user)):
-    """List unpublished domains grouped by category."""
+    """List unpublished domains grouped by category with privacy filtering."""
     domain_service = get_domain_service()
-    domains = await domain_service.list_domains()
+    domains = await domain_service.list_domains_for_user(
+        user_id=str(current_user.id),
+        is_admin=current_user.is_admin(),
+    )
     
     # Filter unpublished domains and group by category
     unpublished_domains = [d for d in domains if not d.get("is_published", False)]
@@ -175,12 +187,15 @@ async def list_unpublished_domains(current_user: User = Depends(get_current_acti
         if category_name not in categories_dict:
             categories_dict[category_name] = []
         
-        categories_dict[category_name].append({
-            "name": domain.get("name"),
-            "description": domain.get("description"),
-            "files": domain.get("files", []),
-            "subadmins": domain.get("subadmins", [])
-        })
+        categories_dict[category_name].append(
+            {
+                "name": domain.get("name"),
+                "description": domain.get("description"),
+                "files": domain.get("files", []),
+                "subadmins": domain.get("subadmins", []),
+                "is_private": domain.get("is_private", False),
+            }
+        )
     
     # Convert to list format
     result = []
@@ -253,6 +268,17 @@ class CategoryRequest(BaseModel):
 class CategoryUpdateRequest(BaseModel):
     name: str
     new_name: str
+
+
+class DomainPrivacyRequest(BaseModel):
+    domain: str
+    is_private: bool
+    whitelisted_users: Optional[List[str]] = None
+
+
+class WhitelistUserRequest(BaseModel):
+    domain: str
+    user_id: str
 
 
 @router.put("/categories")
@@ -328,6 +354,164 @@ async def update_domain(
         return make_json_serializable({"message": "Domain updated", "name": data.new_name or data.name})
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+
+
+@router.post("/domains/privacy")
+async def set_domain_privacy(
+    data: DomainPrivacyRequest,
+    current_user: User = Depends(admin_required),
+):
+    """Set privacy status for a domain (admin only)."""
+    await _ensure_domain_exists(data.domain)
+
+    try:
+        domain_service = get_domain_service()
+        updated = await domain_service.set_domain_privacy(
+            data.domain,
+            data.is_private,
+            data.whitelisted_users,
+        )
+
+        if not updated:
+            raise HTTPException(status_code=500, detail="Failed to update privacy settings")
+
+        return make_json_serializable(
+            {
+                "message": f"Privacy settings updated for {data.domain}",
+                "domain": data.domain,
+                "is_private": data.is_private,
+                "whitelisted_users_count": len(data.whitelisted_users)
+                if data.whitelisted_users
+                else 0,
+            }
+        )
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to set privacy: {str(e)}")
+
+
+@router.post("/domains/whitelist/add")
+async def add_whitelisted_user(
+    data: WhitelistUserRequest,
+    current_user: User = Depends(get_current_active_user),
+):
+    """Add a user to domain whitelist (admin or domain subadmin)."""
+    await _ensure_domain_exists(data.domain)
+
+    try:
+        domain_service = get_domain_service()
+
+        # Allow admins or subadmins of this domain
+        if not current_user.is_admin():
+            subadmins = await domain_service.repository.get_subadmins(data.domain)
+            if str(current_user.id) not in (subadmins or []):
+                raise HTTPException(
+                    status_code=403,
+                    detail="You are not authorized to manage the whitelist for this domain",
+                )
+        existing_whitelist = await domain_service.repository.get_whitelisted_users(data.domain)
+        if data.user_id in existing_whitelist:
+            return make_json_serializable(
+                {
+                    "message": f"User {data.user_id} is already whitelisted for {data.domain}",
+                    "domain": data.domain,
+                    "user_id": data.user_id,
+                    "already_whitelisted": True,
+                }
+            )
+
+        updated = await domain_service.add_whitelisted_user(data.domain, data.user_id)
+        if not updated:
+            raise HTTPException(status_code=500, detail="Failed to add user to whitelist")
+
+        return make_json_serializable(
+            {
+                "message": f"User {data.user_id} added to whitelist for {data.domain}",
+                "domain": data.domain,
+                "user_id": data.user_id,
+                "already_whitelisted": False,
+            }
+        )
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to add whitelisted user: {str(e)}")
+
+
+@router.post("/domains/whitelist/remove")
+async def remove_whitelisted_user(
+    data: WhitelistUserRequest,
+    current_user: User = Depends(get_current_active_user),
+):
+    """Remove a user from domain whitelist (admin or domain subadmin)."""
+    await _ensure_domain_exists(data.domain)
+
+    try:
+        domain_service = get_domain_service()
+
+        # Allow admins or subadmins of this domain
+        if not current_user.is_admin():
+            subadmins = await domain_service.repository.get_subadmins(data.domain)
+            if str(current_user.id) not in (subadmins or []):
+                raise HTTPException(
+                    status_code=403,
+                    detail="You are not authorized to manage the whitelist for this domain",
+                )
+        existing_whitelist = await domain_service.repository.get_whitelisted_users(data.domain)
+        if data.user_id not in existing_whitelist:
+            return make_json_serializable(
+                {
+                    "message": f"User {data.user_id} is not in whitelist for {data.domain}",
+                    "domain": data.domain,
+                    "user_id": data.user_id,
+                    "already_removed": True,
+                }
+            )
+
+        updated = await domain_service.remove_whitelisted_user(data.domain, data.user_id)
+        if not updated:
+            raise HTTPException(status_code=500, detail="Failed to remove user from whitelist")
+
+        return make_json_serializable(
+            {
+                "message": f"User {data.user_id} removed from whitelist for {data.domain}",
+                "domain": data.domain,
+                "user_id": data.user_id,
+                "already_removed": False,
+            }
+        )
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(
+            status_code=500, detail=f"Failed to remove whitelisted user: {str(e)}"
+        )
+
+
+@router.get("/domains/{domain_name}/whitelist")
+async def list_whitelisted_users(
+    domain_name: str,
+    current_user: User = Depends(get_current_active_user),
+):
+    """List all whitelisted users for a specific domain (admin or domain subadmin)."""
+    await _ensure_domain_exists(domain_name)
+
+    try:
+        domain_service = get_domain_service()
+
+        # Allow admins or subadmins of this domain
+        if not current_user.is_admin():
+            subadmins = await domain_service.repository.get_subadmins(domain_name)
+            if str(current_user.id) not in (subadmins or []):
+                raise HTTPException(
+                    status_code=403,
+                    detail="You are not authorized to view the whitelist for this domain",
+                )
+        whitelist = await domain_service.repository.get_whitelisted_users(domain_name)
+        return make_json_serializable({"domain": domain_name, "whitelisted_users": whitelist})
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to get whitelist: {str(e)}")
 
 
 @router.post("/categories")

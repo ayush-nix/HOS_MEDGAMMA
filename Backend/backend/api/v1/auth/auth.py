@@ -11,7 +11,8 @@ from core.config import settings
 from api.v1.auth.models import User, LoginEvent
 from api.v1.auth.schemas import UserCreate, UserRead, PasswordReset, PasswordReset_by_admin
 from api.v1.auth.user import user_crud
-from api.v1.auth.dependencies import admin_required, get_current_active_user
+from api.v1.auth.dependencies import admin_required,admin_or_subadmin_required,get_current_active_user
+
 from api.v1.auth.security import create_access_token, verify_password_hash, create_refresh_token
 from api.v1.auth.session_manager import SessionManager
 from api.v1.auth.login_security import LoginSecurity
@@ -645,7 +646,8 @@ async def reset_password(
 
 @router.get("/all_users", response_model=list[UserRead])
 async def get_all_users(
-    db: AsyncSession = Depends(get_db), _: User = Depends(admin_required)
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(admin_or_subadmin_required),
 ):
     users = await user_crud.get_all_users(db)
     if not users:

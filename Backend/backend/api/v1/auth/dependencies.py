@@ -77,3 +77,21 @@ async def admin_required(current_user: User = Depends(get_current_active_user)) 
         )
         raise HTTPException(status_code=403, detail="Admin access required")
     return current_user
+
+
+async def admin_or_subadmin_required(
+    current_user: User = Depends(get_current_active_user),
+) -> User:
+    """
+    Allow access to both admins and subadmins.
+    """
+    if current_user.role not in ("admin", "user"):
+        logger.warning(
+            "Non-admin/non-subadmin user tried to access restricted route",
+            user_id=current_user.id,
+            role=current_user.role,
+        )
+        raise HTTPException(
+            status_code=403, detail="Admin or subadmin access required"
+        )
+    return current_user

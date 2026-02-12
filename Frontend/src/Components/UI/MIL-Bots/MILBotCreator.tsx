@@ -23,6 +23,7 @@ import {
   getUnpublishedCategories,
   assignSubadmin,
   getAllUsers,
+  setDomainPrivacy,
 } from "@/lib/constants";
 import { useRouter } from "next/navigation";
 import { sessionLoggedOut } from "@/lib/utils";
@@ -70,6 +71,9 @@ const MILBotCreator: React.FC<MILBotCreatorProps> = ({
   const [welcomePrompt, setWelcomePrompt] = useState("");
   const [isEditing, setIsEditing] = useState(false);
   const [loadingBotData, setLoadingBotData] = useState(false);
+  const [isPrivate, setIsPrivate] = useState(false);
+  const [whitelistedUsers, setWhitelistedUsers] = useState<string[]>([]);
+  const [whitelistSearchQuery, setWhitelistSearchQuery] = useState("");
 
   // Filter users based on search query
   const filteredUsers = useMemo(() => {
@@ -81,6 +85,16 @@ const MILBotCreator: React.FC<MILBotCreatorProps> = ({
       user.id.toLowerCase().includes(query)
     );
   }, [availableUsers, userSearchQuery]);
+
+  const filteredWhitelistUsers = useMemo(() => {
+    if (!whitelistSearchQuery.trim()) {
+      return availableUsers;
+    }
+    const query = whitelistSearchQuery.toLowerCase();
+    return availableUsers.filter((user) =>
+      user.id.toLowerCase().includes(query)
+    );
+  }, [availableUsers, whitelistSearchQuery]);
 
   useEffect(() => {
     const fetchCategories = async () => {
@@ -159,6 +173,8 @@ const MILBotCreator: React.FC<MILBotCreatorProps> = ({
         setCategoryName(data?.category?.name || "");
         setCustomPrompt(data?.custom_prompt || "");
         setWelcomePrompt(data?.welcome_prompt || "");
+        setIsPrivate(data?.is_private || false);
+        setWhitelistedUsers(data?.whitelisted_users || []);
       } catch (error: unknown) {
         if (error instanceof AxiosError && error.response?.status === 401) {
           sessionLoggedOut(error, toast, router);
@@ -179,6 +195,9 @@ const MILBotCreator: React.FC<MILBotCreatorProps> = ({
     } else {
       setIsEditing(false);
       setOriginalBotName("");
+      setIsPrivate(false);
+      setWhitelistedUsers([]);
+      setWhitelistSearchQuery("");
     }
   }, [editDomainName, router, toast]);
 
@@ -232,6 +251,18 @@ const MILBotCreator: React.FC<MILBotCreatorProps> = ({
           withCredentials: true,
           headers: { "Content-Type": "application/json" },
         });
+
+        const domainName = payload.new_name || payload.name;
+        await axios.post(
+          setDomainPrivacy,
+          {
+            domain: domainName,
+            is_private: isPrivate,
+            whitelisted_users: whitelistedUsers,
+          },
+          { withCredentials: true }
+        );
+
         console.log(response.data);
       } else {
         const formData = new FormData();
@@ -246,6 +277,19 @@ const MILBotCreator: React.FC<MILBotCreatorProps> = ({
         const response = await axios.post(createMILBot, formData, {
           withCredentials: true,
         });
+
+        if (isPrivate) {
+          await axios.post(
+            setDomainPrivacy,
+            {
+              domain: milBotName,
+              is_private: true,
+              whitelisted_users: whitelistedUsers,
+            },
+            { withCredentials: true }
+          );
+        }
+
         console.log(response.data);
       }
 
@@ -295,6 +339,9 @@ const MILBotCreator: React.FC<MILBotCreatorProps> = ({
         setUserSearchQuery("");
         setCustomPrompt("");
         setWelcomePrompt("");
+        setIsPrivate(false);
+        setWhitelistedUsers([]);
+        setWhitelistSearchQuery("");
       }
     } catch (error: unknown) {
       if (error instanceof AxiosError && error.response?.status === 401) {
@@ -338,6 +385,14 @@ const MILBotCreator: React.FC<MILBotCreatorProps> = ({
       setSelectedSubadmins(selectedSubadmins.filter((id) => id !== userId));
     } else {
       setSelectedSubadmins([...selectedSubadmins, userId]);
+    }
+  };
+
+  const toggleWhitelistUser = (userId: string) => {
+    if (whitelistedUsers.includes(userId)) {
+      setWhitelistedUsers(whitelistedUsers.filter((id) => id !== userId));
+    } else {
+      setWhitelistedUsers([...whitelistedUsers, userId]);
     }
   };
 
@@ -392,6 +447,138 @@ const MILBotCreator: React.FC<MILBotCreatorProps> = ({
                 disabled={loadingBotData}
               />
             </div>
+          </div>
+
+          <div className="space-y-3 pt-3 border-t">
+            <div className="flex items-center space-x-2">
+              <input
+                type="checkbox"
+                id="isPrivate"
+                checked={isPrivate}
+                onChange={(e) => {
+                  setIsPrivate(e.target.checked);
+                  if (!e.target.checked) {
+                    setWhitelistedUsers([]);
+                    setWhitelistSearchQuery("");
+                  }
+                }}
+                className="rounded border-gray-300 text-primary focus:ring-primary h-4 w-4"
+                disabled={loadingBotData}
+              />
+              <Label htmlFor="isPrivate" className="text-sm font-medium cursor-pointer">
+                Make this bot Private
+              </Label>
+            </div>
+
+            <p className="text-xs text-muted-foreground">
+              Private bots are only visible to you (admin), assigned subadmins,
+              and whitelisted users below.
+            </p>
+
+            {isPrivate && (
+              <div className="space-y-2 pl-6 border-l-2 border-primary/20">
+                <Label htmlFor="whitelist" className="text-sm flex items-center gap-2">
+                  <UserPlus className="h-4 w-4" />
+                  Whitelist Users
+                  {whitelistedUsers.length > 0 && (
+                    <Badge variant="secondary" className="text-xs">
+                      {whitelistedUsers.length} selected
+                    </Badge>
+                  )}
+                </Label>
+
+                {loadingUsers ? (
+                  <div className="flex items-center justify-center py-4 border rounded-lg">
+                    <Loader2 className="h-4 w-4 animate-spin text-muted-foreground mr-2" />
+                    <span className="text-sm text-muted-foreground">
+                      Loading users...
+                    </span>
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    <div className="relative">
+                      <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                      <Input
+                        placeholder="Search users to whitelist..."
+                        value={whitelistSearchQuery}
+                        onChange={(e) => setWhitelistSearchQuery(e.target.value)}
+                        className="pl-9 h-9"
+                      />
+                      {whitelistSearchQuery && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => setWhitelistSearchQuery("")}
+                          className="absolute right-1 top-1/2 -translate-y-1/2 h-7 w-7 p-0"
+                        >
+                          <X className="h-3 w-3" />
+                        </Button>
+                      )}
+                    </div>
+
+                    {whitelistedUsers.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5 p-2 bg-muted/30 rounded-lg">
+                        {whitelistedUsers.map((userId) => (
+                          <Badge
+                            key={userId}
+                            variant="secondary"
+                            className="flex items-center gap-1 pr-1"
+                          >
+                            <span className="text-xs truncate max-w-[150px]">{userId}</span>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => toggleWhitelistUser(userId)}
+                              className="h-4 w-4 p-0 hover:bg-transparent"
+                            >
+                              <X className="h-3 w-3" />
+                            </Button>
+                          </Badge>
+                        ))}
+                      </div>
+                    )}
+
+                    <div className="border rounded-lg max-h-40 overflow-y-auto">
+                      {filteredWhitelistUsers.length === 0 ? (
+                        <p className="text-sm text-muted-foreground text-center py-4">
+                          {availableUsers.length === 0
+                            ? "No users available"
+                            : "No users match your search"}
+                        </p>
+                      ) : (
+                        filteredWhitelistUsers.map((user) => {
+                          const isSelected = whitelistedUsers.includes(user.id);
+                          return (
+                            <div
+                              key={user.id}
+                              onClick={() => toggleWhitelistUser(user.id)}
+                              className={`flex items-center gap-2 p-2.5 cursor-pointer transition-colors border-b last:border-b-0 ${
+                                isSelected
+                                  ? "bg-primary/10 hover:bg-primary/15"
+                                  : "hover:bg-muted/50"
+                              }`}
+                            >
+                              <input
+                                type="checkbox"
+                                checked={isSelected}
+                                onChange={() => {}}
+                                className="rounded border-gray-300 text-primary focus:ring-primary"
+                              />
+                              <span className="text-sm flex-1 truncate">{user.id}</span>
+                              {isSelected && (
+                                <Badge variant="default" className="text-[10px] px-1.5 py-0">
+                                  Whitelisted
+                                </Badge>
+                              )}
+                            </div>
+                          );
+                        })
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
           <div className="space-y-1.5">
@@ -552,6 +739,7 @@ const MILBotCreator: React.FC<MILBotCreatorProps> = ({
             )}
           </div>
           )}
+
 
           {isEditing && (
             <div className="flex justify-end pt-2 border-t flex-shrink-0">

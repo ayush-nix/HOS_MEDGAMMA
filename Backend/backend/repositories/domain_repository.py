@@ -67,4 +67,36 @@ class DomainRepository(BaseRepository):
         domain = await self.get_by_name(name)
         return domain.get("subadmins", []) if domain else []
 
+    async def add_whitelisted_user(self, domain_name: str, user_id: str) -> bool:
+        """Add a user to the whitelist for a private domain."""
+        filter_query = {"name": domain_name}
+        update_query = {"$addToSet": {"whitelisted_users": user_id}}
+        return await self.update_one(filter_query, update_query)
+
+    async def remove_whitelisted_user(self, domain_name: str, user_id: str) -> bool:
+        """Remove a user from the whitelist."""
+        filter_query = {"name": domain_name}
+        update_query = {"$pull": {"whitelisted_users": user_id}}
+        return await self.update_one(filter_query, update_query)
+
+    async def set_privacy(
+        self,
+        domain_name: str,
+        is_private: bool,
+        whitelisted_users: Optional[List[str]] = None,
+    ) -> bool:
+        """Set privacy status and optionally update whitelist."""
+        filter_query = {"name": domain_name}
+        update_data: Dict[str, Any] = {"is_private": is_private}
+
+        if whitelisted_users is not None:
+            update_data["whitelisted_users"] = whitelisted_users
+
+        update_query = {"$set": update_data}
+        return await self.update_one(filter_query, update_query)
+
+    async def get_whitelisted_users(self, domain_name: str) -> List[str]:
+        """Get list of whitelisted users for a domain."""
+        domain = await self.get_by_name(domain_name)
+        return domain.get("whitelisted_users", []) if domain else []
 

@@ -36,7 +36,7 @@ RUN python3.10 -m pip install --upgrade pip && \
 COPY . .
 
 # Expose port for FastAPI
-EXPOSE 8005
+EXPOSE 8008
 
 # Run the FastAPI app with live reload
-CMD ["python3.10", "-m", "uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8005", "--reload"]
+CMD ["python3.10", "-m", "uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8008", "--reload"]

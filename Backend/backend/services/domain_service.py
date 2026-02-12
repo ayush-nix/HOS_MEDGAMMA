@@ -31,10 +31,70 @@ class DomainService:
     async def list_domains(self, limit: int = 1000) -> List[Dict[str, Any]]:
         return await self.repository.list_domains(limit)
 
+    async def list_domains_for_user(
+        self, user_id: str, is_admin: bool, limit: int = 1000
+    ) -> List[Dict[str, Any]]:
+        """List domains with privacy filtering applied."""
+        all_domains = await self.repository.list_domains(limit)
+
+        if is_admin:
+            return all_domains
+
+        filtered: List[Dict[str, Any]] = []
+        for domain in all_domains:
+            is_private = domain.get("is_private", False)
+
+            if not is_private:
+                filtered.append(domain)
+                continue
+
+            whitelisted = domain.get("whitelisted_users", [])
+            subadmins = domain.get("subadmins", [])
+
+            if user_id in whitelisted or user_id in subadmins:
+                filtered.append(domain)
+
+        return filtered
+
     async def ensure_exists(self, name: str) -> bool:
         if not name:
             return False
         return bool(await self.repository.get_by_name(name))
+
+    async def set_domain_privacy(
+        self,
+        domain_name: str,
+        is_private: bool,
+        whitelisted_users: Optional[List[str]] = None,
+    ) -> bool:
+        """Update domain privacy settings."""
+        domain_name = (domain_name or "").strip()
+        if not domain_name:
+            raise ValueError("Domain name is required")
+
+        return await self.repository.set_privacy(
+            domain_name, is_private, whitelisted_users
+        )
+
+    async def add_whitelisted_user(self, domain_name: str, user_id: str) -> bool:
+        """Add a user to domain whitelist."""
+        domain_name = (domain_name or "").strip()
+        if not domain_name:
+            raise ValueError("Domain name is required")
+        if not user_id:
+            raise ValueError("User ID is required")
+
+        return await self.repository.add_whitelisted_user(domain_name, user_id)
+
+    async def remove_whitelisted_user(self, domain_name: str, user_id: str) -> bool:
+        """Remove a user from domain whitelist."""
+        domain_name = (domain_name or "").strip()
+        if not domain_name:
+            raise ValueError("Domain name is required")
+        if not user_id:
+            raise ValueError("User ID is required")
+
+        return await self.repository.remove_whitelisted_user(domain_name, user_id)
 
     async def update_domain(self, name: str, description: Optional[str] = None, category: Optional[str] = None, new_name: Optional[str] = None, custom_prompt: Optional[str] = None, welcome_prompt: Optional[str] = None) -> bool:
         name = (name or "").strip()

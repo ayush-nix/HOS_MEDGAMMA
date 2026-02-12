@@ -28,6 +28,7 @@ export type MILBot = {
   files: {
     filename: string;
   }[];
+  is_private?: boolean;
 };
 
 export type Category = {

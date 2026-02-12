@@ -40,6 +40,7 @@ interface MILBot {
   description: string;
   files: FileInfo[];
   subadmins?: string[];
+  is_private?: boolean;
 }
 
 interface UnpublishedCategory {
@@ -761,6 +762,11 @@ const UnpublishedCategories: React.FC<UnpublishedCategoriesProps> = ({ handleDow
                                     <Badge variant="secondary" className="flex items-center gap-1">
                                       <Users className="h-3 w-3" />
                                       {bot.subadmins.length} subadmin{bot.subadmins.length > 1 ? 's' : ''}
+                                    </Badge>
+                                  )}
+                                  {bot.is_private && (
+                                    <Badge variant="destructive" className="text-xs">
+                                      Private
                                     </Badge>
                                   )}
                                   {/* Pending changes indicator

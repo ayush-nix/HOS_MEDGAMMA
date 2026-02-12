@@ -322,18 +322,25 @@ const MILBotSelector: React.FC<MILBotSelectorProps> = ({
                                   <p className="text-xs text-muted-foreground line-clamp-2 leading-relaxed">
                                     {bot.description}
                                   </p>
-                                  {bot.files.length > 0 && (
-                                    <div 
-                                      className="flex items-center gap-1.5 mt-2 cursor-pointer hover:underline group/files"
-                                      onClick={(e) => handleFilesClick(e, bot.name, bot.files)}
-                                      title="Click to view files"
-                                    >
-                                      <FileText className="h-3 w-3 text-army-olive group-hover/files:scale-110 transition-transform" />
-                                      <span className="text-xs text-army-olive font-medium">
-                                        {bot.files.length} file{bot.files.length !== 1 ? 's' : ''}
-                                      </span>
-                                    </div>
-                                  )}
+                                  <div className="flex items-center gap-2 mt-2 flex-wrap">
+                                    {bot.files.length > 0 && (
+                                      <div
+                                        className="flex items-center gap-1.5 cursor-pointer hover:underline group/files"
+                                        onClick={(e) => handleFilesClick(e, bot.name, bot.files)}
+                                        title="Click to view files"
+                                      >
+                                        <FileText className="h-3 w-3 text-army-olive group-hover/files:scale-110 transition-transform" />
+                                        <span className="text-xs text-army-olive font-medium">
+                                          {bot.files.length} file{bot.files.length !== 1 ? 's' : ''}
+                                        </span>
+                                      </div>
+                                    )}
+                                    {bot.is_private && (
+                                      <Badge variant="destructive" className="text-[10px] uppercase tracking-wide">
+                                        Private
+                                      </Badge>
+                                    )}
+                                  </div>
                                 </div>
                               </div>
                               {/* Show check mark for selected items */}

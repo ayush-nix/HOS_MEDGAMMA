@@ -19,5 +19,7 @@ class Domain(BaseModel):
     custom_prompt: Optional[str] = None
     welcome_prompt: Optional[str] = None
     subadmins: List[str] = [] 
+    is_private: bool = False
+    whitelisted_users: List[str] = []
 
 

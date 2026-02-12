@@ -22,12 +22,15 @@ import {
   unpublishMILBot,
   getPendingChanges,
   downloadAllFiles,
+  getMILBotDetails,
+  setDomainPrivacy,
 } from '@/lib/constants';
 import axios, { AxiosError } from 'axios';
 import { useRouter } from 'next/navigation';
 import { sessionLoggedOut } from '@/lib/utils';
 import ConfirmDialog from '@/Components/UI/ConfirmDialog';
 import SubadminManager, { User } from './SubadminManager';
+import WhitelistManager from './WhitelistManager';
 import { Input } from '@/Components/UI/Input';
 
 interface FileInfo {
@@ -39,6 +42,7 @@ interface MILBot {
   description: string;
   files: FileInfo[];
   subadmins?: string[];
+  is_private?: boolean;
 }
 
 interface PublishedCategory {
@@ -93,6 +97,13 @@ const PublishedCategories: React.FC<PublishedCategoriesProps> = ({ handleDownloa
   // Download all state
   const [downloadingAll, setDownloadingAll] = useState<string | null>(null);
 
+  // Whitelist management state
+  const [whitelistModalOpen, setWhitelistModalOpen] = useState(false);
+  const [selectedBotForWhitelist, setSelectedBotForWhitelist] = useState<{
+    categoryName: string;
+    botName: string;
+  } | null>(null);
+
   // Search state
   const [domainSearchQuery, setDomainSearchQuery] = useState('');
   const [fileSearchQueries, setFileSearchQueries] = useState<Record<string, string>>({});
@@ -142,6 +153,32 @@ const PublishedCategories: React.FC<PublishedCategoriesProps> = ({ handleDownloa
     setSelectedBotForSubadmin({ categoryName, botName, currentSubadmins: currentSubadmins || [] });
     setSubadminModalOpen(true);
     fetchUsers();
+  };
+
+  const handleOpenWhitelistModal = (categoryName: string, botName: string) => {
+    setSelectedBotForWhitelist({ categoryName, botName });
+    setWhitelistModalOpen(true);
+    fetchUsers();
+  };
+
+  const handleWhitelistSaved = (isPrivate: boolean) => {
+    if (!selectedBotForWhitelist) return;
+
+    setPublishedCategories((prev) =>
+      prev.map((category) => {
+        if (category.category === selectedBotForWhitelist.categoryName) {
+          return {
+            ...category,
+            domains: category.domains.map((bot) =>
+              bot.name === selectedBotForWhitelist.botName
+                ? { ...bot, is_private: isPrivate }
+                : bot
+            ),
+          };
+        }
+        return category;
+      })
+    );
   };
 
   const handleAssignSubadmin = async (userId: string) => {
@@ -580,6 +617,27 @@ const PublishedCategories: React.FC<PublishedCategoriesProps> = ({ handleDownloa
         />
       )}
 
+      {/* Whitelist Management Modal */}
+      {whitelistModalOpen && selectedBotForWhitelist && (
+        <WhitelistManager
+          botName={selectedBotForWhitelist.botName}
+          isPrivateInitial={
+            publishedCategories
+              .find((c) => c.category === selectedBotForWhitelist.categoryName)
+              ?.domains.find((b) => b.name === selectedBotForWhitelist.botName)?.is_private ?? false
+          }
+          availableUsers={availableUsers}
+          loadingUsers={loadingUsers}
+          onSaved={(isPrivate) => {
+            handleWhitelistSaved(isPrivate);
+          }}
+          onClose={() => {
+            setWhitelistModalOpen(false);
+            setSelectedBotForWhitelist(null);
+          }}
+        />
+      )}
+
       {/* Hidden file input */}
       <input
         type="file"
@@ -715,6 +773,11 @@ const PublishedCategories: React.FC<PublishedCategoriesProps> = ({ handleDownloa
                                       {bot.subadmins.length} subadmin{bot.subadmins.length > 1 ? 's' : ''}
                                     </Badge>
                                   )}
+                                  {bot.is_private && (
+                                    <Badge variant="destructive" className="text-xs">
+                                      Private
+                                    </Badge>
+                                  )}
                                 </div>
                               </div>
                             </div>
@@ -736,6 +799,15 @@ const PublishedCategories: React.FC<PublishedCategoriesProps> = ({ handleDownloa
                               >
                                 <Users className="h-3 w-3" />
                                 Subadmins
+                              </Button>
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => handleOpenWhitelistModal(category.category, bot.name)}
+                                className="flex items-center gap-1 h-8"
+                              >
+                                <Users className="h-3 w-3" />
+                                Users
                               </Button>
 
                               <Button

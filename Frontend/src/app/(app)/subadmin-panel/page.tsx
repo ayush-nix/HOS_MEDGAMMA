@@ -1,7 +1,7 @@
 "use client";
 
 import { Button } from "@/Components/UI/Button";
-import { Upload, FileText, X, Plus, Trash2, List, RefreshCw } from "lucide-react";
+import { Upload, FileText, X, Plus, Trash2, List, RefreshCw, Shield, Search, Loader2 } from "lucide-react";
 import {
   Card,
   CardContent,
@@ -19,12 +19,17 @@ import {
   addFileToMILBot,
   deleteMILBotFile,
   unpublishMILBot,
+  addWhitelistedUser,
+  removeWhitelistedUser,
+  getWhitelistedUsers,
+  getAllUsers,
 } from "@/lib/constants";
 import { sessionLoggedOut } from "@/lib/utils";
 import { toast } from "@/Hooks/useToast";
 import { motion } from "framer-motion";
 import { Label } from "@/Components/UI/Label";
 import ConfirmDialog from "@/Components/UI/ConfirmDialog";
+import { Badge } from "@/Components/UI/Badge";
 
 interface Domain {
   name: string;
@@ -32,6 +37,14 @@ interface Domain {
   category: { name: string };
   files: { filename: string }[];
   is_published: boolean;
+  is_private?: boolean;
+  whitelisted_users?: string[];
+}
+
+interface User {
+  id: string;
+  role: string;
+  is_active: boolean;
 }
 
 interface UploadedFile {
@@ -62,6 +75,13 @@ const SubadminPanel: React.FC = () => {
     onConfirm: () => { },
   });
 
+  // Whitelist state for selected domain
+  const [whitelistedUsers, setWhitelistedUsers] = useState<string[]>([]);
+  const [loadingWhitelist, setLoadingWhitelist] = useState(false);
+  const [availableUsers, setAvailableUsers] = useState<User[]>([]);
+  const [loadingUsers, setLoadingUsers] = useState(false);
+  const [whitelistSearchQuery, setWhitelistSearchQuery] = useState("");
+
   useEffect(() => {
     if (role !== "user") {
       router.push("/dashboard");
@@ -71,6 +91,33 @@ const SubadminPanel: React.FC = () => {
   useEffect(() => {
     fetchMyDomains();
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Load all active users (for whitelist selection UI)
+  useEffect(() => {
+    const fetchUsers = async () => {
+      try {
+        setLoadingUsers(true);
+        const response = await axios.get(getAllUsers, {
+          withCredentials: true,
+        });
+        const users = response.data.filter(
+          (user: User) => user.role === "user" && user.is_active
+        );
+        setAvailableUsers(users);
+      } catch (error) {
+        console.error("Failed to fetch users for whitelist:", error);
+        toast({
+          title: "Warning",
+          description: "Could not load users for whitelist management.",
+          variant: "destructive",
+        });
+      } finally {
+        setLoadingUsers(false);
+      }
+    };
+
+    fetchUsers();
   }, []);
 
   // Sync selectedDomain when myDomains updates (e.g. after file upload/delete)
@@ -83,6 +130,36 @@ const SubadminPanel: React.FC = () => {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [myDomains]);
+
+  // Load whitelist whenever selected domain changes (for private bots)
+  useEffect(() => {
+    const fetchWhitelist = async () => {
+      if (!selectedDomain || !selectedDomain.is_private) {
+        setWhitelistedUsers([]);
+        return;
+      }
+      try {
+        setLoadingWhitelist(true);
+        const resp = await axios.get(getWhitelistedUsers(selectedDomain.name), {
+          withCredentials: true,
+        });
+        const list: string[] = resp.data?.whitelisted_users || [];
+        setWhitelistedUsers(list);
+      } catch (error) { // eslint-disable-line @typescript-eslint/no-unused-vars
+        // Subadmin is allowed on backend; if it fails, surface a warning but don't break panel
+        toast({
+          title: "Warning",
+          description: "Could not load whitelist for this bot.",
+          variant: "destructive",
+        });
+      } finally {
+        setLoadingWhitelist(false);
+      }
+    };
+
+    fetchWhitelist();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedDomain?.name, selectedDomain?.is_private]);
 
   const fetchMyDomains = async (isRefresh: boolean = false) => {
     try {
@@ -304,6 +381,40 @@ const SubadminPanel: React.FC = () => {
       setRefreshing(false);
     }
   };
+  const handleToggleWhitelistUser = async (userId: string) => {
+    if (!selectedDomain) return;
+
+    const isSelected = whitelistedUsers.includes(userId);
+    try {
+      if (isSelected) {
+        await axios.post(
+          removeWhitelistedUser,
+          { domain: selectedDomain.name, user_id: userId },
+          { withCredentials: true },
+        );
+        setWhitelistedUsers((prev) => prev.filter((id) => id !== userId));
+        toast({
+          title: "User removed",
+          description: `${userId} removed from whitelist.`,
+        });
+      } else {
+        await axios.post(
+          addWhitelistedUser,
+          { domain: selectedDomain.name, user_id: userId },
+          { withCredentials: true },
+        );
+        if (!whitelistedUsers.includes(userId)) {
+          setWhitelistedUsers((prev) => [...prev, userId]);
+        }
+        toast({
+          title: "User whitelisted",
+          description: `${userId} can now access this private bot.`,
+        });
+      }
+    } catch (error) {
+      sessionLoggedOut(error, toast, router);
+    }
+  };
 
   const formatFileSize = (bytes: number) => {
     if (bytes === 0) return "0 Bytes";
@@ -412,13 +523,19 @@ const SubadminPanel: React.FC = () => {
                         </div>
                         <div className="text-xs mt-1">
                           <span
-                            className={`px-2 py-0.5 rounded-full text-[10px] ${domain.is_published
-                              ? "bg-green-500/20 text-black"
-                              : " text-black"
-                              }`}
+                            className={`px-2 py-0.5 rounded-full text-[10px] ${
+                              domain.is_published
+                                ? "bg-green-500/20 text-black"
+                                : " text-black"
+                            }`}
                           >
                             {domain.is_published ? "Published" : "Unpublished"}
                           </span>
+                          {domain.is_private && (
+                            <span className="ml-2 px-2 py-0.5 rounded-full text-[10px] bg-red-500/15 text-red-700 border border-red-500/40">
+                              Private
+                            </span>
+                          )}
                         </div>
                       </div>
                     </Button>
@@ -447,17 +564,162 @@ const SubadminPanel: React.FC = () => {
               <div className="p-6 space-y-6">
                 {/* Domain Info */}
                 <Card>
-                  <CardHeader className="pb-3 flex flex-row items-center justify-between">
-                    <div>
-                      <CardTitle className="text-xl">
-                        {selectedDomain.name}
-                      </CardTitle>
-                      <CardDescription>
-                        {selectedDomain.description}
-                      </CardDescription>
-                    </div>
-                  </CardHeader>
+                      <CardHeader className="pb-3 flex flex-row items-center justify-between">
+                        <div>
+                          <CardTitle className="text-xl flex items-center gap-2">
+                            {selectedDomain.name}
+                            {selectedDomain.is_private && (
+                              <Badge variant="destructive" className="text-xs">
+                                Private
+                              </Badge>
+                            )}
+                          </CardTitle>
+                          <CardDescription>
+                            {selectedDomain.description}
+                          </CardDescription>
+                        </div>
+                      </CardHeader>
                 </Card>
+
+                {/* Access Control / Whitelist (only for private bots) */}
+                {selectedDomain.is_private && (
+                  <Card>
+                    <CardHeader className="pb-3">
+                      <CardTitle className="flex items-center gap-2 text-lg">
+                        <Shield className="h-4 w-4" />
+                        Access Control
+                      </CardTitle>
+                      <CardDescription className="text-sm">
+                        Manage whitelisted users who can access this private bot.
+                        Admins always have access.
+                      </CardDescription>
+                    </CardHeader>
+                    <CardContent className="space-y-3">
+                      {/* Search users */}
+                      <div className="space-y-2">
+                        <Label className="text-sm">Search Users</Label>
+                        <div className="relative">
+                          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                          <input
+                            type="text"
+                            value={whitelistSearchQuery}
+                            onChange={(e) => setWhitelistSearchQuery(e.target.value)}
+                            className="pl-9 h-9 w-full rounded-md border border-input bg-background px-3 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                            placeholder="Search users by user Id..."
+                          />
+                          {whitelistSearchQuery && (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => setWhitelistSearchQuery("")}
+                              className="absolute right-1 top-1/2 -translate-y-1/2 h-7 w-7 p-0"
+                            >
+                              <X className="h-3 w-3" />
+                            </Button>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Selected whitelist pills */}
+                      {whitelistedUsers.length > 0 && (
+                        <div className="flex flex-wrap gap-1.5 p-2 bg-muted/30 rounded-lg">
+                          {whitelistedUsers.map((userId) => (
+                            <Badge
+                              key={userId}
+                              variant="secondary"
+                              className="flex items-center gap-1 pr-1"
+                            >
+                              <span className="text-xs truncate max-w-[150px]">
+                                {userId}
+                              </span>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => handleToggleWhitelistUser(userId)}
+                                className="h-4 w-4 p-0 hover:bg-transparent"
+                              >
+                                <X className="h-3 w-3" />
+                              </Button>
+                            </Badge>
+                          ))}
+                        </div>
+                      )}
+
+                      {/* User list with checkboxes */}
+                      <div className="space-y-2">
+                        <Label className="text-sm">
+                          Whitelisted Users{" "}
+                          {loadingWhitelist && (
+                            <span className="text-xs text-muted-foreground">
+                              (loading current whitelist...)
+                            </span>
+                          )}
+                          {loadingUsers && (
+                            <span className="text-xs text-muted-foreground ml-2 inline-flex items-center gap-1">
+                              <Loader2 className="h-3 w-3 animate-spin" />
+                              Loading users...
+                            </span>
+                          )}
+                        </Label>
+                        <div className="border rounded-lg max-h-56 overflow-y-auto">
+                          {availableUsers.length === 0 && !loadingUsers ? (
+                            <p className="text-xs text-muted-foreground text-center py-4">
+                              No users available.
+                            </p>
+                          ) : (
+                            (() => {
+                              const query = whitelistSearchQuery.toLowerCase().trim();
+                              const filtered = query
+                                ? availableUsers.filter((u) =>
+                                    u.id.toLowerCase().includes(query)
+                                  )
+                                : availableUsers;
+
+                              if (filtered.length === 0) {
+                                return (
+                                  <p className="text-xs text-muted-foreground text-center py-4">
+                                    No users match your search.
+                                  </p>
+                                );
+                              }
+
+                              return filtered.map((user) => {
+                                const isSelected = whitelistedUsers.includes(user.id);
+                                return (
+                                  <div
+                                    key={user.id}
+                                    onClick={() => handleToggleWhitelistUser(user.id)}
+                                    className={`flex items-center gap-2 p-2.5 cursor-pointer transition-colors border-b last:border-b-0 ${
+                                      isSelected
+                                        ? "bg-primary/10 hover:bg-primary/15"
+                                        : "hover:bg-muted/50"
+                                    }`}
+                                  >
+                                    <input
+                                      type="checkbox"
+                                      checked={isSelected}
+                                      onChange={() => {}}
+                                      className="rounded border-gray-300 text-primary focus:ring-primary"
+                                    />
+                                    <span className="text-sm flex-1 truncate">{user.id}</span>
+                                    {isSelected && (
+                                      <Badge
+                                        variant="default"
+                                        className="text-[10px] px-1.5 py-0 whitespace-nowrap"
+                                      >
+                                        Whitelisted
+                                      </Badge>
+                                    )}
+                                  </div>
+                                );
+                              });
+                            })()
+                          )}
+                        </div>
+                      </div>
+                    </CardContent>
+                  </Card>
+                )}
 
                 {/* Upload Files */}
                 <Card>

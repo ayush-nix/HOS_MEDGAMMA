@@ -355,7 +355,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ className, isChatStarted 
                     <p
                       className={cn(
                         'text-xs',
-                        message.role === 'user' ? 'text-white/70' : 'text-muted-foreground'
+                        message.role === 'user' ? 'text-black/70' : 'text-muted-foreground'
                       )}
                     >
                       {formatTime(message.timestamp)}
