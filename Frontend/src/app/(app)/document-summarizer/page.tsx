@@ -39,8 +39,6 @@ interface SummaryResult {
       summary_stats: {
         actual_words: number;
         target_words: number;
-        actual_paragraphs: number;
-        target_paragraphs: number;
       };
     };
     processing: {
@@ -317,17 +315,6 @@ const DocumentSummarizer = () => {
                   />
                 </div>
               </div>
-              {/* <div className="space-y-2">
-                <label className="text-sm font-medium">Target Paragraphs</label>
-                <Input
-                  type="number"
-                  min="1"
-                  max="10"
-                  value={targetParagraphs}
-                  onChange={(e) => setTargetParagraphs(parseInt(e.target.value) || 2)}
-                  className="text-sm bg-background dark:bg-army-olive/20"
-                />
-              </div> */}
             </div>
 
             {error && (
@@ -420,43 +407,10 @@ const DocumentSummarizer = () => {
                 </div> */}
 
                 <div className="max-h-[60vh] overflow-y-auto">
-                  <div className="prose prose-sm max-w-none bg-white dark:bg-army-forest/20 p-4 rounded-lg border">
+                  <div className="markdown-content bg-white dark:bg-army-forest/20 p-4 rounded-lg border">
                     <ReactMarkdown
                       remarkPlugins={[remarkGfm]}
                       rehypePlugins={[rehypeRaw]}
-                      components={{
-                        h1: ({ children }) => (
-                          <h1 className="text-xl font-bold mb-4">{children}</h1>
-                        ),
-                        h2: ({ children }) => (
-                          <h2 className="text-lg font-semibold mb-3">
-                            {children}
-                          </h2>
-                        ),
-                        h3: ({ children }) => (
-                          <h3 className="text-base font-medium mb-2">
-                            {children}
-                          </h3>
-                        ),
-                        p: ({ children }) => (
-                          <p className="mb-3 leading-relaxed">{children}</p>
-                        ),
-                        strong: ({ children }) => (
-                          <strong className="font-semibold">{children}</strong>
-                        ),
-                        em: ({ children }) => (
-                          <em className="italic">{children}</em>
-                        ),
-                        ul: ({ children }) => (
-                          <ul className="list-disc pl-6 mb-3">{children}</ul>
-                        ),
-                        ol: ({ children }) => (
-                          <ol className="list-decimal pl-6 mb-3">{children}</ol>
-                        ),
-                        li: ({ children }) => (
-                          <li className="mb-1">{children}</li>
-                        ),
-                      }}
                     >
                       {summaryResult.summary}
                     </ReactMarkdown>

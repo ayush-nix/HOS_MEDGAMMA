@@ -601,12 +601,12 @@ const MILBotCreator: React.FC<MILBotCreatorProps> = ({
               Drop files here or click to browse
             </p>
             <p className="text-xs text-muted-foreground mb-3">
-              PDF, DOCX, TXT 
+              PDF, DOC, DOCX, TXT, PPTX, PPT 
             </p>
             <input
               type="file"
               multiple
-              accept=".pdf,.doc,.docx,.txt"
+              accept=".pdf,.doc,.docx,.txt,.pptx,.ppt"
               onChange={handleFileUpload}
               className="hidden"
               id="file-upload"

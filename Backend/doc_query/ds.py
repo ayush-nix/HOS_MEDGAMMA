@@ -10,7 +10,7 @@ import json
 import re
 from langchain_core.outputs import ChatGeneration, ChatResult
 from langchain_community.document_loaders import TextLoader
-from langchain_community.document_loaders import PyPDFLoader, UnstructuredWordDocumentLoader
+from langchain_community.document_loaders import PyPDFLoader, UnstructuredWordDocumentLoader, UnstructuredPowerPointLoader
 from langchain.text_splitter import RecursiveCharacterTextSplitter
 from langchain_core.documents import Document
 from langchain_chroma import Chroma
@@ -78,8 +78,15 @@ def load_document(path: str) -> List[Document]:
                 "page_number": pg_0_indexed + 1 if pg_0_indexed is not None else None
             })
         return docs
-    elif ext == ".docx":
+    elif ext == ".docx" or ext == ".doc":
         loader = UnstructuredWordDocumentLoader(path)
+        docs = loader.load()
+        for d in docs:
+            d.page_content = sanitize_text(d.page_content)
+            d.metadata.update({"source": path, "page_number": None})
+        return docs
+    elif ext == ".pptx" or ext == ".ppt":
+        loader = UnstructuredPowerPointLoader(path)
         docs = loader.load()
         for d in docs:
             d.page_content = sanitize_text(d.page_content)

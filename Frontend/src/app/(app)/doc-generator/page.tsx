@@ -370,7 +370,7 @@ const DocumentGenerator = () => {
       setChatHistory('soc', [initialMessage, firstQuestion]);
 
       toast({
-        title: 'SOC for Defence Session Started',
+        title: 'SOC for Procurement Session Started',
         description: 'Please provide the details to generate your SOC document',
       });
     } catch (error) {
@@ -886,14 +886,14 @@ const DocumentGenerator = () => {
     // Sessions are preserved per document type
 
     const typeLabels = {
-      soc: 'SOC for Defence',
+      soc: 'SOC for Procurement',
       'soc-simple': 'SOC',
       'service-letter': 'Service Letter',
     };
 
     toast({
       title: `Switched to ${typeLabels[type]} mode`,
-      description: `Ready to generate ${type === 'soc' ? 'SOC for Defence documents' : type === 'soc-simple' ? 'SOC documents with 6-question workflow' : 'service letters'}`,
+      description: `Ready to generate ${type === 'soc' ? 'SOC for Procurements documents' : type === 'soc-simple' ? 'SOC documents with 6-question workflow' : 'service letters'}`,
     });
   };
 
@@ -1000,7 +1000,7 @@ const DocumentGenerator = () => {
                     <SelectValue placeholder="Select document type" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="soc">SOC for Defence</SelectItem>
+                    <SelectItem value="soc">SOC for Procurement</SelectItem>
                     <SelectItem value="soc-simple">SOC</SelectItem>
                     <SelectItem value="service-letter">Service Letter</SelectItem>
                   </SelectContent>
@@ -1212,7 +1212,7 @@ const DocumentGenerator = () => {
                       <MessageSquare className="h-12 w-12 mx-auto mb-4 opacity-50" />
                       <p className="mb-4 font-medium">
                         {documentType === 'soc'
-                          ? 'Ready to Generate SOC for Defence'
+                          ? 'Ready to Generate SOC for Procurement'
                           : documentType === 'soc-simple'
                             ? 'Ready to Generate SOC'
                             : 'Ready to Generate Service Letter'}

@@ -90,7 +90,7 @@ const UtilitiesPage = () => {
     {
       id: 9,
       name: 'Convert PDF to Image',
-      description: 'Permanently remove sensitive information from PDF documents.',
+      description: 'Convert PDF documents to images.',
       icon: <FileImage className="w-6 h-6" />,
       color:
         'bg-army-olive/20 dark:bg-army-olive/40 hover:bg-army-olive/30 dark:hover:bg-army-olive/50 border-army-olive/40',

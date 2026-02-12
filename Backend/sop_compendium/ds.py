@@ -14,7 +14,7 @@ import json
 import re
 from langchain_core.outputs import ChatGeneration, ChatResult
 from langchain_community.document_loaders import TextLoader
-from langchain_community.document_loaders import PyPDFLoader, UnstructuredWordDocumentLoader
+from langchain_community.document_loaders import PyPDFLoader, UnstructuredWordDocumentLoader, UnstructuredPowerPointLoader
 from langchain.text_splitter import RecursiveCharacterTextSplitter
 from langchain_core.documents import Document
 from langchain_chroma import Chroma
@@ -163,9 +163,17 @@ def load_document(path: str) -> List[Document]:
                     )
             _log("LoadDocument", f"OCR complete. Generated {len(ocr_docs)} pages.")
             return ocr_docs
-    elif ext == ".docx":
-        _log("LoadDocument", "Loading DOCX")
+    elif ext == ".docx" or ext == ".doc":
+        _log("LoadDocument", "Loading DOCX/DOC")
         loader = UnstructuredWordDocumentLoader(path)
+        docs = loader.load()
+        for d in docs:
+            d.page_content = sanitize_text(d.page_content)
+            d.metadata.update({"source": path, "page_number": None})
+        return docs
+    elif ext == ".pptx" or ext == ".ppt":
+        _log("LoadDocument", "Loading PPTX/PPT")
+        loader = UnstructuredPowerPointLoader(path)
         docs = loader.load()
         for d in docs:
             d.page_content = sanitize_text(d.page_content)

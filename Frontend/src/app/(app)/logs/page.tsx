@@ -16,6 +16,7 @@ import {
 import { FileText, Users, ChevronLeft, ChevronRight } from 'lucide-react';
 import { toast } from '@/Hooks/useToast';
 import ProcessingOverlay from '@/Components/UI/ProcessingOverlay';
+import Autocomplete from '@/Components/UI/Autocomplete';
 import {
   getAllLogs,
   getLogs,
@@ -49,7 +50,6 @@ export default function LogsPage() {
   const [service, setService] = useState<string | 'all'>('all');
   const [users, setUsers] = useState<string[]>([]);
   const [selectedUsers, setSelectedUsers] = useState<string[]>([]);
-  const [userSearch, setUserSearch] = useState('');
 
   const [activeUsers, setActiveUsers] = useState<number | null>(null);
   const [totalActiveUsers, setTotalActiveUsers] = useState<number | null>(null);
@@ -186,7 +186,7 @@ export default function LogsPage() {
       const serviceArray = service === 'all' ? [] : [service];
       const userArray = selectedUsers.length ? selectedUsers : [];
       const response = await axios.get(getLogs, {
-        params: { days, service: serviceArray, users: userArray, paginate: false},
+        params: { days, service: serviceArray, users: userArray, paginate: false },
         paramsSerializer: (params) => serializeParams(params),
       });
 
@@ -320,26 +320,14 @@ export default function LogsPage() {
 
             <div>
               <label className="text-sm font-semibold">User</label>
-              <Select
-                value={selectedUsers[0] || 'all'}
-                onValueChange={(val) => setSelectedUsers(val === 'all' ? [] : [val])}
-              >
-                <SelectTrigger><SelectValue placeholder="Select user" /></SelectTrigger>
-                <SelectContent className="max-h-[300px]">
-                  <div className="px-2 pb-1">
-                    <input
-                      value={userSearch}
-                      onChange={(e) => setUserSearch(e.target.value)}
-                      placeholder="Search users..."
-                      className="w-full rounded-md border px-2 py-1 text-sm"
-                    />
-                  </div>
-                  <SelectItem value="all">All Users</SelectItem>
-                  {users
-                    .filter((u) => u.toLowerCase().includes(userSearch.toLowerCase()))
-                    .map((u) => <SelectItem key={u} value={u}>{u}</SelectItem>)}
-                </SelectContent>
-              </Select>
+              <Autocomplete
+                options={users}
+                value={selectedUsers[0] || ''}
+                onChange={(val) => setSelectedUsers(val ? [val] : [])}
+                placeholder="All Users"
+                className="w-full"
+              />
+              {/* Previous Select implementation removed */}
             </div>
 
             <div>

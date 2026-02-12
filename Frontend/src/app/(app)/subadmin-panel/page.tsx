@@ -123,7 +123,7 @@ const SubadminPanel: React.FC = () => {
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || []);
-    const allowedExtensions = ['pdf', 'txt'];
+    const allowedExtensions = ['pdf', 'txt', 'docx', 'doc', 'pptx', 'ppt'];
     const allowedFiles = files.filter((file) => allowedExtensions.includes(file.name.split('.').pop()?.toLowerCase() || ''));
 
     if (allowedFiles.length !== files.length) {
@@ -482,12 +482,12 @@ const SubadminPanel: React.FC = () => {
                         Drop files here or click to browse
                       </p>
                       <p className="text-xs text-muted-foreground mb-3">
-                        PDF, TXT (Max 100MB each)
+                        PDF, TXT, DOCX, DOC, PPTX, PPT (Max 100MB each)
                       </p>
                       <input
                         type="file"
                         multiple
-                        accept=".pdf,.txt"
+                        accept=".pdf,.txt,.docx,.doc,.pptx,.ppt"
                         onChange={handleFileUpload}
                         className="hidden"
                         id="file-upload-subadmin"

@@ -177,7 +177,7 @@ const UnpublishedCategories: React.FC<UnpublishedCategoriesProps> = ({ handleDow
 
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || []);
-    const allowedExtensions = ['pdf', 'txt'];
+    const allowedExtensions = ['pdf', 'txt', 'docx', 'doc', 'pptx', 'ppt'];
     const invalidFiles = files.filter(file => {
       const ext = file.name.split('.').pop()?.toLowerCase();
       return !ext || !allowedExtensions.includes(ext);
@@ -636,7 +636,7 @@ const UnpublishedCategories: React.FC<UnpublishedCategoriesProps> = ({ handleDow
         type="file"
         id="file-upload-input-unpublished"
         multiple
-        accept=".pdf,.txt"
+        accept=".pdf,.txt,.docx,.doc,.pptx,.ppt"
         onChange={handleFileSelect}
         className="hidden"
       />

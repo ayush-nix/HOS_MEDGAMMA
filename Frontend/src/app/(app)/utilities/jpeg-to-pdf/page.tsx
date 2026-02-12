@@ -5,7 +5,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/Com
 import { Button } from '@/Components/UI/Button';
 import { Input } from '@/Components/UI/Input';
 import {
- Image as ImageIconIcon,
+ Image as ImageIcon,
   Download,
   Loader2,
   AlertCircle,
@@ -152,22 +152,22 @@ const JpegToPdf = () => {
     >
       <ProcessingOverlay
         isVisible={isProcessing}
-        title="Converting ImageIconIcons to PDF"
+        title="Converting Images to PDF"
         description="Creating your PDF document, please wait..."
       />
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 h-[83dvh]">
         <Card className="flex flex-col">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              <ImageIconIcon className="h-5 w-5 text-army-olive" />
-              Upload ImageIconIcons
+              <ImageIcon className="h-5 w-5 text-army-olive" />
+              Upload Images
             </CardTitle>
             <CardDescription>Select JPEG/PNG images to convert to PDF</CardDescription>
           </CardHeader>
           <CardContent className="flex-1 space-y-6">
             <div className="border-2 border-dashed border-muted-foreground/25 rounded-lg p-8 text-center space-y-4 bg-muted/30 dark:bg-army-olive/10">
               <div className="mx-auto w-16 h-16 rounded-full bg-army-olive/10 flex items-center justify-center">
-                <ImageIconIcon className="h-8 w-8 text-army-olive" />
+                <ImageIcon className="h-8 w-8 text-army-olive" />
               </div>
               <div className="space-y-2">
                 <h3 className="text-lg font-medium">Choose image files</h3>
@@ -190,7 +190,7 @@ const JpegToPdf = () => {
                   className="text-xs"
                   onClick={() => document.getElementById('file-upload')?.click()}
                 >
-                  <ImageIconIcon size={14} className="mr-1" /> Add ImageIconIcon Files
+                  <ImageIcon size={14} className="mr-1" /> Add Image Files
                 </Button>
               </div>
             </div>
@@ -205,7 +205,7 @@ const JpegToPdf = () => {
                       className="flex items-center justify-between p-3 bg-army-olive/10 dark:bg-army-olive/30 rounded-lg border border-army-olive/20"
                     >
                       <div className="flex items-center gap-2 flex-1 min-w-0">
-                        <ImageIconIcon className="h-4 w-4 text-army-olive dark:text-black flex-shrink-0" />
+                        <ImageIcon className="h-4 w-4 text-army-olive dark:text-black flex-shrink-0" />
                         <span className="text-sm font-medium truncate">
                           {index + 1}. {file.name}
                         </span>
@@ -298,7 +298,7 @@ const JpegToPdf = () => {
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <FileText className="h-5 w-5 text-army-olive" />
-              ImageIconIcon Order
+              Image Order
             </CardTitle>
             <CardDescription>Order of images in the PDF</CardDescription>
           </CardHeader>
@@ -324,7 +324,7 @@ const JpegToPdf = () => {
             ) : selectedFiles.length === 0 ? (
               <div className="h-full flex items-center justify-center text-center text-muted-foreground">
                 <div className="space-y-3">
-                  <ImageIconIcon className="h-12 w-12 mx-auto opacity-50" />
+                  <ImageIcon className="h-12 w-12 mx-auto opacity-50" />
                   <div>
                     <p className="font-medium">No files selected</p>
                     <p className="text-sm">Add images to see the order in PDF</p>
@@ -334,7 +334,7 @@ const JpegToPdf = () => {
             ) : (
               <div className="space-y-4">
                 <div className="p-4 bg-muted/30 dark:bg-army-olive/10 rounded-lg">
-                  <p className="text-sm text-muted-foreground mb-2">ImageIconIcon Order:</p>
+                  <p className="text-sm text-muted-foreground mb-2">Image Order:</p>
                   <div className="max-h-[calc(100vh-400px)] overflow-y-auto custom-scrollbar space-y-2 pr-2">
                     {selectedFiles.map((file, index) => (
                       <div

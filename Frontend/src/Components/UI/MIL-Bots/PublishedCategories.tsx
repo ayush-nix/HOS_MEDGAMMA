@@ -256,7 +256,7 @@ const PublishedCategories: React.FC<PublishedCategoriesProps> = ({ handleDownloa
 
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || []);
-    const allowedExtensions = ['pdf', 'txt'];
+    const allowedExtensions = ['pdf', 'txt', 'docx', 'doc', 'pptx', 'ppt'];
     const allowedFiles = files.filter((file) => allowedExtensions.includes(file.name.split('.').pop()?.toLowerCase() || ''));
     if (allowedFiles.length !== files.length) {
       toast({
@@ -585,7 +585,7 @@ const PublishedCategories: React.FC<PublishedCategoriesProps> = ({ handleDownloa
         type="file"
         id="file-upload-input-published"
         multiple
-        accept=".pdf,.txt"
+        accept=".pdf,.txt,.docx,.doc,.pptx,.ppt"
         onChange={handleFileSelect}
         className="hidden"
       />

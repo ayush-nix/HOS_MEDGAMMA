@@ -20,7 +20,7 @@ const DocumentUploadZone: React.FC<DocumentUploadZoneProps> = ({
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (disabled) return;
 
-    const allowedExtensions = ['pdf', 'txt'];
+    const allowedExtensions = ['pdf', 'txt', 'docx', 'doc', 'pptx', 'ppt'];
     const files = e.target.files;
     if (!files || files.length === 0) return;
 
@@ -85,7 +85,7 @@ const DocumentUploadZone: React.FC<DocumentUploadZoneProps> = ({
         <div className="space-y-1">
           <h3 className="text-sm font-semibold text-muted-foreground">Add Documents</h3>
           <p className="text-xs text-primary">Drag & drop or click to browse (single file)</p>
-          <p className="text-xs text-primary">pdf, txt</p>
+          <p className="text-xs text-primary">pdf, txt, docx, doc, pptx, ppt</p>
         </div>
 
         <Button
@@ -104,7 +104,7 @@ const DocumentUploadZone: React.FC<DocumentUploadZoneProps> = ({
           multiple={false}
           ref={fileInputRef}
           className="hidden"
-          accept=".pdf,.txt"
+          accept=".pdf,.txt,.docx,.doc,.pptx,.ppt"
           onChange={handleFileChange}
           disabled={disabled}
         />
