@@ -57,7 +57,7 @@ class SlideFactory:
         title_width = slide_width
         title_left = Inches(0)
         title_top = Inches(2)  # Start from vertical center
-        initial_height = Inches(2)
+        initial_height = Inches(1)
 
         # Create textbox for title
         title_shape = slide.shapes.add_textbox(
@@ -194,8 +194,9 @@ class SlideFactory:
         )
 
         # Add table
-        headers = slide_data.get("headers", [])
-        rows_data = slide_data.get("rows", [])
+        table_data=slide_data.get("table",{}) 
+        headers = table_data.get("headers", [])
+        rows_data = table_data.get("rows", [])
 
         if headers and rows_data:
             self._create_table(slide, headers, rows_data, title_height, theme)
@@ -242,7 +243,7 @@ class SlideFactory:
         # Background box dimensions and position
         margin_side = Inches(0)
         top = Inches(0)
-        height = Inches(1.2)
+        height = Inches(1)
         width = slide_width
         left = margin_side
 
@@ -259,8 +260,8 @@ class SlideFactory:
         title_frame.vertical_anchor = MSO_ANCHOR.MIDDLE
 
         # Padding inside textbox
-        title_frame.margin_top = Inches(0.15)
-        title_frame.margin_bottom = Inches(0.15)
+        title_frame.margin_top = Inches(0.1)
+        title_frame.margin_bottom = Inches(0.1)
         title_frame.margin_left = Inches(0.3)
         title_frame.margin_right = Inches(0.3)
 

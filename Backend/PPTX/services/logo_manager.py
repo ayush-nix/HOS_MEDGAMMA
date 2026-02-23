@@ -110,7 +110,7 @@ class LogoManager:
             # Logo size (square)
             hight = Inches(0.8)
             width = Inches(1.1)
-            left, top = self._get_logo_position(position, 0.8, 0.8)
+            left, top = self._get_logo_position(position, 0.8, 1.8)
 
             logo_shape = slide.shapes.add_picture(
                 temp_file.name, Inches(left), Inches(top), width, hight
@@ -140,7 +140,7 @@ class LogoManager:
             circular.save(temp_file.name, format="PNG")
 
             logo_diameter = Inches(0.8)
-            left, top = self._get_logo2_position(position, 0.8, 0.8)
+            left, top = self._get_logo2_position(position, 0.8, 1.8)
 
             logo_shape = slide.shapes.add_picture(
                 temp_file.name,
