@@ -27,8 +27,6 @@ import {
   Shield,
   FileSearch,
   ScanText,
-  ChevronLeft,
-  ChevronRight,
   Wrench,
   LayoutGrid,
   List,
@@ -827,15 +825,58 @@ const Dashboard = () => {
                     )}
                   </div>
                 )}
-                <div className="flex items-center gap-3">
-                  {/* <div className="flex items-center gap-2">
-                    <h3 className="text-lg font-bold text-army-olive dark:text-black">
-                      Available Tools
-                    </h3>
-                    <span className="text-sm font-semibold text-army-olive dark:text-black bg-army-olive/10 dark:bg-army-olive/40 px-2.5 py-1 rounded-md">
-                      {filteredTools.length} tools
-                    </span>
-                  </div> */}
+               
+                {/* Pagination */}
+                {viewMode === "grid" && totalPages > 1 && (
+                  <div className="flex items-center gap-3">
+                    <Button
+                      variant="default"
+                      onClick={() => setCurrentPage((p) => Math.max(0, p - 1))}
+                      disabled={currentPage === 0}
+                       className="
+        bg-army-olive hover:bg-army-olive/90 text-white
+        shadow-lg hover:shadow-xl transition-all duration-200
+        disabled:opacity-50 disabled:cursor-not-allowed
+        h-10 px-4 flex items-center justify-center
+        text-xs font-semibold whitespace-nowrap
+      "
+                    >
+                      Prev
+                    </Button>
+                    <div className="flex items-center gap-2 px-4 py-2 bg-white/90 dark:bg-army-forest/30 rounded-lg shadow-md border border-army-olive/20">
+                      {Array.from({ length: totalPages }).map((_, index) => (
+                        <button
+                          key={index}
+                          onClick={() => setCurrentPage(index)}
+                          className={`min-w-8 h-8 px-2 flex items-center justify-center rounded-full text-xs font-semibold transition-all duration-200 ${index === currentPage
+                              ? "bg-army-olive text-white dark:bg-army-arcade-yellow dark:text-black shadow-lg"
+                              : "bg-gray-200 text-gray-700 dark:bg-gray-700 dark:text-gray-100 hover:bg-army-olive/60 hover:text-white"
+                              
+                            }`}
+                        > {index+1}</button>
+                      ))}
+                    </div>
+                    <Button
+                      variant="default"
+                      onClick={() =>
+                        setCurrentPage((p) => Math.min(totalPages - 1, p + 1))
+                      }
+                      disabled={currentPage >= totalPages - 1}
+                    className="
+        bg-army-olive hover:bg-army-olive/90 text-white
+        shadow-lg hover:shadow-xl transition-all duration-200
+        disabled:opacity-50 disabled:cursor-not-allowed
+        h-10 px-4 flex items-center justify-center
+        text-xs font-semibold whitespace-nowrap
+      "
+                    >
+                      Next
+                    </Button>
+                  </div>
+                )}
+
+                 <div className="flex items-center gap-3">
+                 
                   <div className="flex items-center gap-1 bg-muted/50 dark:bg-army-olive/20 p-1 rounded-lg">
                    {/* Search bar is here now */}
                    <div className="flex justify-center dash-fade-up">
@@ -856,6 +897,7 @@ const Dashboard = () => {
                       size="sm"
                       onClick={() => setViewMode("grid")}
                       className={`h-8 w-8 p-0 ${viewMode === "grid" ? "dark:text-black" : ""}`}
+                      title="Grid View"
                     >
                       <LayoutGrid className="h-4 w-4" />
                     </Button>
@@ -864,50 +906,13 @@ const Dashboard = () => {
                       size="sm"
                       onClick={() => setViewMode("list")}
                       className={`h-8 w-8 p-0 ${viewMode === "list" ? "dark:text-black" : ""}`}
+                      title="List View"
                     >
                       <List className="h-4 w-4" />
                     </Button>
                   </div>
                 </div>
 
-                {/* Pagination */}
-                {viewMode === "grid" && totalPages > 1 && (
-                  <div className="flex items-center gap-3">
-                    <Button
-                      variant="default"
-                      size="icon"
-                      onClick={() => setCurrentPage((p) => Math.max(0, p - 1))}
-                      disabled={currentPage === 0}
-                      className="bg-army-olive hover:bg-army-olive/90 text-white shadow-lg hover:shadow-xl transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed h-10 w-10"
-                    >
-                      <ChevronLeft className="h-5 w-5" />
-                    </Button>
-                    <div className="flex items-center gap-2 px-4 py-2 bg-white/90 dark:bg-army-forest/30 rounded-lg shadow-md border border-army-olive/20">
-                      {Array.from({ length: totalPages }).map((_, index) => (
-                        <button
-                          key={index}
-                          onClick={() => setCurrentPage(index)}
-                          className={`min-w-8 h-8 px-2 flex items-center justify-center rounded-full text-xs font-semibold transition-all duration-200 ${index === currentPage
-                              ? "bg-army-olive text-white dark:bg-army-arcade-yellow dark:text-black shadow-lg"
-                              : "bg-gray-200 text-gray-700 dark:bg-gray-700 dark:text-gray-100 hover:bg-army-olive/60 hover:text-white"
-                              
-                            }`}
-                        > {index+1}</button>
-                      ))}
-                    </div>
-                    <Button
-                      variant="default"
-                      size="icon"
-                      onClick={() =>
-                        setCurrentPage((p) => Math.min(totalPages - 1, p + 1))
-                      }
-                      disabled={currentPage >= totalPages - 1}
-                      className="bg-army-olive hover:bg-army-olive/90 text-white shadow-lg hover:shadow-xl transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed h-10 w-10"
-                    >
-                      <ChevronRight className="h-5 w-5" />
-                    </Button>
-                  </div>
-                )}
               </div>
 
               {/* List View */}
