@@ -201,7 +201,7 @@ const ChatHistory: React.FC<ChatHistoryProps> = ({
             <div className="flex items-center justify-between mt-2">
               <p
                 className={`text-xs ${
-                  message.type === 'question' ? 'text-white/70' : 'text-muted-foreground'
+                  message.type === 'question' ? 'text-black/70' : 'text-muted-foreground'
                 }`}
               >
                 {message.timestamp.toLocaleTimeString([], {

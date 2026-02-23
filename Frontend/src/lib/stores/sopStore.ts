@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { isSynopsisQuery } from '@/lib/chatUtils';
 
 export interface SOPChatMessage {
   id: string;
@@ -296,32 +297,40 @@ export const useSOPStore = create<SOPState>()(
         }),
 
       loadChatSession: (chatSession) => {
-        const convertedHistory: SOPChatMessage[] = chatSession.history
-          .map((entry: any, index: number) => [ // eslint-disable-line @typescript-eslint/no-explicit-any
-            {
+        // Skip rendering "give me the synopsis" - only show the answer
+        const convertedHistory: SOPChatMessage[] = chatSession.history.flatMap((entry: any, index: number) => { // eslint-disable-line @typescript-eslint/no-explicit-any
+          const skipQuestion = isSynopsisQuery(entry.query);
+          const messages: SOPChatMessage[] = [];
+          if (!skipQuestion) {
+            messages.push({
               id: `${chatSession.chat_id}-q-${index}`,
               type: 'question' as const,
               content: entry.query,
               timestamp: new Date(entry.timestamp || chatSession.created_at),
               loading: false,
-            },
-            {
-              id: `${chatSession.chat_id}-a-${index}`,
-              type: 'answer' as const,
-              content: entry.answer,
-              timestamp: new Date(entry.timestamp || chatSession.created_at),
-              loading: false,
-              sourceChunks: entry.sourceChunks || [],
-              sourceTooltips: entry.sourceTooltips || [],
-            },
-          ])
-          .flat();
+            });
+          }
+          messages.push({
+            id: `${chatSession.chat_id}-a-${index}`,
+            type: 'answer' as const,
+            content: entry.answer,
+            timestamp: new Date(entry.timestamp || chatSession.created_at),
+            loading: false,
+            sourceChunks: entry.sourceChunks || [],
+            sourceTooltips: entry.sourceTooltips || [],
+          });
+          return messages;
+        });
 
         const firstEntry = chatSession.history[0];
         if (firstEntry && firstEntry.domain) {
+          // Both id and name must be the bot (domain) name — this is the key used
+          // throughout the store to identify sessions (e.g. categorySessions[botName]).
+          // Using category.name here (the group name like "Infantry") was wrong
+          // and would cause the chat header and session lookup to show the wrong label.
           const categoryInfo: Category = {
             id: firstEntry.domain.name,
-            name: firstEntry.category.name,
+            name: firstEntry.domain.name,
             description: firstEntry.domain.description || '',
             icon: 'Bot',
           };

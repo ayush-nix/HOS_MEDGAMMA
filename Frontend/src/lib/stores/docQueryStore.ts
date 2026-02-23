@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { isSynopsisQuery } from '@/lib/chatUtils';
 
 export interface ChatMessage {
   id: string;
@@ -153,23 +154,29 @@ export const useDocQueryStore = create<DocQueryState>()(
 
       loadChatSession: (chatSession) => {
         // Convert the historical chat session to current state format
-        const convertedHistory: ChatMessage[] = chatSession.history.map((qa: any, index: number) => [ // eslint-disable-line @typescript-eslint/no-explicit-any
-          {
-            id: `${chatSession.chat_id}-q-${index}`,
-            type: 'question' as const,
-            content: qa.query,
-            timestamp: new Date(qa.timestamp || chatSession.created_at),
-            loading: false,
-          },
-          {
+        // Skip rendering "give me the synopsis" - only show the answer
+        const convertedHistory: ChatMessage[] = chatSession.history.flatMap((qa: any, index: number) => { // eslint-disable-line @typescript-eslint/no-explicit-any
+          const skipQuestion = isSynopsisQuery(qa.query);
+          const messages: ChatMessage[] = [];
+          if (!skipQuestion) {
+            messages.push({
+              id: `${chatSession.chat_id}-q-${index}`,
+              type: 'question' as const,
+              content: qa.query,
+              timestamp: new Date(qa.timestamp || chatSession.created_at),
+              loading: false,
+            });
+          }
+          messages.push({
             id: `${chatSession.chat_id}-a-${index}`,
             type: 'answer' as const,
             content: qa.answer,
             timestamp: new Date(qa.timestamp || chatSession.created_at),
             loading: false,
             sourceChunks: qa.sourceChunks || [],
-          }
-        ]).flat();
+          });
+          return messages;
+        });
 
         // Convert file information to UploadedFile format (note: actual File objects can't be reconstructed)
         const convertedFiles: UploadedFile[] = chatSession.files.map((file: any, index: number) => ({  // eslint-disable-line @typescript-eslint/no-explicit-any

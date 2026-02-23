@@ -8,6 +8,7 @@ import type { Category as StoreCategory } from '@/lib/stores/sopStore';
 import axios from 'axios';
 import { URL } from '@/lib/constants';
 import { sessionLoggedOut } from '@/lib/utils';
+import { isSynopsisQuery } from '@/lib/chatUtils';
 import { useToast } from '@/Hooks/useToast';
 import { useRouter } from 'next/navigation';
 
@@ -72,7 +73,14 @@ const SOPQueryHistory: React.FC<SOPQueryHistoryProps> = ({
     const fetchData = async () => {
       try {
         setLoading(true);
-        const res = await axios.get(`${URL}/api/backend/sop/chats`, { withCredentials: true });
+        const params: Record<string, string> = {};
+        if (selectedCategory?.id) {
+          params.domain = selectedCategory.id;
+        }
+        const res = await axios.get(`${URL}/api/backend/sop/chats`, {
+          params,
+          withCredentials: true,
+        });
         setChatSessions(res.data);
       } catch (error) {
         console.error('Failed to fetch chat sessions', error);
@@ -84,7 +92,7 @@ const SOPQueryHistory: React.FC<SOPQueryHistoryProps> = ({
 
     fetchData();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [selectedCategory?.id]);
 
   const formatDate = (date: Date): string => {
     const now = new Date();
@@ -98,15 +106,26 @@ const SOPQueryHistory: React.FC<SOPQueryHistoryProps> = ({
     return date.toLocaleDateString();
   };
 
-  const filteredSessions = selectedCategory
-    ? chatSessions.filter((session) =>
-        session.history.some((entry) => entry.domain.name === selectedCategory.id)
-      )
-    : chatSessions;
+  // Sessions are already filtered by domain on the server side.
+  const filteredSessions = chatSessions;
 
   const handleLoadSession = (session: ChatSession) => {
     setSelectedChatId(session.chat_id);
-    onLoadSession(session);
+
+    // Narrow the session's history to only entries that belong to the currently
+    // selected bot before handing it off to the store.  This prevents messages
+    // from other bots (queried inside the same chat session) from appearing in
+    // the chat panel after the session is loaded.
+    const filteredSession: ChatSession = selectedCategory?.id
+      ? {
+          ...session,
+          history: session.history.filter(
+            (entry) => entry.domain.name === selectedCategory.id
+          ),
+        }
+      : session;
+
+    onLoadSession(filteredSession);
     toast({
       title: 'Chat loaded',
       description: 'Previous conversation loaded in main panel',
@@ -143,53 +162,76 @@ const SOPQueryHistory: React.FC<SOPQueryHistoryProps> = ({
               filteredSessions.map((session) => (
                 <div
                   key={session.chat_id}
-                  className={`border rounded-lg p-4 my-2 transition-all cursor-pointer hover:bg-muted/50 hover:border-brand-purple/50 ${
+                  className={`border rounded-lg p-4 my-2 transition-all cursor-pointer hover:bg-muted/50 hover:border-army-olive/50 ${
                     selectedChatId === session.chat_id
-                      ? 'border-brand-purple bg-brand-purple/5'
+                      ? 'border-army-olive bg-army-olive/5'
                       : ''
                   }`}
                   onClick={() => handleLoadSession(session)}
                 >
                   <div className="flex items-start gap-3">
-                    <div className="flex-shrink-0 p-2 rounded-full bg-brand-purple/10">
-                      <MessageSquare className="h-4 w-4 text-brand-purple" />
+                    <div className="flex-shrink-0 p-2 rounded-full bg-army-olive/10">
+                      <MessageSquare className="h-4 w-4 text-army-olive" />
                     </div>
                     <div className="flex-1">
-                      <div className="flex items-center gap-2 text-xs text-muted-foreground mb-2">
-                        <Clock className="h-3 w-3" />
-                        <span>{formatDate(new Date(session.created_at))}</span>
-                        {session.history.length > 0 && (
+                      {(() => {
+                        // Only show history entries that belong to the currently selected bot.
+                        // A single chat session can contain entries from multiple bots (when the
+                        // user switched bots without starting a new chat), so we must scope all
+                        // display values — badge, preview, exchange count — to the relevant bot.
+                        const botEntries = selectedCategory?.id
+                          ? session.history.filter(
+                              (e) => e.domain.name === selectedCategory.id
+                            )
+                          : session.history;
+                        const firstBotEntry = botEntries[0];
+                        const lastBotEntry = botEntries[botEntries.length - 1];
+
+                        return (
                           <>
-                            <span>•</span>
-                            <Badge variant="secondary" className="text-xs">
-                              {session.history[0].domain.name}
-                            </Badge>
-                            <Badge variant="outline" className="text-xs">
-                              {session.history[0].category.name}
-                            </Badge>
-                          </>
-                        )}
-                      </div>
-                      {session.history.length > 0 && (
-                        <div className="bg-brand-purple/5 rounded-lg p-3">
-                          <div className="flex gap-2 mb-1">
-                            <span className="text-sm font-medium text-brand-purple">
-                              Question:
-                            </span>
-                          </div>
-                          <p className="text-sm line-clamp-2">{session.history[session.history.length - 1].query}</p>
-                          <div className="flex items-center justify-between mt-2">
-                            <span className="text-xs text-muted-foreground">
-                              {session.history.length}{' '}
-                              {session.history.length === 1 ? 'exchange' : 'exchanges'}
-                            </span>
-                            <div className="flex items-center gap-1 text-xs text-brand-purple font-medium">
-                              <span>Load conversation</span>
-                              <ArrowRight className="w-3 h-3" />
+                            <div className="flex items-center gap-2 text-xs text-muted-foreground mb-2">
+                              <Clock className="h-3 w-3" />
+                              <span>{formatDate(new Date(session.created_at))}</span>
+                              {firstBotEntry && (
+                                <>
+                                  <span>•</span>
+                                  <Badge variant="secondary" className="text-xs">
+                                    {firstBotEntry.domain.name}
+                                  </Badge>
+                                  <Badge variant="outline" className="text-xs">
+                                    {firstBotEntry.category.name}
+                                  </Badge>
+                                </>
+                              )}
                             </div>
-                          </div>
-                        </div>
-                      )}
+                            {lastBotEntry && (() => {
+                              const isSynopsis = isSynopsisQuery(lastBotEntry.query);
+                              const displayContent = isSynopsis ? lastBotEntry.answer : lastBotEntry.query;
+                              const displayLabel = isSynopsis ? 'Synopsis' : 'Question:';
+                              return (
+                                <div className="bg-army-olive/5 rounded-lg p-3">
+                                  <div className="flex gap-2 mb-1">
+                                    <span className="text-sm font-medium text-army-olive">
+                                      {displayLabel}
+                                    </span>
+                                  </div>
+                                  <p className="text-sm line-clamp-2">{displayContent}</p>
+                                  <div className="flex items-center justify-between mt-2">
+                                    <span className="text-xs text-muted-foreground">
+                                      {botEntries.length}{' '}
+                                      {botEntries.length === 1 ? 'exchange' : 'exchanges'}
+                                    </span>
+                                    <div className="flex items-center gap-1 text-xs text-army-olive font-medium">
+                                      <span>Load conversation</span>
+                                      <ArrowRight className="w-3 h-3" />
+                                    </div>
+                                  </div>
+                                </div>
+                              );
+                            })()}
+                          </>
+                        );
+                      })()}
                     </div>
                   </div>
                 </div>

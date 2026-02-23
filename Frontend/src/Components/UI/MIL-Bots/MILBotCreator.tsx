@@ -74,6 +74,8 @@ const MILBotCreator: React.FC<MILBotCreatorProps> = ({
   const [isPrivate, setIsPrivate] = useState(false);
   const [whitelistedUsers, setWhitelistedUsers] = useState<string[]>([]);
   const [whitelistSearchQuery, setWhitelistSearchQuery] = useState("");
+  const [initialIsPrivate, setInitialIsPrivate] = useState(false);
+  const [initialWhitelistedUsers, setInitialWhitelistedUsers] = useState<string[]>([]);
 
   // Filter users based on search query
   const filteredUsers = useMemo(() => {
@@ -95,6 +97,14 @@ const MILBotCreator: React.FC<MILBotCreatorProps> = ({
       user.id.toLowerCase().includes(query)
     );
   }, [availableUsers, whitelistSearchQuery]);
+
+  const privacySettingsChanged = useMemo(() => {
+    if (isPrivate !== initialIsPrivate) return true;
+    const a = [...whitelistedUsers].sort();
+    const b = [...initialWhitelistedUsers].sort();
+    if (a.length !== b.length) return true;
+    return a.some((id, i) => id !== b[i]);
+  }, [isPrivate, initialIsPrivate, whitelistedUsers, initialWhitelistedUsers]);
 
   useEffect(() => {
     const fetchCategories = async () => {
@@ -173,8 +183,12 @@ const MILBotCreator: React.FC<MILBotCreatorProps> = ({
         setCategoryName(data?.category?.name || "");
         setCustomPrompt(data?.custom_prompt || "");
         setWelcomePrompt(data?.welcome_prompt || "");
-        setIsPrivate(data?.is_private || false);
-        setWhitelistedUsers(data?.whitelisted_users || []);
+        const privateVal = data?.is_private ?? false;
+        const whitelist = data?.whitelisted_users ?? [];
+        setIsPrivate(privateVal);
+        setWhitelistedUsers(whitelist);
+        setInitialIsPrivate(privateVal);
+        setInitialWhitelistedUsers(whitelist);
       } catch (error: unknown) {
         if (error instanceof AxiosError && error.response?.status === 401) {
           sessionLoggedOut(error, toast, router);
@@ -198,6 +212,8 @@ const MILBotCreator: React.FC<MILBotCreatorProps> = ({
       setIsPrivate(false);
       setWhitelistedUsers([]);
       setWhitelistSearchQuery("");
+      setInitialIsPrivate(false);
+      setInitialWhitelistedUsers([]);
     }
   }, [editDomainName, router, toast]);
 
@@ -253,17 +269,30 @@ const MILBotCreator: React.FC<MILBotCreatorProps> = ({
         });
 
         const domainName = payload.new_name || payload.name;
-        await axios.post(
-          setDomainPrivacy,
-          {
-            domain: domainName,
-            is_private: isPrivate,
-            whitelisted_users: whitelistedUsers,
-          },
-          { withCredentials: true }
-        );
+        if (privacySettingsChanged) {
+          await axios.post(
+            setDomainPrivacy,
+            {
+              domain: domainName,
+              is_private: isPrivate,
+              whitelisted_users: whitelistedUsers,
+            },
+            { withCredentials: true }
+          );
+        }
 
-        console.log(response.data);
+        const domainUnchanged = (response.data as { unchanged?: boolean })?.unchanged;
+        if (domainUnchanged) {
+          toast({
+            title: "No changes",
+            description: "Domain details were already up to date.",
+          });
+        } else {
+          toast({
+            title: "MIL Bot Updated",
+            description: `${milBotName} has been updated successfully`,
+          });
+        }
       } else {
         const formData = new FormData();
         formData.append("category", categoryName);
@@ -320,12 +349,12 @@ const MILBotCreator: React.FC<MILBotCreatorProps> = ({
         }
       }
 
-      toast({
-        title: isEditing ? "MIL Bot Updated" : "MIL Bot Created",
-        description: isEditing
-          ? `${milBotName} has been updated successfully`
-          : `${milBotName} has been created and added to unpublished list`,
-      });
+      if (!isEditing) {
+        toast({
+          title: "MIL Bot Created",
+          description: `${milBotName} has been created and added to unpublished list`,
+        });
+      }
 
       if (isEditing) {
         onSaved?.();

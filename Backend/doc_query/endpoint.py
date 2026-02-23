@@ -299,9 +299,15 @@ async def preview_file(
     if not os.path.exists(file_path):
         raise HTTPException(status_code=404, detail="File not found")
     ext = os.path.splitext(filename)[1].lower()
-    if ext == ".docx":
+    if ext in (".docx", ".doc", ".pptx", ".ppt"):
         pdf_filename = os.path.splitext(filename)[0] + ".pdf"
         pdf_path = os.path.join(temp_dir, pdf_filename)
+        error_detail = {
+            ".docx": "DOCX to PDF conversion failed",
+            ".doc": "DOC to PDF conversion failed",
+            ".pptx": "PPTX to PDF conversion failed",
+            ".ppt": "PPT to PDF conversion failed",
+        }.get(ext, "Conversion failed")
         try:
             subprocess.run(
                 [
@@ -311,7 +317,7 @@ async def preview_file(
                 check=True
             )
         except subprocess.CalledProcessError:
-            raise HTTPException(status_code=500, detail="DOCX to PDF conversion failed")
+            raise HTTPException(status_code=500, detail=error_detail)
         if not os.path.exists(pdf_path):
             raise HTTPException(status_code=500, detail="PDF not generated")
         return FileResponse(

@@ -31,6 +31,7 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({ className, setIsChatStarted }
     createNewSession,
     selectedModel,
   } = useChatStore();
+  const visibleSessions = chatSessions.filter((session) => session.messages.length > 0);
 
   const { toast } = useToast();
   const router = useRouter();
@@ -154,7 +155,7 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({ className, setIsChatStarted }
         {/* Chat Sessions List */}
         <ScrollArea className="flex-1 p-2 max-h-[calc(95vh-140px)] overflow-y-auto">
           <div className="space-y-2">
-            {chatSessions.length === 0 ? (
+            {visibleSessions.length === 0 ? (
               <div className="text-center py-8">
                 <MessageSquare size={48} className="mx-auto text-muted-foreground mb-3" />
                 <p className="text-muted-foreground text-sm">
@@ -164,7 +165,7 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({ className, setIsChatStarted }
                 </p>
               </div>
             ) : (
-              chatSessions
+              visibleSessions
                 .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime())
                 .map((session) => (
                   <Card

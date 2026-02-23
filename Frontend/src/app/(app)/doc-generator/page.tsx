@@ -1007,51 +1007,6 @@ const DocumentGenerator = () => {
                 </Select>
               </div>
 
-              {documentType === 'soc' && (
-                <div>
-                  <Label htmlFor="file-upload">Upload Document (Optional)</Label>
-                  <p className="text-xs text-muted-foreground mb-2">
-                    Upload a document to enhance the generation process (optional)
-                  </p>
-                  <div className="mt-2 border-2 border-dashed border-muted-foreground/25 rounded-lg p-4 bg-muted/30 dark:bg-army-olive/10">
-                    <Input
-                      id="file-upload"
-                      type="file"
-                      accept=".txt,.doc,.docx,.pdf"
-                      onChange={handleFileUpload}
-                      className="hidden"
-                      ref={fileInputRef}
-                    />
-                    <div className="space-y-2">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="text-[10px] w-full h-7"
-                        onClick={() => fileInputRef.current?.click()}
-                      >
-                        <Upload size={12} className="mr-1" /> Upload Document
-                      </Button>
-                      {uploadedFile && (
-                        <div className="bg-army-olive/20 dark:bg-army-olive/30 p-1.5 rounded text-[10px] flex items-center gap-2">
-                          <span
-                            className="flex-1 truncate font-medium text-foreground"
-                            title={uploadedFile.file.name}
-                          >
-                            {uploadedFile.file.name}
-                          </span>
-                          <X
-                            onClick={handleRemoveFile}
-                            className="cursor-pointer text-red-600 dark:text-black flex-shrink-0"
-                            size={14}
-                          />
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              )}
-
-
               {documentType === 'service-letter' && (
                 <div className="border-t pt-4">
                   <div className="space-y-3">

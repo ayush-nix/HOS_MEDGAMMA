@@ -1,3 +1,10 @@
+/** Query that triggers synopsis - should not be displayed in history/preview */
+export const SYNOPSIS_QUERY = 'give me the synopsis';
+
+export function isSynopsisQuery(query: string): boolean {
+  return query?.trim().toLowerCase() === SYNOPSIS_QUERY.toLowerCase();
+}
+
 export interface ParsedContent {
   mainContent: string;
   sources: string[];

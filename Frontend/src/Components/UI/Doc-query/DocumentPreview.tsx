@@ -60,7 +60,7 @@ const DocumentPreview: React.FC<DocumentPreviewProps> = ({ selectedFile, onClose
       } else if (fileExtension === 'txt') {
         setPdfUrl(null);
         loadFileContent(selectedFile.file);
-      } else if (fileExtension === 'docx' || fileExtension === 'doc') {
+      } else if (['docx', 'doc', 'pptx', 'ppt'].includes(fileExtension ?? '')) {
         setPdfUrl(null);
         fetchPdfFromBackend(selectedFile.file.name, chatId);
       } else {
@@ -177,6 +177,8 @@ const DocumentPreview: React.FC<DocumentPreviewProps> = ({ selectedFile, onClose
       case 'pdf':
       case 'doc':
       case 'docx':
+      case 'pptx':
+      case 'ppt':
         return (
           <div className="h-full flex flex-col">
             <div className="flex-1 flex items-center justify-center p-2">

@@ -57,10 +57,12 @@ async def query_rag(
     data: QueryRequest,
     current_user: User = Depends(get_current_active_user)
 ):
+    payload = data.model_dump()
+    payload["user_id"] = str(current_user.id)
     async with httpx.AsyncClient(timeout=6000) as client:
         response = await client.post(
             f"{LLM_CHATBOT_URL}/api/query",
-            json=data.model_dump()
+            json=payload
         )
         response.raise_for_status()
         result = response.json()
@@ -108,13 +110,18 @@ async def upload_documents(files: List[UploadFile] = File(...)):
 
 # streaming 
 @router.post("/query/stream")
-async def query_rag_stream(data: QueryRequest):
+async def query_rag_stream(
+    data: QueryRequest,
+    current_user: User = Depends(get_current_active_user)
+):
+    payload = data.model_dump()
+    payload["user_id"] = str(current_user.id)
     async def iter_sse():
         async with httpx.AsyncClient(timeout=None) as client:
             async with client.stream(
                 "POST",
                 f"{LLM_CHATBOT_URL}/api/query/stream",
-                json=data.model_dump(),
+                json=payload,
             ) as resp:
                 resp.raise_for_status()
                 async for chunk in resp.aiter_bytes():

@@ -107,11 +107,11 @@ const ChatPage = () => {
           };
         });
 
-        setChatSessions(sessions);
+        const nonEmptySessions = sessions.filter((s) => s.messages.length > 0);
+        setChatSessions(nonEmptySessions);
 
         // Optionally focus the most recent session with messages
-        const recent = [...sessions]
-          .filter((s) => s.messages.length > 0)
+        const recent = [...nonEmptySessions]
           .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime())[0];
         if (recent) setCurrentSession(recent.id);
       } catch (error: unknown) {

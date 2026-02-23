@@ -49,11 +49,14 @@ class ChatService:
         
         return await self.repository.add_query_to_chat(chat_id, query_history)
     
-    async def list_user_chats(self, user_id: int, limit: int = 100) -> List[Dict[str, Any]]:
-        """List user chats with pagination."""
-        if limit > 1000:
-            limit = 1000  # Prevent excessive data retrieval
-        return await self.repository.list_user_chats(user_id, limit)
+    async def list_user_chats(
+        self,
+        user_id: int,
+        limit: int = 100,
+        domain: Optional[str] = None,
+    ) -> List[Dict[str, Any]]:
+        """List user chats with pagination, optionally filtered by bot/domain name."""
+        return await self.repository.list_user_chats(user_id, limit, domain=domain)
     
     async def delete_all_user_chats(self, user_id: int) -> int:
         """Delete all user chats."""

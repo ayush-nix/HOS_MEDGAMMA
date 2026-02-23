@@ -16,6 +16,7 @@ class QueryRequest(BaseModel):
     chat_id: uuid.UUID
     model: str
     prompt: str
+    user_id: Optional[str] = None
 
 
 class Message(BaseModel):

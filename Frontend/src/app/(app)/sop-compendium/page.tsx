@@ -15,6 +15,7 @@ import { toast } from '@/Hooks/useToast';
 import axios from 'axios';
 import { createSOPChat, getPublishedCategories, URL, downloadFile, updateSOPFeedback } from '@/lib/constants';
 import { sessionLoggedOut } from '@/lib/utils';
+import { isSynopsisQuery } from '@/lib/chatUtils';
 import { useRouter } from 'next/navigation';
 import { useSOPStore } from '@/lib/stores/sopStore';
 import type { Category as StoreCategory, MultiBotSelection } from '@/lib/stores/sopStore';
@@ -484,7 +485,10 @@ const Compendium = () => {
       timestamp: new Date(),
     };
 
-    addMessage(sessionKey, questionMessage);
+    // Don't show "give me the synopsis" - go straight to the response
+    if (!isSynopsisQuery(question)) {
+      addMessage(sessionKey, questionMessage);
+    }
 
     // Add loading message
     const loadingMessage = {

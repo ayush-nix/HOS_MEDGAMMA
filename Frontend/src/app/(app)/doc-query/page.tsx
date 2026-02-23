@@ -27,6 +27,7 @@ import axios from 'axios';
 import { createChat, URL } from '@/lib/constants';
 import { useRouter } from 'next/navigation';
 import { sessionLoggedOut } from '@/lib/utils';
+import { isSynopsisQuery } from '@/lib/chatUtils';
 import { useDocQueryStore, ChatMessage, UploadedFile } from '@/lib/stores/docQueryStore';
 import dynamic from 'next/dynamic';
 import ChatDownload from '@/Components/UI/ChatDownload';
@@ -275,7 +276,10 @@ const DocumentQuery = () => {
       content: question,
       timestamp: new Date(),
     };
-    addChatMessage(questionMessage);
+    // Don't show "give me the synopsis" - go straight to the response
+    if (!isSynopsisQuery(question)) {
+      addChatMessage(questionMessage);
+    }
 
     const loadingMessage: ChatMessage = {
       id: (Date.now() + 0.5).toString(),

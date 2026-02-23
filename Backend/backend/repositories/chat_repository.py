@@ -46,9 +46,18 @@ class ChatRepository(BaseRepository):
         update_query = {"$push": {"history": query_history.dict()}}
         return await self.update_one(filter_query, update_query)
     
-    async def list_user_chats(self, user_id: int, limit: int = 100) -> List[Dict[str, Any]]:
-        """List all chats for a user."""
-        filter_query = {"user_id": str(user_id)}
+    async def list_user_chats(
+        self,
+        user_id: int,
+        limit: int = 100,
+        domain: Optional[str] = None,
+    ) -> List[Dict[str, Any]]:
+        """List all chats for a user, optionally filtered by bot/domain name."""
+        filter_query: Dict[str, Any] = {"user_id": str(user_id)}
+        if domain:
+            # Match sessions that contain at least one history entry for this domain.
+            # MongoDB dot-notation traverses array elements automatically.
+            filter_query["history.domain.name"] = domain
         # Sort by creation time in descending order (newest first)
         sort_order = [("created_at", -1)]
         return await self.find_many(filter_query, limit, sort_order)

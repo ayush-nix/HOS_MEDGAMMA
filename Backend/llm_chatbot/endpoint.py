@@ -148,11 +148,7 @@ async def new_chat(user_id: str, db=Depends(get_db)):
     print("user_id:", user_id)
     chat_id = uuid.uuid4()
     created_at = datetime.utcnow()
-    await db["chat_sessions"].insert_one({
-        "_id": str(chat_id),
-        "user_id": user_id,
-        "created_at": created_at,
-    })
+    # Do not persist on creation; session is saved lazily on first message.
     return NewChatResponse(chat_id=chat_id, user_id=user_id, created_at=created_at)
 
 
@@ -163,11 +159,20 @@ async def new_chat(user_id: str, db=Depends(get_db)):
 async def query_rag(request: QueryRequest, db=Depends(get_db)):
     print(request.model)
     session_id_str = str(request.chat_id)
-  
-    # Verify session exists
+    user_id = (request.user_id or "").strip()
+    if not user_id:
+        raise HTTPException(status_code=400, detail="user_id is required")
+
+    # Lazily create session only when first message is sent.
     session_doc = await db["chat_sessions"].find_one({"_id": session_id_str})
     if not session_doc:
-        raise HTTPException(status_code=404, detail="Chat session not found")
+        await db["chat_sessions"].insert_one({
+            "_id": session_id_str,
+            "user_id": user_id,
+            "created_at": datetime.utcnow(),
+        })
+    elif session_doc.get("user_id") != user_id:
+        raise HTTPException(status_code=403, detail="Chat session access denied")
 
     # Save user message
     await db["chat_messages"].insert_one({
@@ -230,10 +235,20 @@ async def query_rag(request: QueryRequest, db=Depends(get_db)):
 @router.post("/query/stream")
 async def query_rag_stream(request: Request, body: QueryRequest, db=Depends(get_db)):
     session_id_str = str(body.chat_id)
-    # Verify session exists
+    user_id = (body.user_id or "").strip()
+    if not user_id:
+        raise HTTPException(status_code=400, detail="user_id is required")
+
+    # Lazily create session only when first message is sent.
     session_doc = await db["chat_sessions"].find_one({"_id": session_id_str})
     if not session_doc:
-        raise HTTPException(status_code=404, detail="Chat session not found")
+        await db["chat_sessions"].insert_one({
+            "_id": session_id_str,
+            "user_id": user_id,
+            "created_at": datetime.utcnow(),
+        })
+    elif session_doc.get("user_id") != user_id:
+        raise HTTPException(status_code=403, detail="Chat session access denied")
     # Save user message
     await db["chat_messages"].insert_one({
         "session_id": session_id_str,
@@ -270,7 +285,7 @@ async def query_rag_stream(request: Request, body: QueryRequest, db=Depends(get_
             stream = dqs.astream_answer(
                 question=body.prompt,
                 chat_history=lc_history,
-                model=request.model,
+                model=body.model,
             )
             async for token in stream:
                 if await request.is_disconnected():
@@ -326,6 +341,10 @@ async def get_user_history(user_id: str = Query(...), db=Depends(get_db)):
         created_at = s.get("created_at")
         msgs_cursor = db["chat_messages"].find({"session_id": sid}).sort("timestamp", 1)
         messages = [MessageModel(role=m.get("role", "user"), content=m.get("content", "")) async for m in msgs_cursor]
+        if len(messages) == 0:
+            # Cleanup legacy empty sessions so they never appear in history.
+            await db["chat_sessions"].delete_one({"_id": sid, "user_id": user_id})
+            continue
         chat = ChatHistory(
             chat_id=uuid.UUID(str(sid)),
             created_at=created_at,

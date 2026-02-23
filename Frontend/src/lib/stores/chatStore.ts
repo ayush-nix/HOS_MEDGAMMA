@@ -77,6 +77,19 @@ const defaultModels: LLMModel[] = [
   // { id: 'mistral:7b', name: 'mistral:7b', description: 'Faster response' },
 ];
 
+const hasMessages = (session: ChatSession) => session.messages.length > 0;
+
+const upsertSession = (sessions: ChatSession[], updatedSession: ChatSession): ChatSession[] => {
+  const existingIndex = sessions.findIndex((session) => session.id === updatedSession.id);
+  if (existingIndex >= 0) {
+    const next = [...sessions];
+    next[existingIndex] = updatedSession;
+    return next;
+  }
+  if (!hasMessages(updatedSession)) return sessions;
+  return [updatedSession, ...sessions];
+};
+
 export const useChatStore = create<ChatState>()(
   persist(
     (set, get) => ({
@@ -104,7 +117,7 @@ export const useChatStore = create<ChatState>()(
         set((state) => ({
           currentSession: newSession,
           currentSessionId: newSession.id,
-          chatSessions: [newSession, ...state.chatSessions],
+          chatSessions: state.chatSessions,
           selectedModel: model,
           chatId: newSession.id,
         }));
@@ -147,9 +160,7 @@ export const useChatStore = create<ChatState>()(
 
         set((state) => ({
           currentSession: updatedSession,
-          chatSessions: state.chatSessions.map((session) =>
-            session.id === currentSession.id ? updatedSession : session
-          ),
+          chatSessions: upsertSession(state.chatSessions, updatedSession),
         }));
       },
 
@@ -167,9 +178,7 @@ export const useChatStore = create<ChatState>()(
 
         set((state) => ({
           currentSession: updatedSession,
-          chatSessions: state.chatSessions.map((session) =>
-            session.id === currentSession.id ? updatedSession : session
-          ),
+          chatSessions: upsertSession(state.chatSessions, updatedSession),
         }));
       },
 
@@ -260,9 +269,7 @@ export const useChatStore = create<ChatState>()(
 
         set((state) => ({
           currentSession: updatedSession,
-          chatSessions: state.chatSessions.map((session) =>
-            session.id === currentSession.id ? updatedSession : session
-          ),
+          chatSessions: upsertSession(state.chatSessions, updatedSession),
         }));
       },
 
@@ -276,15 +283,17 @@ export const useChatStore = create<ChatState>()(
           messages: s.messages.map((m) => ({ ...m, timestamp: new Date(m.timestamp) })),
         }));
 
-        set({ chatSessions: normalized });
+        set({ chatSessions: normalized.filter(hasMessages) });
       },
     }),
     {
       name: 'chat-store',
       partialize: (state) => ({
-        chatSessions: state.chatSessions,
+        chatSessions: state.chatSessions.filter(hasMessages),
         selectedModel: state.selectedModel,
-        currentSessionId: state.currentSessionId,
+        currentSessionId: state.chatSessions.some((session) => session.id === state.currentSessionId)
+          ? state.currentSessionId
+          : null,
         sidebarOpen: state.sidebarOpen,
       }),
       onRehydrateStorage: () => (state) => {
@@ -299,15 +308,17 @@ export const useChatStore = create<ChatState>()(
               timestamp: new Date(msg.timestamp),
             })),
           }));
-          state.chatSessions = rehydratedSessions;
+          state.chatSessions = rehydratedSessions.filter(hasMessages);
 
           // Set current session if available
           if (state.currentSessionId) {
-            const currentSession = rehydratedSessions.find(
+            const currentSession = state.chatSessions.find(
               (s: ChatSession) => s.id === state.currentSessionId
             );
             if (currentSession) {
               state.currentSession = currentSession;
+            } else {
+              state.currentSessionId = null;
             }
           }
         }

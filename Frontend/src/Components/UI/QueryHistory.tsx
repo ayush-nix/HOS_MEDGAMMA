@@ -8,6 +8,8 @@ import Lottie from 'lottie-react';
 import no_data from '../../../public/animations/no_data.json';
 import { toast } from '@/Hooks/useToast';
 import { URL } from '@/lib/constants';
+import { isSynopsisQuery } from '@/lib/chatUtils';
+import ReactMarkdown from 'react-markdown';
 
 interface FileItem {
   filename: string;
@@ -79,7 +81,7 @@ const QueryHistory: React.FC<QueryHistoryProps> = ({ onClose, onLoadSession }) =
       <CardHeader className="pb-3">
         <div className="flex items-center justify-between">
           <CardTitle className="flex items-center gap-2 text-lg">
-            <History className="h-4 w-4 text-brand-purple" />
+            <History className="h-4 w-4 text-army-olive" />
             Query Sessions
           </CardTitle>
           <Button variant="ghost" size="sm" onClick={onClose}>
@@ -93,7 +95,7 @@ const QueryHistory: React.FC<QueryHistoryProps> = ({ onClose, onLoadSession }) =
           {chatSessions.length === 0 ? (
             <div className="flex flex-col items-center justify-center h-full py-12 animate-fadeIn">
               <Lottie animationData={no_data} loop={true} className="w-60 h-60" />
-              <div className="mt-6 text-lg font-semibold text-brand-purple">No history yet!</div>
+              <div className="mt-6 text-lg font-semibold text-army-olive">No history yet!</div>
               <div className="text-muted-foreground mt-2 text-sm text-center">
                 Start asking questions about your documents and your history will appear here.
               </div>
@@ -102,14 +104,14 @@ const QueryHistory: React.FC<QueryHistoryProps> = ({ onClose, onLoadSession }) =
             chatSessions.map((session) => (
               <div
                 key={session.chat_id}
-                className={`border rounded-lg p-4 my-2 transition-all cursor-pointer hover:bg-muted/50 hover:border-brand-purple/50 ${
-                  selectedChatId === session.chat_id ? 'border-brand-purple bg-brand-purple/5' : ''
+                className={`border rounded-lg p-4 my-2 transition-all cursor-pointer hover:bg-muted/50 hover:border-army-olive/50 ${
+                  selectedChatId === session.chat_id ? 'border-army-olive bg-army-olive/5' : ''
                 }`}
                 onClick={() => handleLoadSession(session)}
               >
                 <div className="flex items-start gap-3">
-                  <div className="flex-shrink-0 p-2 rounded-full bg-brand-purple/10">
-                    <MessageSquare className="h-4 w-4 text-brand-purple" />
+                  <div className="flex-shrink-0 p-2 rounded-full bg-army-olive/10">
+                    <MessageSquare className="h-4 w-4 text-army-olive" />
                   </div>
                   <div className="flex-1">
                     <div className="flex items-center gap-2 text-xs text-muted-foreground mb-2">
@@ -125,26 +127,31 @@ const QueryHistory: React.FC<QueryHistoryProps> = ({ onClose, onLoadSession }) =
                         </>
                       )}
                     </div>
-                    {session.history.length > 0 && (
-                      <div className="bg-brand-purple/5 rounded-lg p-3">
+                    {session.history.length > 0 && (() => {
+                      const lastEntry = session.history[session.history.length - 1];
+                      const isSynopsis = isSynopsisQuery(lastEntry.query);
+                      const displayContent = isSynopsis ? lastEntry.answer : lastEntry.query;
+                      const displayLabel = isSynopsis ? 'Synopsis' : 'Question:';
+                      return (
+                      <div className="bg-army-olive/5 rounded-lg p-3">
                         <div className="flex gap-2 mb-1">
-                          <span className="text-sm font-medium text-brand-purple">
-                            Question:
+                          <span className="text-sm font-medium text-army-olive">
+                            {displayLabel}
                           </span>
                         </div>
-                        <p className="text-sm line-clamp-2">{session.history[session.history.length - 1].query}</p>
+                        <p className="text-sm line-clamp-2"> <ReactMarkdown>{displayContent}</ReactMarkdown></p>
                         <div className="flex items-center justify-between mt-2">
                           <span className="text-xs text-muted-foreground">
                             {session.history.length}{' '}
                             {session.history.length === 1 ? 'exchange' : 'exchanges'}
                           </span>
-                          <div className="flex items-center gap-1 text-xs text-brand-purple font-medium">
+                          <div className="flex items-center gap-1 text-xs text-army-olive font-medium">
                             <span>Load conversation</span>
                             <ArrowRight className="w-3 h-3" />
                           </div>
                         </div>
                       </div>
-                    )}
+                    ); })()}
                   </div>
                 </div>
               </div>

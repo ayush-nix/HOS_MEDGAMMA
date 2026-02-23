@@ -313,6 +313,7 @@ async def update_domain(
     """Update a domain's description/category (admin only)."""
     domain_service = get_domain_service()
     try:
+        await _ensure_domain_exists(data.name)
         if data.category is not None:
             # Match create behavior: auto-create category if it doesn't exist
             category_service = get_category_service()
@@ -326,9 +327,7 @@ async def update_domain(
         if data.new_name is not None and data.new_name.strip() and data.new_name.strip() != data.name:
             old_name = data.name
             new_name = data.new_name.strip()
-            # Validate old exists and new doesn't (mirrors DomainService checks)
-            if not await domain_service.ensure_exists(old_name):
-                raise HTTPException(status_code=404, detail="Domain not found")
+            # Validate new name doesn't exist (old already checked above)
             if await domain_service.repository.get_by_name(new_name):
                 raise HTTPException(status_code=400, detail="Domain with new name already exists")
             async with httpx.AsyncClient(timeout=6000) as client:
@@ -350,9 +349,19 @@ async def update_domain(
                 pass
         updated = await domain_service.update_domain(data.name, data.description, data.category, data.new_name, data.custom_prompt, data.welcome_prompt)
         if not updated:
-            raise HTTPException(status_code=404, detail="Domain not found or unchanged")
+            return make_json_serializable({
+                "message": "Domain unchanged",
+                "name": data.new_name or data.name,
+                "unchanged": True,
+            })
         return make_json_serializable({"message": "Domain updated", "name": data.new_name or data.name})
     except ValueError as e:
+        if "No fields to update" in str(e):
+            return make_json_serializable({
+                "message": "Domain unchanged",
+                "name": data.name,
+                "unchanged": True,
+            })
         raise HTTPException(status_code=400, detail=str(e))
 
 
@@ -373,7 +382,17 @@ async def set_domain_privacy(
         )
 
         if not updated:
-            raise HTTPException(status_code=500, detail="Failed to update privacy settings")
+            return make_json_serializable(
+                {
+                    "message": f"Privacy settings unchanged for {data.domain}",
+                    "domain": data.domain,
+                    "is_private": data.is_private,
+                    "whitelisted_users_count": len(data.whitelisted_users)
+                    if data.whitelisted_users
+                    else 0,
+                    "unchanged": True,
+                }
+            )
 
         return make_json_serializable(
             {
@@ -1133,10 +1152,13 @@ async def download_all_files(
 #         raise HTTPException(status_code=500, detail=f"Preview failed: {str(e)}")
     
 @router.get("/chats")
-async def list_chats(current_user: User = Depends(get_current_active_user)):
-    """List all SOP chats for the current user."""
+async def list_chats(
+    domain: Optional[str] = None,
+    current_user: User = Depends(get_current_active_user),
+):
+    """List SOP chats for the current user, optionally filtered by bot/domain name."""
     service = get_sop_chat_service()
-    chats = await service.list_user_chats(current_user.id)
+    chats = await service.list_user_chats(current_user.id, domain=domain)
     return make_json_serializable(chats)
 
 # @router.get("/{chat_id}")
