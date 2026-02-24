@@ -1,13 +1,19 @@
-import React, { useState, useRef, useEffect } from 'react';
-import { Button } from './Button';
-import { Download, FileText, File, Loader2, ChevronDown } from 'lucide-react';
-import { toast } from '@/Hooks/useToast';
-import { cn } from '@/lib/utils';
+import React, { useState, useRef, useEffect } from "react";
+import { Button } from "./Button";
+import { Download, FileText, File, Loader2, ChevronDown } from "lucide-react";
+import { toast } from "@/Hooks/useToast";
+import { cn } from "@/lib/utils";
+import {
+  exportMarkdownViaBackend,
+  getClientIp,
+  sanitizeFilename,
+  triggerBrowserDownload,
+} from "@/lib/markdownExport";
 
 export interface UnifiedChatMessage {
   id: string;
-  type?: 'question' | 'answer';
-  role?: 'user' | 'assistant';
+  type?: "question" | "answer";
+  role?: "user" | "assistant";
   content: string | string[];
   timestamp: Date;
   sourceChunks?: string[];
@@ -23,14 +29,15 @@ interface ChatDownloadProps {
 
 const ChatDownload: React.FC<ChatDownloadProps> = ({
   messages,
-  sessionTitle = 'Chat Session',
+  sessionTitle = "Chat Session",
   disabled = false,
-  className = '',
+  className = "",
 }) => {
   const [isGeneratingPDF, setIsGeneratingPDF] = useState(false);
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
-  const [ip, setIp] = useState<string>('');
+  const [ip, setIp] = useState<string>("");
+  const [dropdownPos, setDropdownPos] = useState({ top: 0, left: 0 });
 
   const completedMessages = messages.filter((msg) => !msg.loading);
 
@@ -41,33 +48,23 @@ const ChatDownload: React.FC<ChatDownloadProps> = ({
       }
     };
 
-    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener("mousedown", handleClickOutside);
     return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener("mousedown", handleClickOutside);
     };
   }, []);
 
-   const getIP = async ()=> {
-    if(localStorage.getItem('ip')) {
-      setIp(localStorage.getItem('ip') || '');
-      return;
-    }
-    try {
-      const res = await fetch('/api/ip', {
-        credentials: 'include',
-      });
-      const ip = await res.text();
-      console.log(ip);
-      setIp(ip);
-      localStorage.setItem('ip', ip);
-    } catch (error) {
-      console.error('Error getting IP:', error);
-    }
-   }
-
-  useEffect(()=> {
-    getIP();
-  }, [])
+  useEffect(() => {
+    const loadIp = async () => {
+      try {
+        const resolvedIp = await getClientIp();
+        setIp(resolvedIp);
+      } catch (error) {
+        console.error("Error getting IP:", error);
+      }
+    };
+    void loadIp();
+  }, []);
 
   const formatMessageContent = (content: string | string[]): string => {
     if (Array.isArray(content)) {
@@ -77,65 +74,67 @@ const ChatDownload: React.FC<ChatDownloadProps> = ({
   };
 
   const getMessageRole = (message: UnifiedChatMessage): 'user' | 'assistant' => {
-    if (message.type === 'question') return 'user';
-    if (message.type === 'answer') return 'assistant';
+    if (message.type === "question") return "user";
+    if (message.type === "answer") return "assistant";
     if (message.role) return message.role;
-    return 'user';
+    return "user";
   };
 
   const formatTimestamp = (timestamp: Date): string => {
-    return timestamp.toLocaleString('en-US', {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
+    return timestamp.toLocaleString("en-US", {
+      year: "numeric",
+      month: "short",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
     });
   };
 
-  const generateTextContent = (): string => {
+  const generateMarkdownContent = (): string => {
     if (completedMessages.length === 0) {
-      return 'No messages to export.';
+      return "No messages to export.";
     }
 
-    let content = `${sessionTitle}\n`;
-    content += `Generated on: ${new Date().toLocaleString()}\n`;
-    content += `Total Messages: ${completedMessages.length}\n`;
-    content += '=' + '='.repeat(50) + '\n\n';
+    let content = `# ${sessionTitle}\n\n`;
+    content += `**Generated:** ${new Date().toLocaleString()}\n\n`;
+    content += `**Total Messages:** ${completedMessages.length}\n\n`;
+    content += "---\n\n";
 
     completedMessages.forEach((message, index) => {
       const role = getMessageRole(message);
-      const roleLabel = role === 'user' ? 'You' : 'Assistant';
+      const roleLabel = role === "user" ? "You" : "Assistant";
       const timestamp = formatTimestamp(message.timestamp);
       const messageContent = formatMessageContent(message.content);
 
-      content += `[${index + 1}] ${roleLabel} - ${timestamp}\n`;
-      content += '-'.repeat(40) + '\n';
-      content += `${messageContent}\n`;
+      content += `## ${index + 1}. ${roleLabel} (${timestamp})\n\n`;
+      content += `${messageContent}\n\n`;
 
       if (message.sourceChunks && message.sourceChunks.length > 0) {
-        content += '\nSources:\n';
+        content += `**Sources**\n\n`;
         message.sourceChunks.forEach((source, i) => {
-          content += `  ${i + 1}. ${source}\n`;
+          content += `- ${i + 1}. ${source}\n`;
         });
+        content += "\n";
       }
-
-      content += '\n' + '='.repeat(50) + '\n\n';
+      content += "---\n\n";
     });
 
     return content;
   };
 
+  const generateTextContent = (): string =>
+    generateMarkdownContent().replace(/[#*_`>-]/g, "").replace(/\n{3,}/g, "\n\n");
+
   const downloadAsText = () => {
     try {
       const content = generateTextContent();
-      const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+      const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
       const url = URL.createObjectURL(blob);
 
-      const link = document.createElement('a');
+      const link = document.createElement("a");
       link.href = url;
-      link.download = `${sessionTitle.replace(/[^a-zA-Z0-9]/g, '_')}_${new Date().toISOString().split('T')[0]}.txt`;
+      link.download = `${sanitizeFilename(sessionTitle)}_${new Date().toISOString().split("T")[0]}.txt`;
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
@@ -143,161 +142,49 @@ const ChatDownload: React.FC<ChatDownloadProps> = ({
 
       setIsDropdownOpen(false);
       toast({
-        title: 'Downloaded Successfully',
-        description: 'Chat exported as text file',
+        title: "Downloaded Successfully",
+        description: "Chat exported as text file",
       });
     } catch (error) {
       console.log(error);
       toast({
-        title: 'Download Failed',
-        description: 'Could not export chat as text',
-        variant: 'destructive',
+        title: "Download Failed",
+        description: "Could not export chat as text",
+        variant: "destructive",
       });
     }
-  };
-
-  const addWatermark = (doc: any) => { // eslint-disable-line @typescript-eslint/no-explicit-any
-    const pageWidth = doc.internal.pageSize.getWidth();
-    const pageHeight = doc.internal.pageSize.getHeight();
-    
-    // Save the current state
-    const currentFont = doc.getFont();
-    const currentFontSize = doc.getFontSize();
-    const currentTextColor = doc.getTextColor();
-    
-    // Set watermark properties
-    doc.setTextColor(200, 200, 200); // Light gray color
-    doc.setFontSize(50);
-    doc.setFont('helvetica', 'bold');
-    
-    // Calculate center position
-    const centerX = pageWidth / 2;
-    const centerY = pageHeight / 2;
-    
-    // Add rotated diagonal watermark
-    const watermarkText = new Date().toISOString().split('T')[0] + ' ' + ip;
-    doc.saveGraphicsState();
-    doc.setGState(new doc.GState({ opacity: 0.15 })); // Set opacity to 15%
-    
-    // Rotate and add watermark text
-    doc.text(watermarkText, centerX, centerY, {
-      angle: 45,
-      align: 'center',
-      baseline: 'middle'
-    });
-    
-    doc.restoreGraphicsState();
-    
-    // Restore original state
-    doc.setFont(currentFont.fontName, currentFont.fontStyle);
-    doc.setFontSize(currentFontSize);
-    doc.setTextColor(currentTextColor);
   };
 
   const downloadAsPDF = async () => {
     try {
       setIsGeneratingPDF(true);
-
-      const { jsPDF } = await import('jspdf');
-
-      const doc = new jsPDF();
-      const pageWidth = doc.internal.pageSize.getWidth();
-      const pageHeight = doc.internal.pageSize.getHeight();
-      const margin = 20;
-      const lineHeight = 6;
-      const maxWidth = pageWidth - margin * 2;
-
-      let y = margin;
-      
-      // Add watermark to the first page
-      addWatermark(doc);
-
-      doc.setFontSize(16);
-      doc.setFont('helvetica', 'bold');
-      doc.text(sessionTitle, margin, y);
-      y += lineHeight * 2;
-
-      doc.setFontSize(10);
-      doc.setFont('helvetica', 'normal');
-      doc.text(`Generated on: ${new Date().toLocaleString()}`, margin, y);
-      y += lineHeight;
-      doc.text(`Total Messages: ${completedMessages.length}`, margin, y);
-      y += lineHeight * 2;
-
-      completedMessages.forEach((message, index) => {
-        const role = getMessageRole(message);
-        const roleLabel = role === 'user' ? 'You' : 'Assistant';
-        const timestamp = formatTimestamp(message.timestamp);
-        const messageContent = formatMessageContent(message.content);
-
-        if (y > pageHeight - 40) {
-          doc.addPage();
-          addWatermark(doc);
-          y = margin;
-        }
-
-        doc.setFontSize(12);
-        doc.setFont('helvetica', 'bold');
-        doc.text(`[${index + 1}] ${roleLabel} - ${timestamp}`, margin, y);
-        y += lineHeight;
-
-        doc.setFontSize(10);
-        doc.setFont('helvetica', 'normal');
-
-        const lines = doc.splitTextToSize(messageContent, maxWidth);
-        lines.forEach((line: string) => {
-          if (y > pageHeight - 20) {
-            doc.addPage();
-            addWatermark(doc);
-            y = margin;
-          }
-          doc.text(line, margin, y);
-          y += lineHeight;
-        });
-
-        if (message.sourceChunks && message.sourceChunks.length > 0) {
-          y += lineHeight / 2;
-          doc.setFont('helvetica', 'italic');
-          doc.text('Sources:', margin, y);
-          y += lineHeight;
-
-          message.sourceChunks.forEach((source, i) => {
-            if (y > pageHeight - 20) {
-              doc.addPage();
-              addWatermark(doc);
-              y = margin;
-            }
-            const sourceText = `${i + 1}. ${source}`;
-            const sourceLines = doc.splitTextToSize(sourceText, maxWidth - 10);
-            sourceLines.forEach((line: string) => {
-              doc.text(line, margin + 10, y);
-              y += lineHeight;
-            });
-          });
-        }
-
-        y += lineHeight;
+      const blob = await exportMarkdownViaBackend({
+        markdown: generateMarkdownContent(),
+        title: sessionTitle,
+        format: "pdf",
+        sourceIp: ip || undefined,
       });
-
-      const fileName = `${sessionTitle.replace(/[^a-zA-Z0-9]/g, '_')}_${new Date().toISOString().split('T')[0]}.pdf`;
-      doc.save(fileName);
-
+      triggerBrowserDownload(
+        blob,
+        `${sanitizeFilename(sessionTitle)}_${new Date().toISOString().split("T")[0]}.pdf`,
+      );
       setIsDropdownOpen(false);
       toast({
-        title: 'Downloaded Successfully',
-        description: 'Chat exported as PDF file',
+        title: "Downloaded Successfully",
+        description: "Chat exported as PDF file",
       });
     } catch (error) {
-      console.error('PDF generation error:', error);
+      console.error("PDF generation error:", error);
       toast({
-        title: 'Download Failed',
-        description: 'Could not export chat as PDF',
-        variant: 'destructive',
+        title: "Download Failed",
+        description: "Could not export chat as PDF",
+        variant: "destructive",
       });
     } finally {
       setIsGeneratingPDF(false);
     }
   };
+
 
   const hasMessages = completedMessages.length > 0;
 
@@ -306,7 +193,13 @@ const ChatDownload: React.FC<ChatDownloadProps> = ({
       <Button
         variant="outline"
         size="sm"
-        onClick={() => setIsDropdownOpen(!isDropdownOpen)}
+        onClick={() => {
+          if (!isDropdownOpen && dropdownRef.current) {
+            const rect = dropdownRef.current.getBoundingClientRect();
+            setDropdownPos({ top: rect.bottom + 4, left: rect.left });
+          }
+          setIsDropdownOpen(!isDropdownOpen);
+        }}
         disabled={disabled || !hasMessages || isGeneratingPDF}
         className="flex items-center gap-1"
       >
@@ -318,17 +211,16 @@ const ChatDownload: React.FC<ChatDownloadProps> = ({
         ) : (
           <>
             <Download className="h-3 w-3" />
-            Download
             <ChevronDown className={cn(
-              'h-3 w-3 transition-transform',
-              isDropdownOpen && 'rotate-180'
+              "h-3 w-3 transition-transform",
+              isDropdownOpen && "rotate-180"
             )} />
           </>
         )}
       </Button>
 
       {isDropdownOpen && (
-        <div className="absolute top-full left-0 mt-1 bg-popover border border-border rounded-md shadow-lg z-[9999] min-w-[120px]">
+        <div className="fixed bg-popover border border-border rounded-md shadow-lg z-[9999] min-w-[120px]" style={{ top: dropdownPos.top, left: dropdownPos.left }}>
           <div className="py-1">
             <button
               onClick={downloadAsText}
@@ -346,6 +238,7 @@ const ChatDownload: React.FC<ChatDownloadProps> = ({
               <File className="h-3 w-3" />
               As PDF
             </button>
+
           </div>
         </div>
       )}

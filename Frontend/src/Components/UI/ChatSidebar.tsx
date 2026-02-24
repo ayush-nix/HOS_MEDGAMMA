@@ -2,12 +2,12 @@ import React from 'react';
 import { Button } from './Button';
 import { ScrollArea } from './scroll-area';
 import { Card } from './Card';
-import { MessageSquare, Plus, Trash2, Clock, ChevronLeft, ChevronRight } from 'lucide-react';
+import { MessageSquare, Plus, Trash2, Clock, ChevronLeft, ChevronRight, Pencil } from 'lucide-react';
 import { useChatStore } from '@/lib/stores/chatStore';
 import ChatDownload from './ChatDownload';
 import { cn, sessionLoggedOut } from '@/lib/utils';
 import axios, { AxiosError } from 'axios';
-import { createChatSession, deleteChat } from '@/lib/constants';
+import { createChatSession, deleteChat, renameChat } from '@/lib/constants';
 import { useToast } from '@/Hooks/useToast';
 import { useRouter } from 'next/navigation';
 import ConfirmDialog from '@/Components/UI/ConfirmDialog';
@@ -30,11 +30,45 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({ className, setIsChatStarted }
     clearCurrentSession,
     createNewSession,
     selectedModel,
+    updateSessionTitle,
   } = useChatStore();
   const visibleSessions = chatSessions.filter((session) => session.messages.length > 0);
 
   const { toast } = useToast();
   const router = useRouter();
+
+  const [editingSessionId, setEditingSessionId] = React.useState<string | null>(null);
+  const [editingName, setEditingName] = React.useState('');
+  const inputRef = React.useRef<HTMLInputElement>(null);
+
+  const handleStartRename = (e: React.MouseEvent, sessionId: string, currentTitle: string) => {
+    e.stopPropagation();
+    setEditingSessionId(sessionId);
+    setEditingName(currentTitle);
+    setTimeout(() => inputRef.current?.focus(), 0);
+  };
+
+  const handleSaveRename = async (sessionId: string) => {
+    const trimmed = editingName.trim();
+    if (!trimmed) {
+      setEditingSessionId(null);
+      return;
+    }
+    setEditingSessionId(null);
+    updateSessionTitle(sessionId, trimmed);
+    try {
+      await axios.patch(renameChat, { chat_id: sessionId, name: trimmed }, { withCredentials: true });
+    } catch (error: unknown) {
+      if (error instanceof AxiosError && error.response?.status === 401) {
+        sessionLoggedOut(error, toast, router);
+      }
+    }
+  };
+
+  const handleCancelRename = () => {
+    setEditingSessionId(null);
+  };
+
   const [confirmDialog, setConfirmDialog] = React.useState<{
     isOpen: boolean;
     title: string;
@@ -124,7 +158,7 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({ className, setIsChatStarted }
       <div
         className={cn(
           'transition-all duration-300 ease-in-out bg-card border-l border-border flex flex-col h-full max-h-[95vh]',
-          sidebarOpen ? 'w-fit min-w-80' : 'w-0 overflow-hidden'
+          sidebarOpen ? 'max-w-80 min-w-80 w-80 overflow-x-hidden' : 'w-0 overflow-y-hidden'
         )}
       >
         {/* Header */}
@@ -153,8 +187,9 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({ className, setIsChatStarted }
         </div>
 
         {/* Chat Sessions List */}
-        <ScrollArea className="flex-1 p-2 max-h-[calc(95vh-140px)] overflow-y-auto">
-          <div className="space-y-2">
+
+        <ScrollArea className="flex-1 p-2 max-h-[calc(95vh-140px)] max-w-80 w-80 overflow-y-hidden">
+          <div className="space-y-2 overflow-y-hidden w-[312px] pr-2">
             {visibleSessions.length === 0 ? (
               <div className="text-center py-8">
                 <MessageSquare size={48} className="mx-auto text-muted-foreground mb-3" />
@@ -178,13 +213,41 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({ className, setIsChatStarted }
                     )}
                     onClick={() => setCurrentSession(session.id)}
                   >
-                    <div className="space-y-2">
+                    <div className="space-y-2 overflow-hidden">
                       {/* Title */}
-                      <div className="flex items-center justify-between">
-                        <h3 className="font-medium text-sm truncate flex-1 pr-2">
-                          {session.title}
-                        </h3>
-                        <div className="flex items-center gap-1">
+                      <div className="flex items-center gap-1">
+                        <div className="min-w-0 flex-1">
+                          {editingSessionId === session.id ? (
+                            <input
+                              ref={inputRef}
+                              value={editingName}
+                              onChange={(e) => setEditingName(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') handleSaveRename(session.id);
+                                if (e.key === 'Escape') handleCancelRename();
+                              }}
+                              onBlur={() => handleSaveRename(session.id)}
+                              onClick={(e) => e.stopPropagation()}
+                              className="font-medium text-sm w-full bg-transparent border-b border-primary outline-none"
+                              autoFocus
+                            />
+                          ) : (
+                            <h3 className="font-medium text-sm truncate max-w-[150px]">
+                              {session.title}
+                            </h3>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-1 flex-shrink-0">
+                          {editingSessionId !== session.id && (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={(e) => handleStartRename(e, session.id, session.title)}
+                              className="h-6 w-6 p-0 opacity-0 group-hover:opacity-100 hover:bg-muted"
+                            >
+                              <Pencil size={10} />
+                            </Button>
+                          )}
                           <Button
                             variant="ghost"
                             size="sm"
@@ -218,7 +281,7 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({ className, setIsChatStarted }
                             }
                             sessionTitle={session?.title || 'LLM Chat'}
                             disabled={!session || session.messages.length === 0}
-                            className="opacity-0 group-hover:opacity-100"
+                            className="opacity-0 group-hover:opacity-100 pr-3"
                           />
                         </div>
                       </div>

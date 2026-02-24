@@ -38,6 +38,23 @@ from pydantic import BaseModel, Field
 from typing import Any, List, Tuple
 
 
+def format_chat_history(messages: List[HumanMessage | AIMessage]) -> str:
+    lines = []
+    for msg in messages:
+        if isinstance(msg, HumanMessage):
+            role = "Human"
+        elif isinstance(msg, AIMessage):
+            role = "AI"
+        else:
+            continue
+        content = msg.content
+        if isinstance(content, list):
+            content = " ".join(part.get("text", "") for part in content if isinstance(part, dict))
+        content = content.rstrip("\n")
+        lines.append(f"{role}: {content}")
+    return "\n\n".join(lines)
+
+
 class ApiCrossEncoder(BaseModel, BaseCrossEncoder):
     api_url: str = Field(...)
 
@@ -64,11 +81,11 @@ def load_document(path: str) -> List[Document]:
         if len(full_text) < 100:
             ocr_docs = []
             pdf = fitz.open(path)
-            for page in pdf:
+            for page_idx, page in enumerate(pdf):
                 pix = page.get_pixmap()
                 img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
                 txt = sanitize_text(pytesseract.image_to_string(img))
-                ocr_docs.append(Document(page_content=txt, metadata={"source": path, "page_number": int(page)+1}))
+                ocr_docs.append(Document(page_content=txt, metadata={"source": path, "page_number": page_idx + 1}))
             return ocr_docs
         for d in docs:
             d.page_content = sanitize_text(d.page_content)
@@ -169,6 +186,7 @@ class DocumentQuerySystem:
         self.retriever = None
         self.rag_chain = None
         self.file_doc_ids = {}
+        self._sessions_histories = {}
 
         if load_existing and os.path.exists(persist_dir):
             self.load_existing_store()
@@ -330,10 +348,11 @@ Return only the questions, each on a new line. Do not add any introductory text 
 
         def enhanced_rag_process(inputs):
             question = inputs.get("input", "")
-            chat_history = inputs.get("chat_history", [])
+            chat_history = inputs.get("chat_history", []) or []
 
             INSUFFICIENT_INFO_MSG = "I do not have sufficient information in the provided documents to answer this question."
             SAFETY_GUARDRAIL_MSG = "I cannot answer this question."
+            formatted_history = format_chat_history(chat_history[-3:]) if chat_history else ""
 
             if not self.chunks:
                 return {"answer": "No documents available to answer questions.", "source_documents": []}
@@ -344,25 +363,20 @@ Return only the questions, each on a new line. Do not add any introductory text 
                 print(chat_history)
                 print('========================================================chat history---------------------------======')
                 if chat_history:
-                    contextualize_q_system_prompt="""You are a helpful assistant. Your task is to remorfulate a question using chat history to fill in the context of the question for a better retrieval in a RAG architecture. Given a chat history and the latest user question \
-which might reference context in the chat history, formulate a standalone question \
-which can be understood without the chat history. Do NOT answer the question, \
-just reformulate it if needed and otherwise return the same question.\
-Do not use your knowledge. Just use the chat history.
-
-**Original Question:**
-{input}
-
-**Contextual Question for better RAG:**
+                    contextualize_q_system_prompt="""You are a query reformulator. Your task is only to rewrite the "Current Question" into a question with context.
+Use (take help of) the "Chat History" to only understand context, if required and resolve any references (like 'it', 'they', 'that'), if required.
+If the question is already standalone, return it as is.
+Do not change the question.
+Do not answer the question. Only output the reformulated question.
 """
                     prompt_rephrase = ChatPromptTemplate.from_messages([
                         ("system", contextualize_q_system_prompt),
-                        MessagesPlaceholder("chat_history")
+                        ("human", "Chat History:\n{chat_history}\n\nCurrent Question:\n{input}\n\nReformulated Question:")
                     ])
                     rephrase_chain = prompt_rephrase | llm
                     reformulated_question = rephrase_chain.invoke({
-                        "input": question, "chat_history": chat_history
-                    }).content
+                        "input": question, "chat_history": formatted_history
+                    }).content.strip()
                     print('================================rephrased question===========================================================')
                     print(reformulated_question)
                     print('================================rephrased question===========================================================')
@@ -695,11 +709,9 @@ Return ONLY the questions, each on a new line. Do not add any introductory text.
         return documents
 
     def as_agent(self):
-        sessions = {}
-
         def get_hist(session_id: str):
             from langchain_core.chat_history import InMemoryChatMessageHistory
-            return sessions.setdefault(session_id, InMemoryChatMessageHistory())
+            return self._sessions_histories.setdefault(session_id, InMemoryChatMessageHistory())
 
         return RunnableWithMessageHistory(
             self.rag_chain,

@@ -90,7 +90,7 @@ const Autocomplete: React.FC<AutocompleteProps> = ({
           onKeyDown={handleKeyDown}
           placeholder={placeholder}
           disabled={disabled}
-          className="pr-8"
+          className="h-9 text-sm pr-8"
         />
         <div className="absolute inset-y-0 right-0 flex items-center pr-2 pointer-events-none">
           <ChevronDown

@@ -28,6 +28,9 @@ import { useUserStore } from '@/lib/stores/userStore';
 import { useRouter } from 'next/navigation';
 import { AnimatePresence } from 'framer-motion';
 import { X } from 'lucide-react';
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
+import rehypeRaw from 'rehype-raw';
 
 interface LogItem {
   id: number;
@@ -61,11 +64,15 @@ export default function LogsPage() {
     isOpen: boolean;
     title: string;
     content: string;
+    serviceName: string;
   }>({
     isOpen: false,
     title: '',
     content: '',
+    serviceName: '',
   });
+
+  const MARKDOWN_SERVICES = ['milbot', 'doc_query', 'llm_chatbot'];
 
   const serializeParams = (params: Record<string, unknown>) => {
     const searchParams = new URLSearchParams();
@@ -261,9 +268,20 @@ export default function LogsPage() {
 
                   <div className="px-5 py-4">
                     <div className="max-h-[70vh] overflow-auto rounded-md border border-gray-200 dark:border-army-olive/20 bg-gray-50 dark:bg-black/20 p-3">
-                      <pre className="whitespace-pre-wrap break-words text-xs text-gray-800 dark:text-gray-100">
-                        {detailModal.content}
-                      </pre>
+                      {MARKDOWN_SERVICES.includes(detailModal.serviceName) ? (
+                        <div className="markdown-content prose prose-sm max-w-none dark:prose-invert text-gray-800 dark:text-gray-100">
+                          <ReactMarkdown
+                            remarkPlugins={[remarkGfm]}
+                            rehypePlugins={[rehypeRaw]}
+                          >
+                            {detailModal.content}
+                          </ReactMarkdown>
+                        </div>
+                      ) : (
+                        <pre className="whitespace-pre-wrap break-words text-xs text-gray-800 dark:text-gray-100">
+                          {detailModal.content}
+                        </pre>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -325,7 +343,7 @@ export default function LogsPage() {
                 value={selectedUsers[0] || ''}
                 onChange={(val) => setSelectedUsers(val ? [val] : [])}
                 placeholder="All Users"
-                className="w-full"
+                className="w-full max-w-[200px]"
               />
               {/* Previous Select implementation removed */}
             </div>
@@ -396,6 +414,7 @@ export default function LogsPage() {
                               isOpen: true,
                               title: `Prompt • Log #${log.id}`,
                               content: toDisplayString(prompt),
+                              serviceName: log.service_name,
                             });
                           }}
                         >
@@ -420,6 +439,7 @@ export default function LogsPage() {
                               isOpen: true,
                               title: `Answer • Log #${log.id}`,
                               content: toDisplayString(answer),
+                              serviceName: log.service_name,
                             });
                           }}
                         >

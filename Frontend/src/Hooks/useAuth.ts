@@ -275,4 +275,3 @@ export function useAuth() {
     isLoading: !_hasHydrated || !hasCheckedAuth || isFetching, // Loading until hydrated, fetched, and checked
   };
 }
-

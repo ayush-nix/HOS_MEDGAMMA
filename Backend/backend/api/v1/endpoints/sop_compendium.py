@@ -1,11 +1,16 @@
-from fastapi import APIRouter, UploadFile, File, Form, HTTPException, Depends
+from fastapi import APIRouter, UploadFile, File, Form, HTTPException, Depends, Request, Response
 from pydantic import BaseModel
 import httpx
 import os
 import shutil
+import logging
+import time
+from http import HTTPStatus
+from fastapi.routing import APIRoute
+from jose import jwt, JWTError
 from api.v1.auth.dependencies import get_current_active_user, admin_required
 from api.v1.auth.models import User
-from core.celery.tasks import delete_file_task
+from core.config import settings
 from fastapi.responses import StreamingResponse, FileResponse
 from services.chat_service import get_sop_chat_service
 from services.sop_feedback_service import get_sop_feedback_service
@@ -22,13 +27,69 @@ class QueryRequest(BaseModel):
     query: str
     domain: str
     category: str | None = None
-router = APIRouter()
+logger = logging.getLogger(__name__)
+
+
+class AccessLogRoute(APIRoute):
+    """Emit access-log style lines for each request hitting this router."""
+
+    def get_route_handler(self):
+        original_route_handler = super().get_route_handler()
+
+        async def custom_route_handler(request: Request) -> Response:
+            user_id = "-"
+            # Prefer explicit request state if any middleware/dependency sets it.
+            if hasattr(request.state, "user_id") and request.state.user_id:
+                user_id = str(request.state.user_id)
+            else:
+                # Decode auth cookie to map access log lines to authenticated user.
+                token = request.cookies.get("access_token")
+                if token:
+                    try:
+                        payload = jwt.decode(
+                            token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM]
+                        )
+                        user_id = str(payload.get("sub") or "-")
+                    except JWTError:
+                        user_id = "-"
+                elif request.headers.get("x-user-id"):
+                    user_id = request.headers.get("x-user-id", "-")
+
+            start = time.perf_counter()
+            status_code = 500
+            try:
+                response: Response = await original_route_handler(request)
+                status_code = response.status_code
+                return response
+            except HTTPException as exc:
+                status_code = exc.status_code
+                raise
+            finally:
+                elapsed_ms = (time.perf_counter() - start) * 1000
+                http_version = request.scope.get("http_version", "1.1")
+                reason = HTTPStatus(status_code).phrase if status_code in HTTPStatus._value2member_map_ else ""
+                logger.info(
+                    'user_id=%s - "%s %s HTTP/%s" %s %s | %.2fms',
+                    user_id,
+                    request.method,
+                    request.url.path,
+                    http_version,
+                    status_code,
+                    reason,
+                    elapsed_ms,
+                )
+
+        return custom_route_handler
+
+
+router = APIRouter(route_class=AccessLogRoute)
 
 sop_compendium_url = os.getenv("SOP_COMPENDIUM_URL", "http://sop_compendium:8009")
 
 LOGGER_URL = os.getenv("LOGGER_URL", "http://logger:9000")
 
 async def log_request(user_id: str, service_name: str, request_data: dict, response_data: dict):
+    logger.debug("Sending log payload to logger service", extra={"service_name": service_name, "user_id": user_id})
     async with httpx.AsyncClient(timeout=10) as client:
         try:
             await client.post(LOGGER_URL, json={
@@ -37,40 +98,34 @@ async def log_request(user_id: str, service_name: str, request_data: dict, respo
                 "request": request_data,
                 "response": response_data,
             })
+            logger.debug("Log payload sent successfully", extra={"service_name": service_name, "user_id": user_id})
         except Exception as e:
-            print(f"Failed to log: {e}")
+            logger.warning("Failed to send request log to logger service", extra={"service_name": service_name, "user_id": user_id, "error": str(e)})
 
 async def _ensure_domain_exists(domain: str):
-    print("domain",domain)
-    print("sdfsdfsfdsfsdfsf")
+    logger.debug("Validating domain existence", extra={"domain": domain})
     domain_service = get_domain_service()
-    print("SFDASDFSDFsaf")
     exists = await domain_service.ensure_exists(domain)
-    print("Sfsfsdfsdf")
     if not exists:
+        logger.warning("Domain validation failed; domain not found", extra={"domain": domain})
         raise HTTPException(status_code=404, detail="Domain not found")
+    logger.debug("Domain validation successful", extra={"domain": domain})
 
 
 def _get_unpublished_dir(domain: str) -> str:
+    logger.debug("Resolving unpublished directory", extra={"domain": domain})
     base = os.path.abspath(os.path.join(os.getcwd(), "unpublished"))
     path = os.path.join(base, domain)
     os.makedirs(path, exist_ok=True)
+    logger.debug("Unpublished directory ready", extra={"domain": domain, "path": path})
     return path
 
 
 def _safe_filename(name: str) -> str:
-    return os.path.basename(name)
+    safe_name = os.path.basename(name)
+    logger.debug("Sanitized filename", extra={"original": name, "safe": safe_name})
+    return safe_name
 
-
-@router.get("/domains")
-async def list_domains(current_user: User = Depends(get_current_active_user)):
-    """List available SOP domains from MongoDB with privacy filtering."""
-    domain_service = get_domain_service()
-    domains = await domain_service.list_domains_for_user(
-        user_id=str(current_user.id),
-        is_admin=current_user.is_admin(),
-    )
-    return make_json_serializable({"domains": domains})
 
 @router.get("/domains/details/{domain_name}")
 async def get_domain_details(
@@ -78,18 +133,14 @@ async def get_domain_details(
     current_user: User = Depends(admin_required),
 ):
     """Get full domain details from MongoDB (admin only)."""
+    logger.info("Get domain details requested", extra={"domain": domain_name, "user_id": str(current_user.id)})
     domain_service = get_domain_service()
     domain = await domain_service.repository.get_by_name(domain_name)
     if not domain:
+        logger.warning("Get domain details failed; domain not found", extra={"domain": domain_name})
         raise HTTPException(status_code=404, detail="Domain not found")
+    logger.info("Get domain details completed", extra={"domain": domain_name})
     return make_json_serializable(domain)
-
-@router.get("/categories")
-async def list_categories(current_user: User = Depends(get_current_active_user)):
-    """List available SOP categories from MongoDB."""
-    category_service = get_category_service()
-    categories = await category_service.list_categories()
-    return make_json_serializable({"categories": categories})
 
 @router.post("/domains/unpublish")
 async def unpublish_domain_files(
@@ -97,6 +148,7 @@ async def unpublish_domain_files(
     current_user: User = Depends(get_current_active_user)
 ):
     """Unpublish published files for a domain (admin or assigned subadmin)."""
+    logger.info("Unpublish domain requested", extra={"domain": domain, "user_id": str(current_user.id)})
     await _ensure_domain_exists(domain)
     
     # Check if user is admin or subadmin of this domain
@@ -104,6 +156,7 @@ async def unpublish_domain_files(
         domain_service = get_domain_service()
         subadmins = await domain_service.repository.get_subadmins(domain)
         if str(current_user.id) not in subadmins:
+            logger.warning("Unpublish domain forbidden for user", extra={"domain": domain, "user_id": str(current_user.id)})
             raise HTTPException(status_code=403, detail="You are not authorized to unpublish this domain")
     
     try:
@@ -120,17 +173,19 @@ async def unpublish_domain_files(
         # Mark domain as unpublished
         domain_service = get_domain_service()
         await domain_service.mark_as_unpublished(domain)
-
+        logger.info("Unpublish domain completed", extra={"domain": domain, "filenames_count": len(result.get("filenames", []))})
         return {"message": "Domain files unpublished. Vector DB preserved for incremental updates.", "filenames": result.get("filenames", [])}
     except HTTPException:
         raise
     except Exception as e:
+        logger.exception("Unpublish domain failed", extra={"domain": domain, "error": str(e)})
         raise HTTPException(status_code=500, detail=f"Unpublish failed: {str(e)}")
 
 
 @router.get("/domains/published")
 async def list_published_domains(current_user: User = Depends(get_current_active_user)):
     """List published domains grouped by category with privacy filtering."""
+    logger.info("List published domains requested", extra={"user_id": str(current_user.id), "is_admin": current_user.is_admin()})
     domain_service = get_domain_service()
     domains = await domain_service.list_domains_for_user(
         user_id=str(current_user.id),
@@ -165,12 +220,14 @@ async def list_published_domains(current_user: User = Depends(get_current_active
             "domains": domain_list
         })
     
+    logger.info("List published domains completed", extra={"user_id": str(current_user.id), "categories_count": len(result), "domains_count": len(published_domains)})
     return make_json_serializable(result)
 
 
 @router.get("/domains/unpublished")
 async def list_unpublished_domains(current_user: User = Depends(get_current_active_user)):
     """List unpublished domains grouped by category with privacy filtering."""
+    logger.info("List unpublished domains requested", extra={"user_id": str(current_user.id), "is_admin": current_user.is_admin()})
     domain_service = get_domain_service()
     domains = await domain_service.list_domains_for_user(
         user_id=str(current_user.id),
@@ -205,6 +262,7 @@ async def list_unpublished_domains(current_user: User = Depends(get_current_acti
             "domains": domain_list
         })
     
+    logger.info("List unpublished domains completed", extra={"user_id": str(current_user.id), "categories_count": len(result), "domains_count": len(unpublished_domains)})
     return make_json_serializable(result)
 
 
@@ -219,6 +277,7 @@ async def create_domain_with_files(
     current_user: User = Depends(admin_required)
 ):
     """Create a new SOP domain with optional files (admin only)."""
+    logger.info("Create domain requested", extra={"domain": name, "category": category, "files_count": len(files), "user_id": str(current_user.id)})
     domain_service = get_domain_service()
     try:
         # ensure category exists, create if it doesn't
@@ -253,6 +312,7 @@ async def create_domain_with_files(
         if category_created:
             message += f" (category '{category}' was created automatically)"
         
+        logger.info("Create domain completed", extra={"domain": name, "files_uploaded_count": len(saved_files), "category_created": category_created})
         return make_json_serializable({
             "message": message, 
             "domain": doc,
@@ -260,14 +320,8 @@ async def create_domain_with_files(
             "category_created": category_created
         })
     except ValueError as e:
+        logger.warning("Create domain validation failed", extra={"domain": name, "error": str(e)})
         raise HTTPException(status_code=400, detail=str(e))
-
-
-class CategoryRequest(BaseModel):
-    name: str
-class CategoryUpdateRequest(BaseModel):
-    name: str
-    new_name: str
 
 
 class DomainPrivacyRequest(BaseModel):
@@ -279,22 +333,6 @@ class DomainPrivacyRequest(BaseModel):
 class WhitelistUserRequest(BaseModel):
     domain: str
     user_id: str
-
-
-@router.put("/categories")
-async def update_category(
-    data: CategoryUpdateRequest,
-    current_user: User = Depends(admin_required)
-):
-    """Update a category name (admin only)."""
-    category_service = get_category_service()
-    try:
-        updated = await category_service.update_category(data.name, data.new_name)
-        if not updated:
-            raise HTTPException(status_code=404, detail="Category not found or unchanged")
-        return make_json_serializable({"message": "Category updated", "name": data.name, "new_name": data.new_name})
-    except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
 
 
 class DomainUpdateRequest(BaseModel):
@@ -311,6 +349,7 @@ async def update_domain(
     current_user: User = Depends(admin_required)
 ):
     """Update a domain's description/category (admin only)."""
+    logger.info("Update domain requested", extra={"domain": data.name, "new_name": data.new_name, "user_id": str(current_user.id)})
     domain_service = get_domain_service()
     try:
         await _ensure_domain_exists(data.name)
@@ -371,6 +410,7 @@ async def set_domain_privacy(
     current_user: User = Depends(admin_required),
 ):
     """Set privacy status for a domain (admin only)."""
+    logger.info("Set domain privacy requested", extra={"domain": data.domain, "is_private": data.is_private, "user_id": str(current_user.id)})
     await _ensure_domain_exists(data.domain)
 
     try:
@@ -394,6 +434,7 @@ async def set_domain_privacy(
                 }
             )
 
+        logger.info("Set domain privacy completed", extra={"domain": data.domain, "is_private": data.is_private, "whitelist_count": len(data.whitelisted_users) if data.whitelisted_users else 0})
         return make_json_serializable(
             {
                 "message": f"Privacy settings updated for {data.domain}",
@@ -407,6 +448,7 @@ async def set_domain_privacy(
     except HTTPException:
         raise
     except Exception as e:
+        logger.exception("Set domain privacy failed", extra={"domain": data.domain, "error": str(e)})
         raise HTTPException(status_code=500, detail=f"Failed to set privacy: {str(e)}")
 
 
@@ -416,6 +458,7 @@ async def add_whitelisted_user(
     current_user: User = Depends(get_current_active_user),
 ):
     """Add a user to domain whitelist (admin or domain subadmin)."""
+    logger.info("Add whitelisted user requested", extra={"domain": data.domain, "target_user_id": data.user_id, "actor_user_id": str(current_user.id)})
     await _ensure_domain_exists(data.domain)
 
     try:
@@ -425,12 +468,14 @@ async def add_whitelisted_user(
         if not current_user.is_admin():
             subadmins = await domain_service.repository.get_subadmins(data.domain)
             if str(current_user.id) not in (subadmins or []):
+                logger.warning("Add whitelisted user forbidden", extra={"domain": data.domain, "actor_user_id": str(current_user.id)})
                 raise HTTPException(
                     status_code=403,
                     detail="You are not authorized to manage the whitelist for this domain",
                 )
         existing_whitelist = await domain_service.repository.get_whitelisted_users(data.domain)
         if data.user_id in existing_whitelist:
+            logger.info("Add whitelisted user noop; already present", extra={"domain": data.domain, "target_user_id": data.user_id})
             return make_json_serializable(
                 {
                     "message": f"User {data.user_id} is already whitelisted for {data.domain}",
@@ -444,6 +489,7 @@ async def add_whitelisted_user(
         if not updated:
             raise HTTPException(status_code=500, detail="Failed to add user to whitelist")
 
+        logger.info("Add whitelisted user completed", extra={"domain": data.domain, "target_user_id": data.user_id})
         return make_json_serializable(
             {
                 "message": f"User {data.user_id} added to whitelist for {data.domain}",
@@ -455,6 +501,7 @@ async def add_whitelisted_user(
     except HTTPException:
         raise
     except Exception as e:
+        logger.exception("Add whitelisted user failed", extra={"domain": data.domain, "target_user_id": data.user_id, "error": str(e)})
         raise HTTPException(status_code=500, detail=f"Failed to add whitelisted user: {str(e)}")
 
 
@@ -464,6 +511,7 @@ async def remove_whitelisted_user(
     current_user: User = Depends(get_current_active_user),
 ):
     """Remove a user from domain whitelist (admin or domain subadmin)."""
+    logger.info("Remove whitelisted user requested", extra={"domain": data.domain, "target_user_id": data.user_id, "actor_user_id": str(current_user.id)})
     await _ensure_domain_exists(data.domain)
 
     try:
@@ -473,12 +521,14 @@ async def remove_whitelisted_user(
         if not current_user.is_admin():
             subadmins = await domain_service.repository.get_subadmins(data.domain)
             if str(current_user.id) not in (subadmins or []):
+                logger.warning("Remove whitelisted user forbidden", extra={"domain": data.domain, "actor_user_id": str(current_user.id)})
                 raise HTTPException(
                     status_code=403,
                     detail="You are not authorized to manage the whitelist for this domain",
                 )
         existing_whitelist = await domain_service.repository.get_whitelisted_users(data.domain)
         if data.user_id not in existing_whitelist:
+            logger.info("Remove whitelisted user noop; user not in whitelist", extra={"domain": data.domain, "target_user_id": data.user_id})
             return make_json_serializable(
                 {
                     "message": f"User {data.user_id} is not in whitelist for {data.domain}",
@@ -492,6 +542,7 @@ async def remove_whitelisted_user(
         if not updated:
             raise HTTPException(status_code=500, detail="Failed to remove user from whitelist")
 
+        logger.info("Remove whitelisted user completed", extra={"domain": data.domain, "target_user_id": data.user_id})
         return make_json_serializable(
             {
                 "message": f"User {data.user_id} removed from whitelist for {data.domain}",
@@ -503,6 +554,7 @@ async def remove_whitelisted_user(
     except HTTPException:
         raise
     except Exception as e:
+        logger.exception("Remove whitelisted user failed", extra={"domain": data.domain, "target_user_id": data.user_id, "error": str(e)})
         raise HTTPException(
             status_code=500, detail=f"Failed to remove whitelisted user: {str(e)}"
         )
@@ -514,6 +566,7 @@ async def list_whitelisted_users(
     current_user: User = Depends(get_current_active_user),
 ):
     """List all whitelisted users for a specific domain (admin or domain subadmin)."""
+    logger.info("List whitelisted users requested", extra={"domain": domain_name, "actor_user_id": str(current_user.id)})
     await _ensure_domain_exists(domain_name)
 
     try:
@@ -523,28 +576,17 @@ async def list_whitelisted_users(
         if not current_user.is_admin():
             subadmins = await domain_service.repository.get_subadmins(domain_name)
             if str(current_user.id) not in (subadmins or []):
+                logger.warning("List whitelisted users forbidden", extra={"domain": domain_name, "actor_user_id": str(current_user.id)})
                 raise HTTPException(
                     status_code=403,
                     detail="You are not authorized to view the whitelist for this domain",
                 )
         whitelist = await domain_service.repository.get_whitelisted_users(domain_name)
+        logger.info("List whitelisted users completed", extra={"domain": domain_name, "count": len(whitelist or [])})
         return make_json_serializable({"domain": domain_name, "whitelisted_users": whitelist})
     except Exception as e:
+        logger.exception("List whitelisted users failed", extra={"domain": domain_name, "error": str(e)})
         raise HTTPException(status_code=500, detail=f"Failed to get whitelist: {str(e)}")
-
-
-@router.post("/categories")
-async def create_category(
-    data: CategoryRequest,
-    current_user: User = Depends(admin_required)
-):
-    """Create a new SOP category (admin only)."""
-    category_service = get_category_service()
-    try:
-        doc = await category_service.create_category(data.name)
-        return make_json_serializable({"message": "Category created", "category": doc})
-    except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
 
 
 @router.post("/categories/delete")
@@ -553,10 +595,13 @@ async def delete_category(
     current_user: User = Depends(admin_required)
 ):
     """Delete an existing SOP category (admin only)."""
+    logger.info("Delete category requested", extra={"category": name, "user_id": str(current_user.id)})
     category_service = get_category_service()
     deleted = await category_service.delete_category(name)
     if not deleted:
+        logger.warning("Delete category failed; category not found", extra={"category": name})
         raise HTTPException(status_code=404, detail="Category not found or already deleted")
+    logger.info("Delete category completed", extra={"category": name})
     return make_json_serializable({"message": "Category deleted", "name": name})
 
 
@@ -566,11 +611,13 @@ async def delete_domain(
     current_user: User = Depends(admin_required)
 ):
     """Delete an existing SOP domain (admin only)."""
+    logger.info("Delete domain requested", extra={"domain": name, "user_id": str(current_user.id)})
     domain_service = get_domain_service()
     
     # First delete from database
     deleted = await domain_service.delete_domain(name)
     if not deleted:
+        logger.warning("Delete domain failed; domain not found", extra={"domain": name})
         raise HTTPException(status_code=404, detail="Domain not found or already deleted")
     
     # Then delete from SOP service (documents, unpublished, db folders)
@@ -581,6 +628,7 @@ async def delete_domain(
             response.raise_for_status()
             result = response.json()
         
+        logger.info("Delete domain completed with SOP cleanup", extra={"domain": name})
         return make_json_serializable({
             "message": "Domain deleted successfully", 
             "name": name,
@@ -589,7 +637,7 @@ async def delete_domain(
     except Exception as e:
         # Domain was deleted from DB but SOP cleanup failed
         # Log the error but don't fail the request since DB deletion succeeded
-        print(f"Warning: SOP cleanup failed for domain '{name}': {str(e)}")
+        logger.warning("SOP cleanup failed after domain deletion in DB", extra={"domain": name, "error": str(e)})
         return make_json_serializable({
             "message": "Domain deleted from database", 
             "name": name,
@@ -604,6 +652,7 @@ async def add_unpublished_files(
     current_user: User = Depends(get_current_active_user)
 ):
     """Add files to unpublished storage and record filenames in DB (admin or subadmin)."""
+    logger.info("Add unpublished files requested", extra={"domain": domain, "files_count": len(files), "actor_user_id": str(current_user.id)})
     await _ensure_domain_exists(domain)
     
     domain_service = get_domain_service()
@@ -611,6 +660,7 @@ async def add_unpublished_files(
     # Check if domain is currently being published - block if so
     domain_doc = await domain_service.repository.get_by_name(domain)
     if domain_doc and domain_doc.get("is_publishing", False):
+        logger.warning("Add unpublished files blocked; domain is publishing", extra={"domain": domain})
         raise HTTPException(
             status_code=423, 
             detail="Domain is currently being published. Please wait for the publish to complete and try again."
@@ -620,6 +670,7 @@ async def add_unpublished_files(
     if not current_user.is_admin():
         subadmins = await domain_service.repository.get_subadmins(domain)
         if str(current_user.id) not in subadmins:
+            logger.warning("Add unpublished files forbidden", extra={"domain": domain, "actor_user_id": str(current_user.id)})
             raise HTTPException(status_code=403, detail="You are not authorized to upload files to this domain")
     
     try:
@@ -648,10 +699,12 @@ async def add_unpublished_files(
             await domain_service.repository.add_file(domain, FileSchema(filename=filename).dict())
             saved.append(filename)
         
+        logger.info("Add unpublished files completed", extra={"domain": domain, "saved_count": len(saved)})
         return {"message": "Files saved to unpublished storage", "filenames": saved}
     except HTTPException:
         raise
     except Exception as e:
+        logger.exception("Add unpublished files failed", extra={"domain": domain, "error": str(e)})
         raise HTTPException(status_code=500, detail=f"Saving unpublished files failed: {str(e)}")
 
 
@@ -662,6 +715,7 @@ async def add_published_files(
     current_user: User = Depends(get_current_active_user)
 ):
     """Add files directly to published domain storage and ingest into SOP system (admin or subadmin)."""
+    logger.info("Add published files requested", extra={"domain": domain, "files_count": len(files), "actor_user_id": str(current_user.id)})
     await _ensure_domain_exists(domain)
     
     # Check if user is admin or subadmin of this domain
@@ -669,6 +723,7 @@ async def add_published_files(
         domain_service = get_domain_service()
         subadmins = await domain_service.repository.get_subadmins(domain)
         if str(current_user.id) not in subadmins:
+            logger.warning("Add published files forbidden", extra={"domain": domain, "actor_user_id": str(current_user.id)})
             raise HTTPException(status_code=403, detail="You are not authorized to upload files to this domain")
     
     try:
@@ -715,6 +770,7 @@ async def add_published_files(
                 result["suggested_questions"]
             )
 
+        logger.info("Add published files completed", extra={"domain": domain, "saved_count": len(saved)})
         return {
             "message": "Files uploaded and ingested into published domain", 
             "filenames": saved,
@@ -723,8 +779,10 @@ async def add_published_files(
     except HTTPException:
         raise
     except httpx.HTTPStatusError as e:
+        logger.exception("Add published files failed with upstream HTTP error", extra={"domain": domain, "error": str(e)})
         raise HTTPException(status_code=502, detail=f"File processing service error: {str(e)}")
     except Exception as e:
+        logger.exception("Add published files failed", extra={"domain": domain, "error": str(e)})
         raise HTTPException(status_code=500, detail=f"Uploading published files failed: {str(e)}")
 
 
@@ -735,6 +793,7 @@ async def remove_unpublished_file(
     current_user: User = Depends(get_current_active_user)
 ):
     """Remove a file from unpublished storage and DB list (admin or subadmin)."""
+    logger.info("Remove unpublished file requested", extra={"domain": domain, "file_name": filename, "actor_user_id": str(current_user.id)})
     await _ensure_domain_exists(domain)
     
     domain_service = get_domain_service()
@@ -742,6 +801,7 @@ async def remove_unpublished_file(
     # Check if domain is currently being published - block if so
     domain_doc = await domain_service.repository.get_by_name(domain)
     if domain_doc and domain_doc.get("is_publishing", False):
+        logger.warning("Remove unpublished file blocked; domain is publishing", extra={"domain": domain, "file_name": filename})
         raise HTTPException(
             status_code=423, 
             detail="Domain is currently being published. Please wait for the publish to complete and try again."
@@ -751,6 +811,7 @@ async def remove_unpublished_file(
     if not current_user.is_admin():
         subadmins = await domain_service.repository.get_subadmins(domain)
         if str(current_user.id) not in subadmins:
+            logger.warning("Remove unpublished file forbidden", extra={"domain": domain, "actor_user_id": str(current_user.id)})
             raise HTTPException(status_code=403, detail="You are not authorized to delete files from this domain")
     
     try:
@@ -765,10 +826,12 @@ async def remove_unpublished_file(
         # Remove from database
         domain_service = get_domain_service()
         await domain_service.repository.remove_file(domain, safe_name)
+        logger.info("Remove unpublished file completed", extra={"domain": domain, "file_name": safe_name})
         return {"message": "Unpublished file removed", "filename": safe_name}
     except HTTPException:
         raise
     except Exception as e:
+        logger.exception("Remove unpublished file failed", extra={"domain": domain, "file_name": filename, "error": str(e)})
         raise HTTPException(status_code=500, detail=f"Removing unpublished file failed: {str(e)}")
 
 
@@ -778,6 +841,7 @@ async def publish_domain_files(
     current_user: User = Depends(admin_required)
 ):
     """Publish all unpublished files for a domain by forwarding them to SOP service (admin only)."""
+    logger.info("Publish domain requested", extra={"domain": domain, "user_id": str(current_user.id)})
     await _ensure_domain_exists(domain)
     domain_service = get_domain_service()
     
@@ -806,6 +870,7 @@ async def publish_domain_files(
                 result["suggested_questions"]
             )
 
+        logger.info("Publish domain completed", extra={"domain": domain, "published_files_count": len(result.get("filenames", [])), "deleted_files_count": len(result.get("deleted", []))})
         return {
             "message": "Domain files published", 
             "filenames": result.get("filenames", []),
@@ -814,6 +879,7 @@ async def publish_domain_files(
     except Exception as e:
         # Clear publishing lock on failure
         await domain_service.clear_publishing(domain)
+        logger.exception("Publish domain failed", extra={"domain": domain, "error": str(e)})
         raise HTTPException(status_code=500, detail=f"Publish failed: {str(e)}")
 
 
@@ -823,65 +889,41 @@ async def get_domain_pending_changes(
     current_user: User = Depends(admin_required)
 ):
     """Get pending file changes for admin review before publishing (admin only)."""
+    logger.info("Get domain pending changes requested", extra={"domain": domain_name, "user_id": str(current_user.id)})
     await _ensure_domain_exists(domain_name)
     try:
         async with httpx.AsyncClient(timeout=60) as client:
             response = await client.post(f"{sop_compendium_url}/pending-changes", data={"domain": domain_name})
             response.raise_for_status()
-            return make_json_serializable(response.json())
+            result = response.json()
+            logger.info("Get domain pending changes completed", extra={"domain": domain_name, "pending_added_count": len(result.get("pending_added_files", [])), "pending_deleted_count": len(result.get("pending_deleted_files", []))})
+            return make_json_serializable(result)
     except Exception as e:
+        logger.exception("Get domain pending changes failed", extra={"domain": domain_name, "error": str(e)})
         raise HTTPException(status_code=500, detail=f"Failed to get pending changes: {str(e)}")
 
-# @router.post("/{domain}/upload")
-# async def upload(
-#     domain: str,
-#     files: List[UploadFile] = File(...),
-#     current_user: User = Depends(admin_required)
-# ):
-#     """Upload files to SOP compendium service (admin only)."""
-#     try:
-#         await _ensure_domain_exists(domain)
-#         multipart_files = []
-#         for file in files:
-#             file_bytes = await file.read()
-#             multipart_files.append(
-#                 ("files", (file.filename, file_bytes, file.content_type))
-#             )
-#         data = {
-#             "domain": domain
-#         }
-#         async with httpx.AsyncClient(timeout=60) as client:
-#             response = await client.post(f"{sop_compendium_url}/upload", data=data, files=multipart_files)
-#             response.raise_for_status()
-#             result = response.json()
-#         if result.get("status") != "uploaded":
-#             raise HTTPException(status_code=500, detail="File upload failed on remote service")
-#         # persist file list against domain
-#         domain_service = get_domain_service()
-#         for fname in result.get("filenames", []):
-#             await domain_service.repository.add_file(domain, FileSchema(filename=fname).dict())
-#         return {"message": "File uploaded and added to domain", "filenames": result.get("filenames", [])}
-#     except Exception as e:
-#         raise HTTPException(status_code=500, detail=f"Upload & attach failed: {str(e)}")
-    
 @router.post("/chats/{chat_id}/query")
 async def query(
     chat_id: str,
     data: QueryRequest,
     current_user: User = Depends(get_current_active_user),
+    db: AsyncSession = Depends(get_db),
 ):
     """
     Query SOP documents and add result to chat history.
     Supports single or multiple domains.
     """
 
+    logger.info("Chat query requested", extra={"chat_id": chat_id, "user_id": str(current_user.id), "domain": data.domain})
     service = get_sop_chat_service()
     chat = await service.get_chat_by_id(chat_id)
 
     if not chat:
+        logger.warning("Chat query failed; chat not found", extra={"chat_id": chat_id})
         raise HTTPException(status_code=404, detail="Chat not found")
 
     if chat["user_id"] != str(current_user.id):
+        logger.warning("Chat query forbidden", extra={"chat_id": chat_id, "user_id": str(current_user.id)})
         raise HTTPException(
             status_code=403,
             detail="Not authorized to modify this chat",
@@ -935,7 +977,7 @@ async def query(
                         request_data["summary"] = domain_data.welcome_prompt
 
             except Exception as e:
-                print(f"Warning: Could not fetch summary (welcome_prompt) from DB for injection: {e}")
+                logger.warning("Could not fetch welcome prompt summary for query injection", extra={"domain": data.domain, "error": str(e)})
 
         request_data["user_id"] = str(current_user.id)
         request_data["session_id"] = chat_id
@@ -990,6 +1032,30 @@ async def query(
 
         await service.add_query_to_chat(chat_id, query_history)
 
+        # Create feedback entry so the user can later like/dislike this answer
+        query_id = str(int(time.time() * 1000))
+        metadata = result.get("metadata", {})
+        try:
+            feedback_service = get_sop_feedback_service(db)
+            await feedback_service.create_feedback(
+                user_id=str(current_user.id),
+                session_id=chat_id,
+                query_id=query_id,
+                domain=data.domain,
+                user_question=data.query,
+                reformulated_question=metadata.get("reformulated_question"),
+                query_expansions=metadata.get("query_expansion") if isinstance(metadata.get("query_expansion"), list) else None,
+                context_relevance=metadata.get("context_relevance"),
+                answer_relevance=metadata.get("answer_relevance"),
+                safety=metadata.get("safety"),
+                model_name=metadata.get("model_name"),
+            )
+        except Exception as e:
+            logger.warning("Failed to create feedback entry", extra={"chat_id": chat_id, "query_id": query_id, "error": str(e)})
+
+        result["query_id"] = query_id
+
+        logger.info("Chat query completed", extra={"chat_id": chat_id, "user_id": str(current_user.id), "is_multi_domain": is_multi_domain, "domains_count": len(domains_list)})
         return {
             "message": "Query completed and added to chat",
             "result": result,
@@ -998,6 +1064,7 @@ async def query(
     except HTTPException:
         raise
     except Exception as e:
+        logger.exception("Chat query failed", extra={"chat_id": chat_id, "user_id": str(current_user.id), "error": str(e)})
         raise HTTPException(
             status_code=500,
             detail=f"Query & add failed: {str(e)}",
@@ -1010,6 +1077,7 @@ async def delete_file(
     current_user: User = Depends(get_current_active_user)
 ):
     """Delete a file from SOP compendium service (admin or subadmin)."""
+    logger.info("Delete published file requested", extra={"domain": domain, "file_name": filename, "actor_user_id": str(current_user.id)})
     await _ensure_domain_exists(domain)
     
     # Check if user is admin or subadmin of this domain
@@ -1017,6 +1085,7 @@ async def delete_file(
         domain_service = get_domain_service()
         subadmins = await domain_service.repository.get_subadmins(domain)
         if str(current_user.id) not in subadmins:
+            logger.warning("Delete published file forbidden", extra={"domain": domain, "actor_user_id": str(current_user.id)})
             raise HTTPException(status_code=403, detail="You are not authorized to delete files from this domain")
     
     try:
@@ -1027,10 +1096,12 @@ async def delete_file(
             # remove file from domain
             domain_service = get_domain_service()
             await domain_service.repository.remove_file(domain, filename)
+            logger.info("Delete published file completed", extra={"domain": domain, "file_name": filename})
             return response.json()
     except HTTPException:
         raise
     except Exception as e:
+        logger.exception("Delete published file failed", extra={"domain": domain, "file_name": filename, "error": str(e)})
         raise HTTPException(status_code=500, detail=f"Delete failed: {str(e)}")
 
 
@@ -1041,6 +1112,7 @@ async def download_file(
     current_user: User = Depends(admin_required)
 ):
     """Download a file from a domain (admin only)."""
+    logger.info("Download file requested", extra={"domain": domain, "file_name": filename, "user_id": str(current_user.id)})
     try:
         await _ensure_domain_exists(domain)
         
@@ -1048,12 +1120,14 @@ async def download_file(
         domain_service = get_domain_service()
         domain_data = await domain_service.repository.get_by_name(domain)
         if not domain_data:
+            logger.warning("Download file failed; domain not found", extra={"domain": domain})
             raise HTTPException(status_code=404, detail="Domain not found")
         
         # Check if file is in the domain's files list
         files = domain_data.get("files", [])
         file_exists = any(f.get("filename") == filename for f in files)
         if not file_exists:
+            logger.warning("Download file failed; file not found in domain metadata", extra={"domain": domain, "file_name": filename})
             raise HTTPException(status_code=404, detail="File not found in domain")
         
         # Call SOP service to download the file
@@ -1063,6 +1137,7 @@ async def download_file(
             response.raise_for_status()
             
             # Return the file content as a streaming response
+            logger.info("Download file completed", extra={"domain": domain, "file_name": filename, "bytes": len(response.content)})
             return StreamingResponse(
                 iter([response.content]),
                 media_type='application/octet-stream',
@@ -1072,6 +1147,7 @@ async def download_file(
     except HTTPException:
         raise
     except Exception as e:
+        logger.exception("Download file failed", extra={"domain": domain, "file_name": filename, "error": str(e)})
         raise HTTPException(status_code=500, detail=f"Download failed: {str(e)}")
 
 
@@ -1084,6 +1160,7 @@ async def download_all_files(
     
     Uses true streaming to handle large files (5GB+) without loading into memory.
     """
+    logger.info("Download all files requested", extra={"domain": domain, "user_id": str(current_user.id)})
     try:
         await _ensure_domain_exists(domain)
         
@@ -1092,6 +1169,7 @@ async def download_all_files(
             domain_service = get_domain_service()
             subadmins = await domain_service.repository.get_subadmins(domain)
             if str(current_user.id) not in subadmins:
+                logger.warning("Download all files forbidden", extra={"domain": domain, "actor_user_id": str(current_user.id)})
                 raise HTTPException(status_code=403, detail="You are not authorized to download files from this domain")
         
         # Call SOP service to download all files as ZIP with true streaming
@@ -1117,40 +1195,10 @@ async def download_all_files(
     except HTTPException:
         raise
     except Exception as e:
+        logger.exception("Download all files failed", extra={"domain": domain, "error": str(e)})
         raise HTTPException(status_code=500, detail=f"Download all failed: {str(e)}")
 
 
-# @router.post("/preview")
-# async def forward_preview(
-#     filename: str = Form(...),
-#     chat_id: str = Form(...),
-#     current_user: User = Depends(get_current_active_user)
-# ):
-#     """Preview an SOP document file as PDF."""
-#     try:
-#         async with httpx.AsyncClient() as client:
-#             response = await client.post(
-#                 f"{sop_compendium_url}/preview/",
-#                 data={"filename": filename, "user_id": current_user.id, "session_id":chat_id}
-#             )
-#         response.raise_for_status()
-#         user_id = str(current_user.id)
-#         pdf_filename = filename.rsplit(".", 1)[0] + ".pdf"
-#         pdf_path = f"/host_temp/{user_id}/{chat_id}/{pdf_filename}"
-#         delete_file_task.delay(pdf_path)
-#         return StreamingResponse(
-#             content=response.aiter_bytes(),
-#             media_type=response.headers.get("content-type", "application/pdf"),
-#             headers={
-#                 "Content-Disposition": response.headers.get("content-disposition", f'inline; filename="{pdf_filename}"')
-#             },
-#             status_code=response.status_code,
-#         )
-#     except httpx.RequestError:
-#         raise HTTPException(status_code=502, detail="AI Doc Query service is unreachable")
-#     except Exception as e:
-#         raise HTTPException(status_code=500, detail=f"Preview failed: {str(e)}")
-    
 @router.get("/chats")
 async def list_chats(
     domain: Optional[str] = None,
@@ -1161,23 +1209,13 @@ async def list_chats(
     chats = await service.list_user_chats(current_user.id, domain=domain)
     return make_json_serializable(chats)
 
-# @router.get("/{chat_id}")
-# async def read_chat(chat_id: str, current_user: User = Depends(get_current_active_user)):
-#     """Get a specific SOP chat by ID."""
-#     service = get_sop_chat_service()
-#     chat = await service.get_chat_by_id(chat_id)
-#     if not chat:
-#         raise HTTPException(status_code=404, detail="Chat not found")
-#     if chat["user_id"] != str(current_user.id):
-#         raise HTTPException(status_code=403, detail="Not authorized to view this chat")
-#     return make_json_serializable(chat)
-
 @router.post("/chats/create")
 async def create_new_chat(
     chat_id: str = Form(None),
     current_user: User = Depends(get_current_active_user)
 ):
     """Create a new SOP chat session."""
+    logger.info("Create chat requested", extra={"requested_chat_id": chat_id, "user_id": str(current_user.id)})
     service = get_sop_chat_service()
     
     if chat_id!="":
@@ -1189,6 +1227,7 @@ async def create_new_chat(
             await service.delete_empty_chat(chat_id)
 
     new_chat_id = await service.create_chat(str(current_user.id))
+    logger.info("Create chat completed", extra={"user_id": str(current_user.id), "new_chat_id": new_chat_id})
     return {"chat_id": new_chat_id}
 
 
@@ -1198,27 +1237,18 @@ async def get_domain_summary(
     current_user: User = Depends(get_current_active_user)
 ):
     """Get summary and suggested questions for a specific domain."""
+    logger.info("Get domain summary requested", extra={"domain": domain, "user_id": str(current_user.id)})
     await _ensure_domain_exists(domain)
     try:
         async with httpx.AsyncClient(timeout=6000) as client:
             response = await client.post(f"{sop_compendium_url}/domain/summary", data={"domain": domain})
             response.raise_for_status()
             result = response.json()
-        
+        logger.info("Get domain summary completed", extra={"domain": domain, "questions_count": len(result.get("suggested_questions", []))})
         return make_json_serializable(result)
     except Exception as e:
+        logger.exception("Get domain summary failed", extra={"domain": domain, "error": str(e)})
         raise HTTPException(status_code=500, detail=f"Failed to get domain summary: {str(e)}")
-
-# @router.delete("/clear-history")
-# async def clear_chat_history(current_user: User = Depends(get_current_active_user)):
-#     """Clear all SOP chat history for the current user."""
-#     try:
-#         service = get_sop_chat_service()
-#         deleted_count = await service.delete_all_user_chats(str(current_user.id))
-#         return {"message": f"{deleted_count} chat(s) deleted."}
-#     except Exception as e:
-#         raise HTTPException(status_code=500, detail=f"Failed to clear chat history: {str(e)}")
-
 
 class SubadminRequest(BaseModel):
     domain: str
@@ -1231,12 +1261,14 @@ async def assign_subadmin(
     current_user: User = Depends(admin_required)
 ):
     """Assign a user as subadmin to a domain (admin only)."""
+    logger.info("Assign subadmin requested", extra={"domain": data.domain, "target_user_id": data.user_id, "actor_user_id": str(current_user.id)})
     await _ensure_domain_exists(data.domain)
     try:
         domain_service = get_domain_service()
         # Make this endpoint idempotent: assigning an already-assigned subadmin is a no-op (200).
         existing_subadmins = await domain_service.repository.get_subadmins(data.domain)
         if data.user_id in (existing_subadmins or []):
+            logger.info("Assign subadmin noop; already assigned", extra={"domain": data.domain, "target_user_id": data.user_id})
             return make_json_serializable({
                 "message": f"User {data.user_id} is already a subadmin of {data.domain}",
                 "domain": data.domain,
@@ -1248,6 +1280,7 @@ async def assign_subadmin(
         if not updated:
             # Domain existence already checked; treat this as an unexpected update failure.
             raise HTTPException(status_code=500, detail="Failed to assign subadmin")
+        logger.info("Assign subadmin completed", extra={"domain": data.domain, "target_user_id": data.user_id})
         return make_json_serializable({
             "message": f"User {data.user_id} assigned as subadmin to {data.domain}",
             "domain": data.domain,
@@ -1257,6 +1290,7 @@ async def assign_subadmin(
     except HTTPException:
         raise
     except Exception as e:
+        logger.exception("Assign subadmin failed", extra={"domain": data.domain, "target_user_id": data.user_id, "error": str(e)})
         raise HTTPException(status_code=500, detail=f"Failed to assign subadmin: {str(e)}")
 
 
@@ -1266,12 +1300,14 @@ async def remove_subadmin(
     current_user: User = Depends(admin_required)
 ):
     """Remove a user from subadmins of a domain (admin only)."""
+    logger.info("Remove subadmin requested", extra={"domain": data.domain, "target_user_id": data.user_id, "actor_user_id": str(current_user.id)})
     await _ensure_domain_exists(data.domain)
     try:
         domain_service = get_domain_service()
         # Idempotent: removing a non-assigned user is a no-op (200).
         existing_subadmins = await domain_service.repository.get_subadmins(data.domain)
         if data.user_id not in (existing_subadmins or []):
+            logger.info("Remove subadmin noop; user not assigned", extra={"domain": data.domain, "target_user_id": data.user_id})
             return make_json_serializable({
                 "message": f"User {data.user_id} is not a subadmin of {data.domain}",
                 "domain": data.domain,
@@ -1282,6 +1318,7 @@ async def remove_subadmin(
         updated = await domain_service.repository.remove_subadmin(data.domain, data.user_id)
         if not updated:
             raise HTTPException(status_code=500, detail="Failed to remove subadmin")
+        logger.info("Remove subadmin completed", extra={"domain": data.domain, "target_user_id": data.user_id})
         return make_json_serializable({
             "message": f"User {data.user_id} removed from subadmins of {data.domain}",
             "domain": data.domain,
@@ -1291,27 +1328,14 @@ async def remove_subadmin(
     except HTTPException:
         raise
     except Exception as e:
+        logger.exception("Remove subadmin failed", extra={"domain": data.domain, "target_user_id": data.user_id, "error": str(e)})
         raise HTTPException(status_code=500, detail=f"Failed to remove subadmin: {str(e)}")
-
-
-@router.get("/domains/{domain_name}/subadmins")
-async def list_domain_subadmins(
-    domain_name: str,
-    current_user: User = Depends(admin_required)
-):
-    """List all subadmins for a specific domain (admin only)."""
-    await _ensure_domain_exists(domain_name)
-    try:
-        domain_service = get_domain_service()
-        subadmins = await domain_service.repository.get_subadmins(domain_name)
-        return make_json_serializable({"domain": domain_name, "subadmins": subadmins})
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Failed to get subadmins: {str(e)}")
 
 
 @router.get("/domains/my-domains")
 async def get_my_domains(current_user: User = Depends(get_current_active_user)):
     """Get domains where the current user is assigned as subadmin."""
+    logger.info("Get my domains requested", extra={"user_id": str(current_user.id)})
     try:
         domain_service = get_domain_service()
         all_domains = await domain_service.list_domains()
@@ -1322,8 +1346,10 @@ async def get_my_domains(current_user: User = Depends(get_current_active_user)):
             if str(current_user.id) in domain.get("subadmins", [])
         ]
         
+        logger.info("Get my domains completed", extra={"user_id": str(current_user.id), "domains_count": len(my_domains)})
         return make_json_serializable({"domains": my_domains})
     except Exception as e:
+        logger.exception("Get my domains failed", extra={"user_id": str(current_user.id), "error": str(e)})
         raise HTTPException(status_code=500, detail=f"Failed to get domains: {str(e)}")
         
 class FeedbackUpdateRequest(BaseModel):
@@ -1339,6 +1365,7 @@ async def update_feedback(
     db: AsyncSession = Depends(get_db)
 ):
     """Update feedback value (like/dislike) for a query."""
+    logger.info("Update feedback requested", extra={"query_id": data.query_id, "feedback": data.feedback, "user_id": str(current_user.id)})
     try:
         if data.feedback not in [1, -1, 0]:
             raise HTTPException(status_code=400, detail="Feedback must be 1 (like), -1 (dislike), or 0 (neutral)")
@@ -1348,28 +1375,10 @@ async def update_feedback(
         
         if not result:
             raise HTTPException(status_code=404, detail="Feedback entry not found")
-        
+        logger.info("Update feedback completed", extra={"query_id": data.query_id, "user_id": str(current_user.id)})
         return {"message": "Feedback updated", "feedback": result}
     except HTTPException:
         raise
     except Exception as e:
+        logger.exception("Update feedback failed", extra={"query_id": data.query_id, "user_id": str(current_user.id), "error": str(e)})
         raise HTTPException(status_code=500, detail=f"Failed to update feedback: {str(e)}")
-
-
-@router.get("/feedback/detail/{query_id}")
-async def get_feedback_detail(
-    query_id: str,
-    current_user: User = Depends(get_current_active_user),
-    db: AsyncSession = Depends(get_db)
-):
-    """Get detailed feedback including query expansions (for analytics/debugging)."""
-    try:
-        feedback_service = get_sop_feedback_service(db)
-        feedback = await feedback_service.get_feedback_with_expansions(query_id)
-        if not feedback:
-            raise HTTPException(status_code=404, detail="Feedback not found")
-        return feedback
-    except HTTPException:
-        raise
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Failed to get feedback detail: {str(e)}")

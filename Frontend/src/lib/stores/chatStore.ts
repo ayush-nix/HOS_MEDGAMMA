@@ -56,8 +56,8 @@ interface ChatState {
   // Actions
   createNewSession: (model: LLMModel, sessionId?: string) => void;
   setCurrentSession: (sessionId: string) => void;
-  addMessage: (message: Omit<ChatMessage, 'id' | 'timestamp'>) => void;
-  updateMessage: (messageId: string, updates: Partial<ChatMessage>) => void;
+  addMessage: (sessionId: string, message: Omit<ChatMessage, 'id' | 'timestamp'>) => void;
+  updateMessage: (sessionId: string, messageId: string, updates: Partial<ChatMessage>) => void;
   deleteSession: (sessionId: string) => void;
   setSelectedModel: (model: LLMModel) => void;
   setIsLoading: (loading: boolean) => void;
@@ -66,13 +66,13 @@ interface ChatState {
   clearCurrentSession: () => void;
   updateSessionTitle: (sessionId: string, title: string) => void;
   setChatId: (chatId: string) => void;
-  handleApiResponse: (response: ChatApiResponse) => void;
+  handleApiResponse: (sessionId: string, response: ChatApiResponse) => void;
   setChatSessions: (sessions: ChatSession[]) => void;
 }
 
 const defaultModels: LLMModel[] = [
-  {id: 'llama3.1:8b', name: 'Model 1', description: 'Fastest'},
- // { id: 'llama4:16x17b', name: 'Model 1', description: 'Reasoning' },
+  { id: 'llama3.1:8b', name: 'Model 1', description: 'Fastest' },
+  // { id: 'llama4:16x17b', name: 'Model 1', description: 'Reasoning' },
   { id: 'gpt-oss:120b', name: 'Model 2', description: 'Deep Reasoning' },
   // { id: 'mistral:7b', name: 'mistral:7b', description: 'Faster response' },
 ];
@@ -136,9 +136,9 @@ export const useChatStore = create<ChatState>()(
         }
       },
 
-      addMessage: (message: Omit<ChatMessage, 'id' | 'timestamp'>) => {
-        const currentSession = get().currentSession;
-        if (!currentSession) return;
+      addMessage: (sessionId: string, message: Omit<ChatMessage, 'id' | 'timestamp'>) => {
+        const targetSession = get().chatSessions.find((s) => s.id === sessionId);
+        if (!targetSession) return;
 
         const newMessage: ChatMessage = {
           ...message,
@@ -147,38 +147,44 @@ export const useChatStore = create<ChatState>()(
         };
 
         const updatedSession = {
-          ...currentSession,
-          messages: [...currentSession.messages, newMessage],
+          ...targetSession,
+          messages: [...targetSession.messages, newMessage],
           updatedAt: new Date(),
           // Auto-generate title from first user message
           title:
-            currentSession.messages.length === 0 && message.role === 'user'
+            targetSession.messages.length === 0 && message.role === 'user'
               ? String(message.content || '').slice(0, 50) +
-                (String(message.content || '').length > 50 ? '...' : '')
-              : currentSession.title,
+              (String(message.content || '').length > 50 ? '...' : '')
+              : targetSession.title,
         };
 
         set((state) => ({
-          currentSession: updatedSession,
-          chatSessions: upsertSession(state.chatSessions, updatedSession),
+          currentSession:
+            state.currentSessionId === sessionId ? updatedSession : state.currentSession,
+          chatSessions: state.chatSessions.map((session) =>
+            session.id === sessionId ? updatedSession : session
+          ),
         }));
       },
 
-      updateMessage: (messageId: string, updates: Partial<ChatMessage>) => {
-        const currentSession = get().currentSession;
-        if (!currentSession) return;
+      updateMessage: (sessionId: string, messageId: string, updates: Partial<ChatMessage>) => {
+        const targetSession = get().chatSessions.find((s) => s.id === sessionId);
+        if (!targetSession) return;
 
         const updatedSession = {
-          ...currentSession,
-          messages: currentSession.messages.map((msg) =>
+          ...targetSession,
+          messages: targetSession.messages.map((msg) =>
             msg.id === messageId ? { ...msg, ...updates } : msg
           ),
           updatedAt: new Date(),
         };
 
         set((state) => ({
-          currentSession: updatedSession,
-          chatSessions: upsertSession(state.chatSessions, updatedSession),
+          currentSession:
+            state.currentSessionId === sessionId ? updatedSession : state.currentSession,
+          chatSessions: state.chatSessions.map((session) =>
+            session.id === sessionId ? updatedSession : session
+          ),
         }));
       },
 
@@ -236,7 +242,7 @@ export const useChatStore = create<ChatState>()(
       updateSessionTitle: (sessionId: string, title: string) => {
         set((state) => ({
           chatSessions: state.chatSessions.map((session) =>
-            session.id === sessionId ? { ...session, title, updatedAt: new Date() } : session
+            session.id === sessionId ? { ...session, title } : session
           ),
           currentSession:
             state.currentSession?.id === sessionId
@@ -245,12 +251,12 @@ export const useChatStore = create<ChatState>()(
         }));
       },
 
-      handleApiResponse: (response: ChatApiResponse) => {
-        const currentSession = get().currentSession;
-        if (!currentSession) return;
+      handleApiResponse: (sessionId: string, response: ChatApiResponse) => {
+        const targetSession = get().chatSessions.find((s) => s.id === sessionId);
+        if (!targetSession) return;
 
         // Remove loading messages and add the assistant's response
-        const updatedMessages = currentSession.messages.filter((msg) => !msg.loading);
+        const updatedMessages = targetSession.messages.filter((msg) => !msg.loading);
 
         const assistantMessage: ChatMessage = {
           id: Date.now().toString(),
@@ -262,14 +268,17 @@ export const useChatStore = create<ChatState>()(
         };
 
         const updatedSession = {
-          ...currentSession,
+          ...targetSession,
           messages: [...updatedMessages, assistantMessage],
           updatedAt: new Date(),
         };
 
         set((state) => ({
-          currentSession: updatedSession,
-          chatSessions: upsertSession(state.chatSessions, updatedSession),
+          currentSession:
+            state.currentSessionId === sessionId ? updatedSession : state.currentSession,
+          chatSessions: state.chatSessions.map((session) =>
+            session.id === sessionId ? updatedSession : session
+          ),
         }));
       },
 

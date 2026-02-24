@@ -101,16 +101,20 @@ const DocGeneratorChatHistory: React.FC<DocGeneratorChatHistoryProps> = ({
               isUser ? 'bg-muted text-foreground' : 'bg-muted text-foreground'
             }`}
           >
-            <div className="prose prose-sm max-w-none dark:prose-invert">
-              <div className="markdown-content">
-                <ReactMarkdown 
-                  remarkPlugins={[remarkGfm]}
-                  rehypePlugins={[rehypeRaw]}
-                >
-                  {fixMarkdownIndentation(content)}
-                </ReactMarkdown>
+            {isUser ? (
+              <p className="text-sm leading-relaxed whitespace-pre-wrap">{content}</p>
+            ) : (
+              <div className="prose prose-sm max-w-none dark:prose-invert">
+                <div className="markdown-content">
+                  <ReactMarkdown 
+                    remarkPlugins={[remarkGfm]}
+                    rehypePlugins={[rehypeRaw]}
+                  >
+                    {fixMarkdownIndentation(content)}
+                  </ReactMarkdown>
+                </div>
               </div>
-            </div>
+            )}
 
             {/* File attachment for completed documents */}
             {message.fileUrl && message.fileName && (

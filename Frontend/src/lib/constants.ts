@@ -43,6 +43,7 @@ export const getChatResponse = "/api/backend/query";
 export const getChatResponseStream = "/api/backend/query/stream";
 export const chatHistory = "/api/backend/history/";
 export const deleteChat = "/api/backend/delete";
+export const renameChat = "/api/backend/rename/";
 
 // mil bots admin (sop-compendium via backend app)
 export const createMILBot = "/api/backend/sop/domains";
@@ -70,7 +71,6 @@ export const getSummaryMILBot = "/api/backend/sop/domains/summary";
 export const getSummaryOfMILBot = "/api/backend/sop/domains/summary";
 export const assignSubadmin = "/api/backend/sop/domains/subadmins/assign";
 export const removeSubadmin = "/api/backend/sop/domains/subadmins/remove";
-export const listSubadmins = "/api/backend/sop/domains"; // + /{domain}/subadmins
 export const getMyDomains = "/api/backend/sop/domains/my-domains";
 export const getAllUsers = "/api/v1/auth/all_users";
 export const unpublishMILBot = "/api/backend/sop/domains/unpublish";
@@ -105,6 +105,7 @@ export const getOcrResponse = "/api/ocr/ocr";
 
 // summariser (routed via Nginx)
 export const getDocSummary = '/api/backend/summarise';
+export const exportMarkdownDocument = "/api/backend/export/markdown";
 
 // utilities (routed via Nginx)
 export const pdfToWord = "/api/utilities/convert/pdf-to-docx";

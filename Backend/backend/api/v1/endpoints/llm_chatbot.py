@@ -80,7 +80,6 @@ async def query_rag(
 
 @router.get("/history/")
 async def get_user_history(current_user: User = Depends(get_current_active_user)):
-    print('hello')
     user_id = str(current_user.id)
     async with httpx.AsyncClient(timeout=600) as client:
         response = await client.get(f"{LLM_CHATBOT_URL}/api/history?user_id={user_id}")
@@ -95,6 +94,22 @@ async def get_user_history(chat_id: str, current_user: User = Depends(get_curren
         response.raise_for_status()
         result = response.json()
     return result
+
+
+class RenameRequest(BaseModel):
+    chat_id: str
+    name: str
+
+
+@router.patch("/rename/")
+async def rename_chat(data: RenameRequest, current_user: User = Depends(get_current_active_user)):
+    async with httpx.AsyncClient(timeout=600) as client:
+        response = await client.patch(
+            f"{LLM_CHATBOT_URL}/api/chat_sessions/{data.chat_id}/rename",
+            json={"name": data.name},
+        )
+        response.raise_for_status()
+        return response.json()
 
 @router.post("/chat-admin/upload")
 async def upload_documents(files: List[UploadFile] = File(...)):

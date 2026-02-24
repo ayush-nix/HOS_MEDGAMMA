@@ -40,7 +40,6 @@ active_connections: dict[str, WebSocket] = {}
 @router.websocket("/ws/logout")
 async def websocket_logout_endpoint(websocket: WebSocket):
     """WebSocket endpoint for logout notifications"""
-    print("rishik")
     await websocket.accept()
     # user_id = None
     try:
@@ -63,14 +62,10 @@ async def websocket_logout_endpoint(websocket: WebSocket):
         if user_id and user_id in active_connections:
             del active_connections[user_id]
             logger.info(f"WebSocket disconnected for user {user_id}")
-        print("***************************************************")
-        print(active_connections)
     except Exception as e:
         logger.error(f"WebSocket error: {str(e)}")
         if user_id and user_id in active_connections:
             del active_connections[user_id]
-        print("***************************************************")
-        print(active_connections)
 
 
 

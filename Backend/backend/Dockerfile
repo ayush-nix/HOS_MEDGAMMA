@@ -13,6 +13,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     g++ \
     make \
     libstdc++6 \
+    pandoc \
+    lmodern \
+    texlive-fonts-recommended \
+    texlive-xetex \
+    texlive-latex-recommended \
+    texlive-latex-extra \
     && rm -rf /var/lib/apt/lists/*
 
 # Install python dependencies

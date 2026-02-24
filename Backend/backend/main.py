@@ -1,6 +1,8 @@
 from fastapi_offline import FastAPIOffline
 from contextlib import asynccontextmanager
 from fastapi.middleware.cors import CORSMiddleware
+import logging
+from datetime import datetime, timedelta, timezone
 
 from api.v1.api_router import api_router
 from core.config import settings
@@ -13,22 +15,47 @@ from fastapi.responses import FileResponse
 from fastapi.middleware.cors import CORSMiddleware
 import os
 
+LOG_FORMAT = "%(asctime)s | %(levelname)s | %(name)s | %(message)s"
+IST_TZ = timezone(timedelta(hours=5, minutes=30), name="IST")
+
+
+class ISTFormatter(logging.Formatter):
+    """Force log timestamps to IST regardless of host timezone settings."""
+
+    def formatTime(self, record, datefmt=None):
+        dt = datetime.fromtimestamp(record.created, tz=IST_TZ)
+        if datefmt:
+            return dt.strftime(datefmt)
+        return dt.strftime("%Y-%m-%d %H:%M:%S %Z")
+
+
+def configure_ist_logging():
+    logging.basicConfig(level=logging.INFO, force=True)
+    formatter = ISTFormatter(LOG_FORMAT, datefmt="%Y-%m-%d %H:%M:%S %Z")
+    root_logger = logging.getLogger()
+    for handler in root_logger.handlers:
+        handler.setFormatter(formatter)
+
+
+configure_ist_logging()
+logger = logging.getLogger(__name__)
+
 @asynccontextmanager
 async def lifespan(app: FastAPIOffline):
     # PostgreSQL: Create tables
     try:
         async with engine.begin() as conn:
             await conn.run_sync(Base.metadata.create_all)
-            print("PostgreSQL tables created")
+            logger.info("PostgreSQL tables created")
     except Exception as e:
-        print(f"PostgreSQL init failed: {e}")
+        logger.exception("PostgreSQL init failed", extra={"error": str(e)})
 
     # MongoDB: Connect
     try:
         await connect_to_mongo()
-        print(" MongoDB connected")
+        logger.info("MongoDB connected")
     except Exception as e:
-        print(f"MongoDB connection failed: {e}")
+        logger.exception("MongoDB connection failed", extra={"error": str(e)})
 
     # Preload ML models into VRAM
     # try:
@@ -41,9 +68,9 @@ async def lifespan(app: FastAPIOffline):
 
     try:
         await close_mongo_connection()
-        print("MongoDB connection closed")
+        logger.info("MongoDB connection closed")
     except Exception as e:
-        print(f"Error closing MongoDB: {e}")
+        logger.exception("Error closing MongoDB connection", extra={"error": str(e)})
 
 
 app = FastAPIOffline(
@@ -95,7 +122,7 @@ async def download_app(app: str = Form(...)):
         raise HTTPException(status_code=400, detail="App name is required")
     
     file_path = APP_FILE_MAP.get(app)
-    print("==================================================standalone==============================================")
+    logger.info("Standalone app download requested", extra={"app_name": app})
     if not file_path:
         raise HTTPException(status_code=404, detail="App not found")
     
@@ -103,7 +130,7 @@ async def download_app(app: str = Form(...)):
         raise HTTPException(status_code=404, detail="File not found")
     
     filename = os.path.basename(file_path)
-    print(filename)
+    logger.info("Standalone app download resolved", extra={"app_name": app, "file_name": filename})
     return FileResponse(
         path=file_path,
         filename=filename,

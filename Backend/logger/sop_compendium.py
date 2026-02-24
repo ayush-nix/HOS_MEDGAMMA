@@ -24,7 +24,7 @@ router = APIRouter()
 
 sop_compendium_url = os.getenv("SOP_COMPENDIUM_URL", "http://sop_compendium:8009")
 
-LOGGER_URL = "http://host.docker.internal:9000/log"
+LOGGER_URL = "http://172.17.0.1:9000/log"
 
 
 async def _ensure_domain_exists(domain: str):

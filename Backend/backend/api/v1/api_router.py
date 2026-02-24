@@ -10,6 +10,7 @@ from api.v1.endpoints import (
     feedback,
     summariser,
     messages,
+    markdown_export,
 )
 
 # from api.v1.multi_language_translation import mlt_endpoints
@@ -29,5 +30,6 @@ api_router.include_router(sop_compendium.router, prefix="/sop", tags=["sop_compe
 api_router.include_router(llm_chatbot.router, tags=["llm_chatbot"])
 api_router.include_router(feedback.router, tags=["feedback"])
 api_router.include_router(summariser.router, tags=["summariser"])
+api_router.include_router(markdown_export.router, tags=["markdown_export"])
 api_router.include_router(multi_language_translation.router, tags=["multi_language_translation"])
 api_router.include_router(messages.router)

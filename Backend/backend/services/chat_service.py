@@ -57,7 +57,22 @@ class ChatService:
     ) -> List[Dict[str, Any]]:
         """List user chats with pagination, optionally filtered by bot/domain name."""
         return await self.repository.list_user_chats(user_id, limit, domain=domain)
+
+    async def delete_chat(self, chat_id: str) -> bool:
+        """Delete a specific chat session."""
+        if not chat_id:
+            raise ValueError("Chat ID is required")
+        return await self.repository.delete_chat(chat_id)
     
+    async def rename_chat(self, chat_id: str, name: str) -> bool:
+        """Rename a chat session."""
+        if not chat_id or not name:
+            raise ValueError("Chat ID and name are required")
+        chat = await self.repository.get_chat_by_id(chat_id)
+        if not chat:
+            raise ValueError(f"Chat {chat_id} not found")
+        return await self.repository.rename_chat(chat_id, name)
+
     async def delete_all_user_chats(self, user_id: int) -> int:
         """Delete all user chats."""
         return await self.repository.delete_all_user_chats(user_id)

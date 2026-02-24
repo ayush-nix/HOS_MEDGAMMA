@@ -69,7 +69,7 @@ export const useDocQueryStore = create<DocQueryState>()(
     (set) => ({
       // Initial state
       chatId: null,
-      chatName: 'Query Interface',
+      chatName: 'New Chat',
       chatHistory: [],
       uploadedFiles: [],
       selectedFile: null,
@@ -132,7 +132,7 @@ export const useDocQueryStore = create<DocQueryState>()(
       clearSession: () =>
         set({
           chatId: null,
-          chatName: 'Query Interface',
+          chatName: 'New Chat',
           chatHistory: [],
           uploadedFiles: [],
           selectedFile: null,
@@ -143,7 +143,7 @@ export const useDocQueryStore = create<DocQueryState>()(
 
       startNewChat: () =>
         set({
-          chatName: 'Query Interface',
+          chatName: 'New Chat',
           chatHistory: [],
           uploadedFiles: [],
           selectedFile: null,
@@ -188,7 +188,9 @@ export const useDocQueryStore = create<DocQueryState>()(
 
         set({
           chatId: chatSession.chat_id,
-          chatName: `Chat from ${new Date(chatSession.created_at).toLocaleDateString()}`,
+          chatName: chatSession.name
+            || chatSession.history?.find((h: any) => h.query?.trim().toLowerCase() !== 'give me the synopsis')?.query?.slice(0, 50) // eslint-disable-line @typescript-eslint/no-explicit-any
+            || 'New Chat',
           chatHistory: convertedHistory,
           uploadedFiles: convertedFiles,
           selectedFile: null,

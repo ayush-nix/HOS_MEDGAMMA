@@ -73,6 +73,7 @@ const ChatPage = () => {
           chats: Array<{
             chat_id: string;
             created_at: string;
+            name?: string | null;
             messages: Array<{
               role: 'user' | 'assistant';
               content: string;
@@ -92,9 +93,13 @@ const ChatPage = () => {
             model: selectedModel.id,
           }));
 
-          const titleBase = messages.find((m) => m.role === 'user')?.content || 'New Chat';
-          const title =
-            String(titleBase).slice(0, 50) + (String(titleBase).length > 50 ? '...' : '');
+          // Use saved name if available, otherwise derive from first user message
+          const title = c.name
+            ? c.name
+            : (() => {
+                const titleBase = messages.find((m) => m.role === 'user')?.content || 'New Chat';
+                return String(titleBase).slice(0, 50) + (String(titleBase).length > 50 ? '...' : '');
+              })();
           const updatedAt = messages.length > 0 ? messages[messages.length - 1].timestamp : created;
 
           return {

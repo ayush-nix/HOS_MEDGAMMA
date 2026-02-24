@@ -46,7 +46,18 @@ class MessageModel(BaseModel):
 class ChatHistory(BaseModel):
     chat_id: UUID
     created_at: datetime
+    name: Optional[str] = None
     messages: List[MessageModel]
+
+
+class RenameChatRequest(BaseModel):
+    name: str
+
+
+class RenameChatResponse(BaseModel):
+    success: bool
+    chat_id: str
+    name: str
 
 
 class UserHistoryResponse(BaseModel):

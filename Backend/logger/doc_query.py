@@ -17,7 +17,7 @@ class QueryRequest(BaseModel):
 router = APIRouter()
 
 DOC_QUERY_URL = os.getenv("DOC_QUERY_URL", "http://doc_query:8004")
-LOGGER_URL = "http://host.docker.internal:9000/log"
+LOGGER_URL = "http://172.17.0.1:9000/log"
 
 @router.post("/{chat_id}/upload-and-add-file")
 async def upload_and_add_file(

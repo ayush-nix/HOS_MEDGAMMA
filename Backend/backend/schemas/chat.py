@@ -2,15 +2,13 @@ from pydantic import BaseModel, Field
 from typing import List, Optional, Any
 from schemas.domain import Domain, Category
 from schemas.file import File
-from datetime import datetime
-import pytz
+from datetime import datetime, timezone
 import uuid
 
-ist_tz = pytz.timezone('Asia/Kolkata')
 
 def get_ist_now():
-    """Get current time in IST as naive datetime"""
-    return datetime.now(ist_tz).replace(tzinfo=None)
+    """Get current time in UTC (timezone-aware) so serialization is unambiguous."""
+    return datetime.now(timezone.utc)
 
 class File(File):
     pass

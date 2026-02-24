@@ -75,6 +75,12 @@ class ChatRepository(BaseRepository):
             return await self.delete_one(filter_query)
         return False
     
+    async def rename_chat(self, chat_id: str, name: str) -> bool:
+        """Rename a chat session."""
+        filter_query = {"chat_id": chat_id}
+        update_query = {"$set": {"name": name}}
+        return await self.update_one(filter_query, update_query)
+
     async def delete_chat(self, chat_id: str) -> bool:
         """Delete a chat session."""
         filter_query = {"chat_id": chat_id}

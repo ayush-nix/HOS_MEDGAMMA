@@ -99,7 +99,7 @@ const DocumentQuery = () => {
           isInitialLoad.current = false;
           return; // Skip the normal onboarding toasts
         }
-      } catch {}
+      } catch { }
 
       const store = useDocQueryStore.getState();
 
@@ -270,6 +270,17 @@ const DocumentQuery = () => {
   const handleQuestionSubmit = async (question: string) => {
     if (!question.trim() || uploadedFiles.length === 0) return;
 
+    // Auto-rename chat on first non-synopsis user question if name is still default
+    const currentName = useDocQueryStore.getState().chatName;
+    if (currentName === 'New Chat' && question.trim().toLowerCase() !== 'give me the synopsis') {
+      const autoName = question.trim().slice(0, 50);
+      setChatName(autoName);
+      // Persist to backend
+      if (chatId) {
+        axios.patch(`${URL}/api/backend/${chatId}/rename`, { name: autoName }, { withCredentials: true }).catch(() => { });
+      }
+    }
+
     const questionMessage: ChatMessage = {
       id: Date.now().toString(),
       type: 'question',
@@ -388,6 +399,17 @@ const DocumentQuery = () => {
         description: 'You can now upload documents and start asking questions!',
       });
     } catch (error) {
+      if (axios.isAxiosError(error) && error.response?.status === 400) {
+        setRightPanelView('history');
+        toast({
+          title: 'Cannot create new chat',
+          description:
+            error.response?.data?.detail ||
+            'Chat limit reached. Please delete one old session before creating a new chat.',
+          variant: 'destructive',
+        });
+        return;
+      }
       sessionLoggedOut(error, toast, router);
     }
   };
@@ -419,17 +441,26 @@ const DocumentQuery = () => {
   };
 
   const handleEditChatName = () => {
-    setTempChatName(chatName);
+    setTempChatName(chatName === 'New Chat' ? '' : chatName);
     setIsEditingChatName(true);
   };
 
-  const handleSaveChatName = () => {
-    if (tempChatName.trim()) {
-      setChatName(tempChatName.trim());
+  const handleSaveChatName = async () => {
+    const trimmed = tempChatName.trim();
+    if (trimmed) {
+      setChatName(trimmed);
       setIsEditingChatName(false);
+      // Persist to backend
+      if (chatId) {
+        try {
+          await axios.patch(`${URL}/api/backend/${chatId}/rename`, { name: trimmed }, { withCredentials: true });
+        } catch (error) {
+          console.error('Failed to rename chat', error);
+        }
+      }
       toast({
         title: 'Chat name updated',
-        description: `Chat renamed to "${tempChatName.trim()}"`,
+        description: `Chat renamed to "${trimmed}"`,
       });
     }
   };
@@ -530,6 +561,7 @@ const DocumentQuery = () => {
                             onChange={(e) => setTempChatName(e.target.value)}
                             onKeyDown={handleChatNameKeyPress}
                             className="px-2 py-1 text-base font-semibold bg-transparent border border-muted-foreground rounded focus:outline-none focus:border-army-olive"
+                            placeholder="Enter Chat Name"
                             autoFocus
                           />
                           <Button
@@ -551,7 +583,9 @@ const DocumentQuery = () => {
                         </div>
                       ) : (
                         <div className="flex items-center gap-2">
-                          <span>{chatName}</span>
+                          <span className={chatName === 'New Chat' ? 'text-muted-foreground italic' : ''}>
+                            {chatName === 'New Chat' ? 'Enter Chat Name' : chatName}
+                          </span>
                           <Button
                             variant="ghost"
                             size="sm"
@@ -665,7 +699,6 @@ const DocumentQuery = () => {
               size="sm"
               onClick={() => setRightPanelView('history')}
               className="flex-1"
-              disabled={!hasStartedNewChat}
             >
               <History className="h-4 w-4 mr-2" />
               History

@@ -239,6 +239,15 @@ async def query_docs(data: QueryRequest):
             "answer": combined_answer,
             "context": []
         }
+    # Hydrate LangChain history from MongoDB
+    if data.history:
+        from langchain_core.messages import HumanMessage, AIMessage
+        lc_messages = []
+        for h in data.history:
+            lc_messages.append(HumanMessage(content=h.query))
+            lc_messages.append(AIMessage(content=h.answer))
+        dq.seed_history(data.session_id, lc_messages)
+
     agent = dq.as_agent()
     response = await agent.ainvoke(
         {"input":data.query},

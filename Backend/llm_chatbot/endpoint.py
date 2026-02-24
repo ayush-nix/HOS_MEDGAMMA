@@ -339,6 +339,7 @@ async def get_user_history(user_id: str = Query(...), db=Depends(get_db)):
     async for s in sessions_cursor:
         sid = s.get("_id")
         created_at = s.get("created_at")
+        name = s.get("name")
         msgs_cursor = db["chat_messages"].find({"session_id": sid}).sort("timestamp", 1)
         messages = [MessageModel(role=m.get("role", "user"), content=m.get("content", "")) async for m in msgs_cursor]
         if len(messages) == 0:
@@ -348,11 +349,26 @@ async def get_user_history(user_id: str = Query(...), db=Depends(get_db)):
         chat = ChatHistory(
             chat_id=uuid.UUID(str(sid)),
             created_at=created_at,
+            name=name,
             messages=messages,
         )
         chats.append(chat)
 
     return UserHistoryResponse(user_id=user_id, chats=chats)
+
+
+# ----------------------------
+# Rename Chat API
+# ----------------------------
+@router.patch("/chat_sessions/{chat_id}/rename", response_model=RenameChatResponse)
+async def rename_chat_session(chat_id: str, body: RenameChatRequest, db=Depends(get_db)):
+    result = await db["chat_sessions"].update_one(
+        {"_id": chat_id},
+        {"$set": {"name": body.name}},
+    )
+    if result.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Chat session not found")
+    return RenameChatResponse(success=True, chat_id=chat_id, name=body.name)
 
 
 # ----------------------------

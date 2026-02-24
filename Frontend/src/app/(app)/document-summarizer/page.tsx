@@ -28,6 +28,12 @@ import { toast } from "@/Hooks/useToast";
 import { getDocSummary } from "@/lib/constants";
 import axios from "axios";
 import ProcessingOverlay from "@/Components/UI/ProcessingOverlay";
+import {
+  exportMarkdownViaBackend,
+  getClientIp,
+  sanitizeFilename,
+  triggerBrowserDownload,
+} from "@/lib/markdownExport";
 
 interface SummaryResult {
   summary: string;
@@ -164,7 +170,9 @@ const DocumentSummarizer = () => {
     }
   };
 
-  const handleDownloadSummary = (format: "markdown" | "txt") => {
+  const handleDownloadSummary = async (
+    format: "markdown" | "txt" | "pdf" | "docx"
+  ) => {
     if (!summaryResult) {
       toast({
         title: "No summary available",
@@ -174,10 +182,10 @@ const DocumentSummarizer = () => {
       return;
     }
 
-    let content: string;
-    let mimeType: string;
-    let fileExtension: string;
-    let description: string;
+    let content = "";
+    let mimeType = "text/plain";
+    let fileExtension = "txt";
+    let description = "";
 
     if (format === "txt") {
       content = summaryResult.summary
@@ -186,11 +194,46 @@ const DocumentSummarizer = () => {
       mimeType = "text/plain";
       fileExtension = "txt";
       description = "Text file downloaded successfully.";
-    } else {
+    } else if (format === "markdown") {
       content = summaryResult.summary;
       mimeType = "text/markdown";
       fileExtension = "md";
       description = "Markdown file downloaded successfully.";
+    } else {
+      try {
+        let ip = "";
+        try {
+          ip = await getClientIp();
+        } catch {
+          ip = "";
+        }
+        const exportBlob = await exportMarkdownViaBackend({
+          markdown: summaryResult.summary,
+          title: `${selectedFile?.name || "document"}_summary`,
+          format,
+          sourceIp: ip || undefined,
+        });
+        const ext = format === "pdf" ? "pdf" : "docx";
+        triggerBrowserDownload(
+          exportBlob,
+          `${sanitizeFilename(selectedFile?.name || "document")}_summary.${ext}`
+        );
+        toast({
+          title: "Download completed",
+          description:
+            format === "pdf"
+              ? "PDF downloaded successfully."
+              : "DOCX downloaded successfully.",
+        });
+      } catch (error) {
+        console.error("Failed to export summary:", error);
+        toast({
+          title: "Download failed",
+          description: "Could not export summary in selected format.",
+          variant: "destructive",
+        });
+      }
+      return;
     }
 
     const blob = new Blob([content], { type: mimeType });
@@ -432,26 +475,28 @@ const DocumentSummarizer = () => {
 
                   {showDownloadDropdown && (
                     <div className="absolute bottom-full left-0 right-0 mb-2 bg-white border rounded-lg shadow-lg overflow-hidden z-10">
-                      <button
-                        className="w-full px-4 py-3 text-left text-sm hover:bg-gray-50 flex items-center transition-colors"
-                        onClick={() => {
-                          handleDownloadSummary("markdown");
-                          setShowDownloadDropdown(false);
-                        }}
-                      >
-                        <Download className="h-4 w-4 mr-2" />
-                        Download as Markdown (.md)
-                      </button>
+
                       <button
                         className="w-full px-4 py-3 text-left text-sm hover:bg-gray-50 flex items-center transition-colors border-t"
                         onClick={() => {
-                          handleDownloadSummary("txt");
+                          void handleDownloadSummary("txt");
                           setShowDownloadDropdown(false);
                         }}
                       >
                         <FileText className="h-4 w-4 mr-2" />
                         Download as Text (.txt)
                       </button>
+                      <button
+                        className="w-full px-4 py-3 text-left text-sm hover:bg-gray-50 flex items-center transition-colors border-t"
+                        onClick={() => {
+                          void handleDownloadSummary("pdf");
+                          setShowDownloadDropdown(false);
+                        }}
+                      >
+                        <Download className="h-4 w-4 mr-2" />
+                        Download as PDF (.pdf)
+                      </button>
+
                     </div>
                   )}
                 </div>

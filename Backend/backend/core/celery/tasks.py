@@ -10,17 +10,13 @@ from api.v1.auth.models import Feedback
 from sqlalchemy import select, and_
 from datetime import datetime, timedelta
 import pytz
-import os
-import shutil
 
 logger = logging.getLogger(__name__)
 
 
 ist_tz = pytz.timezone('Asia/Kolkata')
-
-# Path to doc_query service directories (mounted in docker-compose.yml)
-DOC_QUERY_FILES = "/doc_query_files"  # Mounted from ./Backend/doc_query/documents
-DOC_QUERY_VECTOR_DB = "/doc_query_db"  # Mounted from ./Backend/doc_query/db
+DOC_QUERY_FILES = "/doc_query_files"
+DOC_QUERY_VECTOR_DB = "/doc_query_db"
 
 @celery_app.task(name="tasks.delete_file")
 def delete_file_task(file_path: str):
@@ -34,9 +30,33 @@ def delete_file_task(file_path: str):
     except Exception as e:
         logger.error(f"Error deleting file {file_path}: {str(e)}")
 
+
+@celery_app.task(name="tasks.clear_doc_query_session_data")
+def clear_doc_query_session_data_task(user_id: str, chat_id: str):
+    """Delete doc-query files and vector DB for a chat session in background."""
+    try:
+        files_path = os.path.join(DOC_QUERY_FILES, user_id, chat_id)
+        vector_db_path = os.path.join(DOC_QUERY_VECTOR_DB, user_id, chat_id)
+
+        if os.path.exists(files_path):
+            shutil.rmtree(files_path)
+            logger.info(f"Deleted doc_query files: {files_path}")
+        else:
+            logger.info(f"doc_query files path not found (skipped): {files_path}")
+
+        if os.path.exists(vector_db_path):
+            shutil.rmtree(vector_db_path)
+            logger.info(f"Deleted doc_query vector DB: {vector_db_path}")
+        else:
+            logger.info(f"doc_query vector DB path not found (skipped): {vector_db_path}")
+
+        logger.info(f"Cleanup completed for doc-query session user_id={user_id}, chat_id={chat_id}")
+    except Exception as e:
+        logger.error(f"Failed doc-query cleanup for user_id={user_id}, chat_id={chat_id}: {str(e)}")
+
 @celery_app.task(name="tasks.delete_old_chats")
 def delete_old_chats():
-    """Delete chats older than 7 days along with doc_query files and vector DBs."""
+    """Delete SOP chats older than 7 days."""
     import asyncio
 
     async def _delete():
@@ -45,39 +65,10 @@ def delete_old_chats():
             db = await get_database()
 
             cutoff = datetime.now(ist_tz).replace(tzinfo=None) - timedelta(days=7)
-            
-            # Find old doc_chats to get user_id and chat_id for file cleanup
-            old_doc_chats = await db.doc_chats.find({"created_at": {"$lt": cutoff}}).to_list(None)
-            
-            # Delete doc_query files and vector DBs for old chats
-            for chat in old_doc_chats:
-                user_id = chat.get("user_id")
-                chat_id = chat.get("chat_id")
-                
-                if user_id and chat_id:
-                    # Delete uploaded files
-                    files_path = os.path.join(DOC_QUERY_FILES, user_id, chat_id)
-                    if os.path.exists(files_path):
-                        try:
-                            shutil.rmtree(files_path)
-                            logger.info(f"Deleted doc_query files: {files_path}")
-                        except Exception as e:
-                            logger.error(f"Error deleting files {files_path}: {str(e)}")
-                    
-                    # Delete vector DB
-                    vector_db_path = os.path.join(DOC_QUERY_VECTOR_DB, user_id, chat_id)
-                    if os.path.exists(vector_db_path):
-                        try:
-                            shutil.rmtree(vector_db_path)
-                            logger.info(f"Deleted vector DB: {vector_db_path}")
-                        except Exception as e:
-                            logger.error(f"Error deleting vector DB {vector_db_path}: {str(e)}")
-            
-            # Delete MongoDB records
+
             sop_result = await db.sop_chats.delete_many({"created_at": {"$lt": cutoff}})
-            doc_result = await db.doc_chats.delete_many({"created_at": {"$lt": cutoff}})
-            
-            logger.info(f"Deleted {sop_result.deleted_count} SOP chats and {doc_result.deleted_count} doc chats older than {cutoff}")
+
+            logger.info(f"Deleted {sop_result.deleted_count} SOP chats older than {cutoff}")
         except Exception as e:
             logger.error(f"Failed to delete old chats: {str(e)}")
 

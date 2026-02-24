@@ -10,8 +10,8 @@ import asyncio
 
 router = APIRouter()
 
-LLM_CHATBOT_URL = os.getenv("LLM_CHATBOT_URL", "http://host.docker.internal:8001")
-LOGGER_URL = "http://host.docker.internal:9000/log"
+LLM_CHATBOT_URL = os.getenv("LLM_CHATBOT_URL", "http://172.17.0.1:8001")
+LOGGER_URL = "http://172.17.0.1:9000/log"
 
 @router.get("/models/")
 async def get_models():

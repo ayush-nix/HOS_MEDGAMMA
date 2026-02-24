@@ -195,7 +195,7 @@ const ChatHistory: React.FC<ChatHistoryProps> = ({
                 );
               })()
             ) : (
-              <p className="text-sm leading-relaxed">{message.content}</p>
+              <p className="text-sm leading-relaxed whitespace-pre-wrap">{message.content}</p>
             )}
 
             <div className="flex items-center justify-between mt-2">

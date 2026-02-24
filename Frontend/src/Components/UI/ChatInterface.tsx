@@ -95,7 +95,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ className, isChatStarted 
     const sessionId = currentSession.id;
     setInput('');
 
-    addMessage({ role: 'user', content: userMessage, model: selectedModel.id });
+    addMessage(sessionId, { role: 'user', content: userMessage, model: selectedModel.id });
 
     const loadingMessage = {
       role: 'assistant' as const,
@@ -103,7 +103,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ className, isChatStarted 
       loading: true,
       model: selectedModel.id,
     };
-    addMessage(loadingMessage);
+    addMessage(sessionId, loadingMessage);
     setSessionLoading(sessionId, true);
     setIsLoading(true);
 
@@ -114,7 +114,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ className, isChatStarted 
         { withCredentials: true }
       );
       const apiResponse: ChatApiResponse = response.data;
-      handleApiResponse(apiResponse);
+      handleApiResponse(sessionId, apiResponse);
     } catch (error) {
       let errorMessage =
         'Sorry, I encountered an error while processing your request. Please try again.';
@@ -157,7 +157,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ className, isChatStarted 
         query_type: 'error',
         history: [],
       };
-      handleApiResponse(errorResponse);
+      handleApiResponse(sessionId, errorResponse);
       toast({
         title: toastTitle,
         description: toastDescription,
@@ -218,7 +218,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ className, isChatStarted 
                         }
                         // Directly send the suggestion as a message
                         const sessionId = currentSession.id;
-                        addMessage({ role: 'user', content: suggestion, model: selectedModel.id });
+                        addMessage(sessionId, { role: 'user', content: suggestion, model: selectedModel.id });
 
                         const loadingMessage = {
                           role: 'assistant' as const,
@@ -226,7 +226,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ className, isChatStarted 
                           loading: true,
                           model: selectedModel.id,
                         };
-                        addMessage(loadingMessage);
+                        addMessage(sessionId, loadingMessage);
                         setSessionLoading(sessionId, true);
                         setIsLoading(true);
 
@@ -239,7 +239,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ className, isChatStarted 
                               { withCredentials: true }
                             );
                             const apiResponse: ChatApiResponse = response.data;
-                            handleApiResponse(apiResponse);
+                            handleApiResponse(sessionId, apiResponse);
                           } catch (error) {
                             let errorMessage =
                               'Sorry, I encountered an error while processing your request. Please try again.';
@@ -284,7 +284,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ className, isChatStarted 
                               query_type: 'error',
                               history: [],
                             };
-                            handleApiResponse(errorResponse);
+                            handleApiResponse(sessionId, errorResponse);
                             toast({
                               title: toastTitle,
                               description: toastDescription,
@@ -345,7 +345,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ className, isChatStarted 
                           </div>
                         </div>
                       ) : (
-                        <p className="text-sm leading-relaxed font-medium">
+                        <p className="text-sm leading-relaxed font-medium whitespace-pre-wrap">
                           {String(message.content || '')}
                         </p>
                       )}
