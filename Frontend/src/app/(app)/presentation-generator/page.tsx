@@ -35,7 +35,21 @@ const PresentationGenerator = () => {
   const [topic, setTopic] = useState('');
   const [files, setFiles] = useState<File[]>([]);
   const [tone, setTone] = useState('comprehensive')
-  const [promptPPT, setPromptPPT] = useState('')
+  const [promptPPT, setPromptPPT] = useState('');
+
+  const getErrorMessage = (error: unknown, fallback: string) => {
+    if (!axios.isAxiosError(error)) return fallback;
+    const { status, data } = error.response || {};
+    const detail = (data as any)?.detail;
+    const parts = Array.isArray(detail)
+      ? detail.map((d: any) => (typeof d === 'string' ? d : d?.msg))
+      : [typeof detail === 'string' ? detail : detail?.msg];
+    const msg = (parts.find(Boolean) as string | undefined)?.trim();
+    if (!msg) return fallback;
+    return status === 422 && msg.toLowerCase().includes('at least 3 characters')
+      ? 'Please enter a slightly longer topic to generate a meaningful presentation.'
+      : msg;
+  };
 
   const handleUpdateSlide = (updatedSlide: slideData) => {
     const updatedSlides = slides.map((slide) => {
@@ -99,11 +113,10 @@ const PresentationGenerator = () => {
     } 
     catch(error: unknown) {
       console.log(error);
-      // Extract error message from axios error response
-      const errorMessage = axios.isAxiosError(error)
-        ? error.response?.data?.detail || 'Failed to regenerate slide. Please try again.'
-        : 'Failed to regenerate slide. Please try again.';
-
+      const errorMessage = getErrorMessage(
+        error,
+        'Failed to regenerate slide. Please try again.'
+      );
       toast({
         title: 'Slide Regeneration Failed',
         description: errorMessage,
@@ -139,11 +152,10 @@ const PresentationGenerator = () => {
     } 
     catch (error: unknown) {
       console.log(error);
-      // Extract error message from axios error response
-      const errorMessage = axios.isAxiosError(error)
-        ? error.response?.data?.detail || 'Failed to generate presentation. Please try again.'
-        : 'Failed to generate presentation. Please try again.';
-
+      const errorMessage = getErrorMessage(
+        error,
+        'Failed to generate presentation. Please try again.'
+      );
       toast({
         title: 'Generation Failed',
         description: errorMessage,

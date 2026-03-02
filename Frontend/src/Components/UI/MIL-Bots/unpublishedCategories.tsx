@@ -72,7 +72,7 @@ const UnpublishedCategories: React.FC<UnpublishedCategoriesProps> = ({ handleDow
   const router = useRouter();
   const [unpublishedCategories, setUnpublishedCategories] = useState<UnpublishedCategory[]>([]);
   const [loading, setLoading] = useState(true);
-  const [uploadingFiles, setUploadingFiles] = useState(false);
+  const [uploadingBot, setUploadingBot] = useState<string | null>(null);
   const [publishingBot, setPublishingBot] = useState<string | null>(null);
   const [publishStatus, setPublishStatus] = useState<string>('queued');
   const [currentBot, setCurrentBot] = useState<{ categoryName: string; botName: string } | null>(
@@ -247,7 +247,7 @@ const UnpublishedCategories: React.FC<UnpublishedCategoriesProps> = ({ handleDow
 
   const handleFileUpload = async (files: File[], categoryName: string, botName: string) => {
     try {
-      setUploadingFiles(true);
+      setUploadingBot(botName);
       const formData = new FormData();
       formData.append('domain', botName);
       files.forEach((file) => {
@@ -300,7 +300,7 @@ const UnpublishedCategories: React.FC<UnpublishedCategoriesProps> = ({ handleDow
         sessionLoggedOut(error, toast, router);
       }
     } finally {
-      setUploadingFiles(false);
+      setUploadingBot(null);
     }
   };
 
@@ -1015,10 +1015,10 @@ const UnpublishedCategories: React.FC<UnpublishedCategoriesProps> = ({ handleDow
                                 variant="outline"
                                 size="sm"
                                 onClick={() => handleAddFile(category.category, bot.name)}
-                                disabled={uploadingFiles}
+                                disabled={uploadingBot === bot.name}
                                 className="flex items-center gap-1 h-8"
                               >
-                                {uploadingFiles ? (
+                                {uploadingBot === bot.name ? (
                                   <>
                                     <Loader2 className="h-3 w-3 animate-spin" />
                                     Uploading...

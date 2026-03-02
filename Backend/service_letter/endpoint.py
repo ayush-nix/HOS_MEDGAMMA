@@ -658,6 +658,7 @@ def build_service_letter_doc(data: Dict[str, Any]) -> str:
             3. paragraph_2: Closing paragraph (1-2 sentences) with action required or conclusion
 
             Make it formal, specific to the topic, and follow military correspondence style.
+            Write entirely in a formal third-person, impersonal voice. Do not use first-person pronouns like "I", "we", "our", or "us"; prefer constructions such as "it is proposed that", "it is requested that", or "the unit proposes that".
             {"Incorporate the additional details provided above into the content naturally." if additional_details else ""}
             Return ONLY valid JSON with keys: paragraph_1, sub_paragraphs (array of 2 strings), paragraph_2"""
 
@@ -683,7 +684,7 @@ def build_service_letter_doc(data: Dict[str, Any]) -> str:
                 para2 = "You are requested to accord approval for the procurement at the earliest to avoid operational delays."
             elif "leave" in topic.lower() or "application" in topic.lower():
                 para1 = (
-                    f"I wish to apply for {topic} as per the provisions of leave rules applicable to service personnel."
+                    f"The undersigned wishes to apply for {topic} as per the provisions of leave rules applicable to service personnel."
                 )
                 subs = [
                     "The leave is requested for personal reasons and all pending duties will be completed before proceeding",

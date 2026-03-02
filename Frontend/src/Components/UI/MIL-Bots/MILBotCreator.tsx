@@ -76,6 +76,7 @@ const MILBotCreator: React.FC<MILBotCreatorProps> = ({
   const [whitelistSearchQuery, setWhitelistSearchQuery] = useState("");
   const [initialIsPrivate, setInitialIsPrivate] = useState(false);
   const [initialWhitelistedUsers, setInitialWhitelistedUsers] = useState<string[]>([]);
+  const [isSaving, setIsSaving] = useState(false);
 
   // Filter users based on search query
   const filteredUsers = useMemo(() => {
@@ -252,6 +253,7 @@ const MILBotCreator: React.FC<MILBotCreatorProps> = ({
       return;
     }
     try {
+      setIsSaving(true);
       if (isEditing) {
         const payload = {
           name: originalBotName || editDomainName || milBotName,
@@ -398,6 +400,8 @@ const MILBotCreator: React.FC<MILBotCreatorProps> = ({
           variant: "destructive",
         });
       }
+    } finally {
+      setIsSaving(false);
     }
   };
 
@@ -776,21 +780,27 @@ const MILBotCreator: React.FC<MILBotCreatorProps> = ({
                 <Button
                   variant="outline"
                   onClick={() => onCancel?.()}
-                  disabled={loadingBotData}
+                  disabled={loadingBotData || isSaving}
                 >
                   Cancel
                 </Button>
-                {loadingBotData ? (
-                  <Button disabled className="flex items-center gap-2">
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                    Loading...
-                  </Button>
-                ) : (
-                  <Button onClick={handleSave} className="flex items-center gap-2">
-                    <Save className="h-4 w-4" />
-                    Update MIL Bot
-                  </Button>
-                )}
+                <Button
+                  onClick={handleSave}
+                  className="flex items-center gap-2"
+                  disabled={loadingBotData || isSaving}
+                >
+                  {isSaving ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      Saving...
+                    </>
+                  ) : (
+                    <>
+                      <Save className="h-4 w-4" />
+                      Update MIL Bot
+                    </>
+                  )}
+                </Button>
               </div>
             </div>
           )}
@@ -878,9 +888,22 @@ const MILBotCreator: React.FC<MILBotCreatorProps> = ({
           )}
 
           <div className="flex justify-end pt-2 border-t flex-shrink-0">
-            <Button onClick={handleSave} className="flex items-center gap-2">
-              <Save className="h-4 w-4" />
-              Save MIL Bot
+            <Button
+              onClick={handleSave}
+              className="flex items-center gap-2"
+              disabled={isSaving}
+            >
+              {isSaving ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Saving...
+                </>
+              ) : (
+                <>
+                  <Save className="h-4 w-4" />
+                  Save MIL Bot
+                </>
+              )}
             </Button>
           </div>
         </CardContent>

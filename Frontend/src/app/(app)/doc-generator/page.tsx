@@ -44,7 +44,7 @@ const DocumentGenerator = () => {
   const isInitialLoad = useRef(true);
   const docxPreviewRef = useRef<HTMLDivElement>(null);
 
-  const [documentType, setDocumentType] = useState<'soc' | 'service-letter' | 'soc-simple'>('soc');
+  const [documentType, setDocumentType] = useState<'soc' | 'service-letter' | 'soc-simple'>('service-letter');
   const [uploadedFile, setUploadedFile] = useState<UploadedFile | null>(null);
   const [generatedFileUrl, setGeneratedFileUrl] = useState<string | null>(null);
   const [generatedFileName, setGeneratedFileName] = useState<string | null>(null);
@@ -1000,9 +1000,9 @@ const DocumentGenerator = () => {
                     <SelectValue placeholder="Select document type" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="soc">SOC for Procurement</SelectItem>
-                    <SelectItem value="soc-simple">SOC</SelectItem>
                     <SelectItem value="service-letter">Service Letter</SelectItem>
+                    <SelectItem value="soc-simple">SOC</SelectItem>
+                    <SelectItem value="soc">SOC for Procurement</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
