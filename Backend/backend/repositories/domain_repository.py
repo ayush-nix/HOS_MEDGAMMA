@@ -40,6 +40,26 @@ class DomainRepository(BaseRepository):
         update_query = {"$set": update}
         return await self.update_one(filter_query, update_query)
 
+    async def atomic_set_publishing(self, name: str, update: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        """Atomically set publishing fields only if not already publishing.
+
+        Uses findOneAndUpdate with a condition so two concurrent requests
+        cannot both acquire the lock (eliminates TOCTOU race).
+        Returns the updated document, or None if already publishing.
+        """
+        db = await self.get_database()
+        from pymongo import ReturnDocument
+        return await getattr(db, self.collection_name).find_one_and_update(
+            {"name": name, "is_publishing": {"$ne": True}},
+            {"$set": update},
+            return_document=ReturnDocument.AFTER,
+        )
+
+    async def get_by_publish_job_id(self, job_id: str) -> Optional[Dict[str, Any]]:
+        """Find a domain by its publish_job_id (direct indexed lookup)."""
+        db = await self.get_database()
+        return await getattr(db, self.collection_name).find_one({"publish_job_id": job_id})
+
     async def delete_by_category(self, category_name: str) -> int:
         """Delete all domains linked to a category name."""
         return await self.delete_many({"category.name": category_name})

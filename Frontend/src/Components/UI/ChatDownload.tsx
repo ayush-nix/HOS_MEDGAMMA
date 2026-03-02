@@ -97,23 +97,26 @@ const ChatDownload: React.FC<ChatDownloadProps> = ({
     }
 
     let content = `# ${sessionTitle}\n\n`;
-    content += `**Generated:** ${new Date().toLocaleString()}\n\n`;
-    content += `**Total Messages:** ${completedMessages.length}\n\n`;
+    content += `> **Date:** ${new Date().toLocaleString()}  \n`;
+    content += `> **Messages:** ${completedMessages.length}\n\n`;
     content += "---\n\n";
 
-    completedMessages.forEach((message, index) => {
+    completedMessages.forEach((message) => {
       const role = getMessageRole(message);
-      const roleLabel = role === "user" ? "You" : "Assistant";
+      const isUser = role === "user";
+      const roleIcon = isUser ? "🗣️" : "🤖";
+      const roleLabel = isUser ? "You" : "Assistant";
       const timestamp = formatTimestamp(message.timestamp);
       const messageContent = formatMessageContent(message.content);
 
-      content += `## ${index + 1}. ${roleLabel} (${timestamp})\n\n`;
+      content += `### ${roleIcon} ${roleLabel}\n\n`;
+      content += `*${timestamp}*\n\n`;
       content += `${messageContent}\n\n`;
 
       if (message.sourceChunks && message.sourceChunks.length > 0) {
-        content += `**Sources**\n\n`;
+        content += `#### Sources\n\n`;
         message.sourceChunks.forEach((source, i) => {
-          content += `- ${i + 1}. ${source}\n`;
+          content += `${i + 1}. ${source}\n`;
         });
         content += "\n";
       }

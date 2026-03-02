@@ -401,6 +401,19 @@ const Compendium = () => {
           }
         }
 
+        // Handle deleted bot (404 = domain not found)
+        if (error?.response?.status === 404) {
+          setSelectedBot(null);
+          useSOPStore.setState({ selectedCategory: null });
+          getAllPublishedCategories();
+          toast({
+            title: 'MIL Bot Deleted',
+            description: 'This MIL bot has been deleted by an administrator. Refreshing available bots.',
+            variant: 'destructive',
+          });
+          return;
+        }
+
         console.error('Error fetching synopsis:', error);
         toast({
           title: 'Error',
@@ -579,8 +592,18 @@ const Compendium = () => {
       // Remove loading message on error
       removeMessage(sessionKey, loadingMessage.id);
 
+      // Handle deleted bot (404 = domain not found)
+      if (error?.response?.status === 404) {
+        setSelectedBot(null);
+        useSOPStore.setState({ selectedCategory: null });
+        getAllPublishedCategories();
+        toast({
+          title: 'MIL Bot Deleted',
+          description: 'This MIL bot has been deleted by an administrator. Refreshing available bots.',
+          variant: 'destructive',
+        });
       // Handle 500 internal server error specifically
-      if (error?.response?.status === 500) {
+      } else if (error?.response?.status === 500) {
         const errorMessage = {
           id: (Date.now() + 2).toString(),
           type: 'answer' as const,

@@ -38,11 +38,5 @@ class Config:
     SIMILARITY_WEIGHT = float(os.getenv("SIMILARITY_WEIGHT", "0.65"))
     BM25_WEIGHT = float(os.getenv("BM25_WEIGHT", "0.35"))
 
-    # Backend domains endpoint (used to fetch available domains dynamically)
-    DOMAINS_URL = os.getenv(
-        "DOMAINS_URL",
-        "http://backend:8000/sop/domains"
-    )
-    
     # Reranker API configuration (optional - if not set, reranking will be skipped)
     RERANKER_API_URL = os.getenv("RERANKER_API_URL", None)  # Set to None to disable reranking

@@ -9,7 +9,6 @@ import string
 from PIL import Image
 import pytesseract
 import pypandoc
-import requests
 import json
 import re
 from langchain_core.outputs import ChatGeneration, ChatResult
@@ -43,6 +42,60 @@ from langchain_core.runnables import RunnableLambda
 # --- Logging Helper ---
 def _log(stage: str, msg: str):
     print(f"[DS-LOG] [{stage}] {msg}")
+
+
+# --- Stateless Ingestion Worker (for ProcessPoolExecutor) ---
+def ingest_worker(file_paths: list, persist_dir: str) -> dict:
+    """Stateless ingestion worker — designed to run in a ProcessPoolExecutor.
+
+    Receives only picklable args (strings / lists), performs the full
+    OCR -> chunk -> embed -> vector-store-write pipeline, persists results
+    to disk, and returns a lightweight metadata dict.
+
+    The caller (main process) should call ``dqs.reload_from_disk()``
+    afterwards to refresh its in-memory state from the updated files.
+    """
+    _log("IngestWorker", f"Starting ingestion for {len(file_paths)} files into {persist_dir}")
+    t0 = time.time()
+
+    # 1. Load / OCR all documents
+    docs = []
+    for p in file_paths:
+        try:
+            ld = load_document(p)
+            _log("IngestWorker", f"Loaded {p} -> {len(ld)} doc(s)")
+            docs.extend(ld)
+        except Exception as e:
+            _log("IngestWorker", f"ERROR loading {p}: {e}")
+            raise
+
+    # 2. Chunk documents
+    chunks = chunk_documents(docs)
+    _log("IngestWorker", f"Created {len(chunks)} chunks")
+
+    # 3. Build / append to vector store on disk
+    build_vector_store(chunks, persist_dir=persist_dir)
+
+    suggested_questions = []
+    summary = ""
+    try:
+        tmp_dqs = DocumentQuerySystem(persist_dir=persist_dir, load_existing=False)
+        result = tmp_dqs._generate_summary_and_questions(docs)
+        summary = result.get("summary", "")
+        suggested_questions = result.get("questions", [])
+        _log("IngestWorker", f"Generated {len(suggested_questions)} follow-up questions")
+    except Exception as e:
+        _log("IngestWorker", f"Question generation failed (non-fatal): {e}")
+
+    elapsed = time.time() - t0
+    _log("IngestWorker", f"Ingestion complete in {elapsed:.2f}s")
+    return {
+        "files_processed": len(file_paths),
+        "chunks_created": len(chunks),
+        "summary": summary,
+        "suggested_questions": suggested_questions,
+    }
+
 
 # --- Metadata Helpers for Incremental Publish ---
 def read_domain_metadata(persist_dir: str) -> dict:
@@ -343,6 +396,27 @@ class DocumentQuerySystem:
                 self.suggested_questions = meta.get("suggested_questions", [])
         except Exception:
             pass
+
+    def reload_from_disk(self):
+        """Re-read ChromaDB and metadata from disk after an external process wrote new data.
+
+        Clears all stale in-memory state (chunks, retriever, RAG chain) then
+        delegates to ``load_existing_store()`` which re-opens the persistent
+        Chroma directory and rebuilds the retriever + RAG chain.
+
+        This is cheap: no OCR, no embedding — just re-memory-mapping existing
+        files and rebuilding lightweight Python objects.
+        """
+        _log("DQS:Reload", f"Reloading from disk: {self.persist_dir}")
+        self.chunks = []
+        self.retriever = None
+        self.rag_chain = None
+        self.file_doc_ids = {}
+        self.summary = ""
+        self.suggested_questions = []
+        if os.path.exists(self.persist_dir):
+            self.load_existing_store()
+        _log("DQS:Reload", f"Reload complete: {len(self.chunks)} chunks")
 
     def ingest_files(self, paths: List[str]):
         t0 = time.time()
@@ -932,11 +1006,9 @@ generated answer:
         return documents
 
     def as_agent(self):
-        sessions = {}
-
         def get_hist(session_id: str):
             from langchain_core.chat_history import InMemoryChatMessageHistory
-            return sessions.setdefault(session_id, InMemoryChatMessageHistory())
+            return self._sessions_histories.setdefault(session_id, InMemoryChatMessageHistory())
 
         return RunnableWithMessageHistory(
             self.rag_chain,
@@ -955,19 +1027,34 @@ generated answer:
         hist.messages = list(messages) if messages else []
 
 class MultiCollectionQueryManager:
-    def __init__(self, base_dir="db"):
+    def __init__(self, base_dir="db", load_collections=True):
+        """Initialize MultiCollectionQueryManager.
+        
+        Args:
+            base_dir: Base directory where domain ChromaDB stores live.
+            load_collections: If True, scan base_dir for existing domains and load them.
+                              If False, create an empty shell (used for user sessions that
+                              will copy references from the admin instance).
+        """
+        self.base_dir = base_dir
         self.collections = {}
-        try:
-            _log("MultiCollection", f"Checking domains at {Config.DOMAINS_URL}")
-            resp = requests.get(Config.DOMAINS_URL, timeout=5)
-            print(resp)
-            resp.raise_for_status()
-            data = resp.json() or {}
-            domains = [d.get("name") if isinstance(d, dict) else None for d in data.get("domains", [])]
-            for name in filter(None, domains):
-                self.collections[name] = DocumentQuerySystem(persist_dir=os.path.join(base_dir, name))
-        except Exception:
-            self.collections = {}
+        if not load_collections:
+            return
+        # Discover domains by scanning the filesystem — no HTTP calls needed
+        if not os.path.isdir(base_dir):
+            _log("MultiCollection", f"Base dir '{base_dir}' does not exist yet; starting with empty collections")
+            return
+        for name in sorted(os.listdir(base_dir)):
+            domain_dir = os.path.join(base_dir, name)
+            # A valid domain has a sub-directory (ChromaDB store) inside base_dir
+            if not os.path.isdir(domain_dir):
+                continue
+            try:
+                self.collections[name] = DocumentQuerySystem(persist_dir=domain_dir)
+                _log("MultiCollection", f"Loaded domain '{name}' from {domain_dir}")
+            except Exception as e:
+                _log("MultiCollection", f"Failed to load domain '{name}': {e}")
+        _log("MultiCollection", f"Initialized with {len(self.collections)} domain(s) from '{base_dir}'")
 
     def ingest_all(self, file_map: dict):
         results = {}

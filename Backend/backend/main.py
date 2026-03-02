@@ -57,6 +57,20 @@ async def lifespan(app: FastAPIOffline):
     except Exception as e:
         logger.exception("MongoDB connection failed", extra={"error": str(e)})
 
+    # Clear stale publish locks from unclean shutdown
+    try:
+        from services.domain_service import get_domain_service
+        ds = get_domain_service()
+        all_domains = await ds.list_domains()
+        for d in all_domains:
+            if d.get("is_publishing"):
+                domain_name = d.get("name", "")
+                await ds.clear_publishing(domain_name)
+                await ds.update_publish_status(domain_name, "failed", error="Stale lock cleared on startup")
+                logger.warning("Cleared stale publish lock", extra={"domain": domain_name})
+    except Exception as e:
+        logger.warning("Stale publish lock recovery skipped", extra={"error": str(e)})
+
     # Preload ML models into VRAM
     # try:
     #     await preload_models(MODELS_TO_PRELOAD)
@@ -71,6 +85,14 @@ async def lifespan(app: FastAPIOffline):
         logger.info("MongoDB connection closed")
     except Exception as e:
         logger.exception("Error closing MongoDB connection", extra={"error": str(e)})
+
+    try:
+        from api.v1.endpoints.sop_compendium import close_http_clients
+
+        await close_http_clients()
+        logger.info("Shared SOP endpoint HTTP clients closed")
+    except Exception as e:
+        logger.exception("Error closing shared SOP endpoint HTTP clients", extra={"error": str(e)})
 
 
 app = FastAPIOffline(

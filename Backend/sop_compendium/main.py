@@ -1,10 +1,11 @@
 from fastapi import FastAPI
-import asyncio
 import logging
+import asyncio
 from datetime import datetime, timedelta, timezone
 from fastapi.middleware.cors import CORSMiddleware
-from endpoint import router, SESSION_DS
+from endpoint import router, set_admin_dq
 from ds import MultiCollectionQueryManager
+from config import Config
 from fastapi_offline import FastAPIOffline
 
 LOG_FORMAT = "%(asctime)s | %(levelname)s | %(name)s | %(message)s"
@@ -47,21 +48,24 @@ app.include_router(router, tags=["/sop_compendium"])
 
 @app.on_event("startup")
 async def initialize_admin_collection():
-    # Robust initialization with retries to avoid race conditions on cold start
-    logger.info("Initializing admin SOP collection")
-    attempts = 5
-    delay_seconds = 1
-    for attempt in range(1, attempts + 1):
-        try:
-            SESSION_DS["admin"] = MultiCollectionQueryManager("db")
-            # If initialized with at least empty dict, consider success
-            logger.info("Admin SOP collection initialized", extra={"attempt": attempt})
-            return
-        except Exception as e:
-            if attempt == attempts:
-                # Last attempt failed; keep empty admin to allow lazy loading
-                logger.exception("Admin SOP collection initialization failed after retries", extra={"attempts": attempts, "error": str(e)})
-                SESSION_DS["admin"] = MultiCollectionQueryManager("db")
-                return
-            logger.warning("Admin SOP collection initialization failed; retrying", extra={"attempt": attempt, "error": str(e)})
-            await asyncio.sleep(delay_seconds)
+    """Initialize admin MCQ by scanning the db/ directory for existing domains.
+    
+    No HTTP calls are made — domains are discovered from the filesystem.
+    This is fast and doesn't depend on the backend service being up.
+    """
+    logger.info("Initializing admin SOP collection from filesystem")
+    try:
+        mcq = MultiCollectionQueryManager("db", load_collections=True)
+        set_admin_dq(mcq)
+        logger.info(
+            "Admin SOP collection initialized",
+            extra={"domains_loaded": len(mcq.collections)},
+        )
+    except Exception as e:
+        logger.exception("Admin SOP collection initialization failed", extra={"error": str(e)})
+        # Fallback: empty shell — domains will be lazy-loaded per request
+        set_admin_dq(MultiCollectionQueryManager("db", load_collections=False))
+
+
+
+

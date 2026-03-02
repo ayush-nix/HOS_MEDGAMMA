@@ -55,6 +55,8 @@ export const getUnpublishedCategories = "/api/backend/sop/domains/unpublished";
 export const deleteDomain = "/api/backend/sop/domains/delete";
 export const deleteMILBotFile = "/api/backend/sop/domains/files/remove";
 export const publishMILBot = "/api/backend/sop/domains/publish";
+export const publishMILBotStatus = (jobId: string) =>
+  `/api/backend/sop/domains/publish/status/${jobId}`;
 export const deleteCategory = "/api/backend/sop/categories/delete";
 export const addFileToMILBot = "/api/backend/sop/domains/files/upload";
 export const addFileToPublishedMILBot =
@@ -130,7 +132,7 @@ export const getTotalActiveUsers = '/api/v1/auth/total_active_users'
 //Chat Admin
 export const chatAdminUpload = "/api/backend/chat-admin/upload"
 export const chatAdminDocuments = "/api/backend/chat-admin/documents"
-export const chatAdminDeleteDocument =  "api/backend/chat-admin/documents"
+export const chatAdminDeleteDocument = "api/backend/chat-admin/documents"
 export const chatAdminDownloadDocument = "api/backend/chat-admin/documents"
 
 

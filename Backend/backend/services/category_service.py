@@ -1,7 +1,11 @@
 from typing import List, Optional, Dict, Any
+import httpx
+import logging
 from repositories.category_repository import CategoryRepository
 from services.domain_service import DomainService
 from schemas.domain import Category
+
+logger = logging.getLogger(__name__)
 
 
 class CategoryService:
@@ -30,25 +34,24 @@ class CategoryService:
         domains = await ds.get_domains_by_category(name)
         # Clean up files for each domain from sop_compendium service
         sop_compendium_url = "http://sop_compendium:8009"
-        for domain in domains:
-            domain_name = domain.get("name")
-            if domain_name:
-                try:
-                    # Call sop_compendium service to delete domain files
-                    async with httpx.AsyncClient(timeout=600) as client:
+        async with httpx.AsyncClient(timeout=600) as client:
+            for domain in domains:
+                domain_name = domain.get("name")
+                if domain_name:
+                    try:
                         response = await client.post(
                             f"{sop_compendium_url}/delete-domain",
                             data={"domain": domain_name}
                         )
                         response.raise_for_status()
-                except Exception as e:
-                    # Log error but continue with other domains
-                    print(f"Warning: Failed to clean up files for domain '{domain_name}': {str(e)}")
+                        logger.info("Deleted domain files during category cascade", extra={"category": name, "domain": domain_name})
+                    except Exception as e:
+                        logger.warning("Failed to clean up files for domain during category delete", extra={"category": name, "domain": domain_name, "error": str(e)})
         # Delete all domains from database
         try:
             await ds.delete_domains_by_category(name)
         except Exception as e:
-            print(f"Warning: Failed to delete domains for category '{name}': {str(e)}")
+            logger.warning("Failed to delete domains from DB for category", extra={"category": name, "error": str(e)})
         # Finally delete the category
         deleted = await self.repository.delete_category(name)
         return deleted

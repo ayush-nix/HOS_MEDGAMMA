@@ -130,19 +130,37 @@ class DomainService:
 
     async def mark_as_published(self, name: str) -> bool:
         """Mark domain as published and clear publishing flag."""
-        return await self.repository.update_domain(name, {"is_published": True, "is_publishing": False})
+        return await self.repository.update_domain(name, {
+            "is_published": True,
+            "is_publishing": False,
+            "publish_status": "succeeded",
+            "publish_error": None,
+        })
     
     async def mark_as_unpublished(self, name: str) -> bool:
         """Mark domain as unpublished."""
         return await self.repository.update_domain(name, {"is_published": False})
 
-    async def mark_as_publishing(self, name: str) -> bool:
-        """Set publishing lock flag - prevents file operations during publish."""
-        return await self.repository.update_domain(name, {"is_publishing": True})
+    async def try_start_publishing(self, name: str, job_id: str) -> bool:
+        """Atomically try to acquire the publishing lock. Returns False if already publishing."""
+        result = await self.repository.atomic_set_publishing(name, {
+            "is_publishing": True,
+            "publish_job_id": job_id,
+            "publish_status": "queued",
+            "publish_error": None,
+        })
+        return result is not None
     
     async def clear_publishing(self, name: str) -> bool:
         """Clear publishing lock flag."""
         return await self.repository.update_domain(name, {"is_publishing": False})
+
+    async def update_publish_status(self, name: str, status: str, error: str = None) -> bool:
+        """Update publish job status (queued/running/succeeded/failed)."""
+        update = {"publish_status": status}
+        if error is not None:
+            update["publish_error"] = error
+        return await self.repository.update_domain(name, update)
 
     async def update_summary_and_questions(self, name: str, summary: str, suggested_questions: List[str]) -> bool:
         """Update summary and suggested questions for a domain."""

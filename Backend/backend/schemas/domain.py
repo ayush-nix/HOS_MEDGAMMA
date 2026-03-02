@@ -14,6 +14,9 @@ class Domain(BaseModel):
     files: List[File] = []
     is_published: bool = False
     is_publishing: bool = False  # Lock flag - true while publish is in progress
+    publish_job_id: Optional[str] = None
+    publish_status: Optional[str] = None      # queued | running | succeeded | failed
+    publish_error: Optional[str] = None
     summary: Optional[str] = None
     suggested_questions: List[str] = []
     custom_prompt: Optional[str] = None

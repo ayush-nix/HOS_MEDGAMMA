@@ -16,6 +16,7 @@ import {
   deleteDomain,
   deleteMILBotFile,
   publishMILBot,
+  publishMILBotStatus,
   deleteCategory,
   addFileToMILBot,
   assignSubadmin,
@@ -73,6 +74,7 @@ const UnpublishedCategories: React.FC<UnpublishedCategoriesProps> = ({ handleDow
   const [loading, setLoading] = useState(true);
   const [uploadingFiles, setUploadingFiles] = useState(false);
   const [publishingBot, setPublishingBot] = useState<string | null>(null);
+  const [publishStatus, setPublishStatus] = useState<string>('queued');
   const [currentBot, setCurrentBot] = useState<{ categoryName: string; botName: string } | null>(
     null
   );
@@ -140,9 +142,39 @@ const UnpublishedCategories: React.FC<UnpublishedCategoriesProps> = ({ handleDow
   const handlePublishBot = async (categoryName: string, botName: string) => {
     try {
       setPublishingBot(botName);
+      setPublishStatus('queued');
       const formData = new FormData();
       formData.append('domain', botName);
-      await axios.post(publishMILBot, formData, { withCredentials: true });
+
+      const res = await axios.post(publishMILBot, formData, { withCredentials: true });
+      const jobId: string = res.data.job_id;
+
+      // Poll for status
+      const poll = async (): Promise<void> => {
+        return new Promise((resolve, reject) => {
+          const interval = setInterval(async () => {
+            try {
+              const statusRes = await axios.get(publishMILBotStatus(jobId), { withCredentials: true });
+              const status: string = statusRes.data.status;
+              setPublishStatus(status);
+
+              if (status === 'succeeded') {
+                clearInterval(interval);
+                resolve();
+              } else if (status === 'failed') {
+                clearInterval(interval);
+                reject(new Error(statusRes.data.error || 'Publishing failed'));
+              }
+            } catch (err) {
+              clearInterval(interval);
+              reject(err);
+            }
+          }, 30000);
+        });
+      };
+
+      await poll();
+
       toast({
         title: 'MIL Bot Published',
         description: `${botName} has been successfully published and is now available to users`,
@@ -162,9 +194,24 @@ const UnpublishedCategories: React.FC<UnpublishedCategoriesProps> = ({ handleDow
           .filter((category) => category.domains.length > 0)
       );
     } catch (error: unknown) {
-      sessionLoggedOut(error, toast, router);
+      if (axios.isAxiosError(error) && error.response?.status === 409) {
+        toast({
+          title: 'Publish In Progress',
+          description: 'A publish is already running for this domain. Please wait.',
+          variant: 'destructive',
+        });
+      } else if (error instanceof Error) {
+        toast({
+          title: 'Publish Failed',
+          description: error.message,
+          variant: 'destructive',
+        });
+      } else {
+        sessionLoggedOut(error, toast, router);
+      }
     } finally {
       setPublishingBot(null);
+      setPublishStatus('queued');
     }
   };
 
@@ -247,7 +294,11 @@ const UnpublishedCategories: React.FC<UnpublishedCategoriesProps> = ({ handleDow
         fetchPendingChanges(botName);
       }
     } catch (error) {
-      sessionLoggedOut(error, toast, router);
+      if (axios.isAxiosError(error) && error.response?.status === 423) {
+        toast({ title: 'Publishing In Progress', description: 'This domain is currently being published. Please wait for the publish to complete.', variant: 'destructive' });
+      } else {
+        sessionLoggedOut(error, toast, router);
+      }
     } finally {
       setUploadingFiles(false);
     }
@@ -299,7 +350,11 @@ const UnpublishedCategories: React.FC<UnpublishedCategoriesProps> = ({ handleDow
         fetchPendingChanges(botName);
       }
     } catch (error) {
-      sessionLoggedOut(error, toast, router);
+      if (axios.isAxiosError(error) && error.response?.status === 423) {
+        toast({ title: 'Publishing In Progress', description: 'This domain is currently being published. Please wait for the publish to complete.', variant: 'destructive' });
+      } else {
+        sessionLoggedOut(error, toast, router);
+      }
     }
   };
 
@@ -335,7 +390,11 @@ const UnpublishedCategories: React.FC<UnpublishedCategoriesProps> = ({ handleDow
         description: 'The unpublished MIL bot has been permanently deleted',
       });
     } catch (error) {
-      sessionLoggedOut(error, toast, router);
+      if (axios.isAxiosError(error) && error.response?.status === 423) {
+        toast({ title: 'Publishing In Progress', description: 'This domain is currently being published. Please wait for the publish to complete.', variant: 'destructive' });
+      } else {
+        sessionLoggedOut(error, toast, router);
+      }
     }
   };
 
@@ -604,7 +663,7 @@ const UnpublishedCategories: React.FC<UnpublishedCategoriesProps> = ({ handleDow
       <ProcessingOverlay
         isVisible={Boolean(publishingBot)}
         title="Publishing MIL Bot"
-        description={`Publishing ${publishingBot || 'MIL Bot'}...`}
+        description={`Publishing ${publishingBot || 'MIL Bot'}... (${publishStatus})`}
       />
       <ConfirmDialog
         isOpen={confirmDialog.isOpen}

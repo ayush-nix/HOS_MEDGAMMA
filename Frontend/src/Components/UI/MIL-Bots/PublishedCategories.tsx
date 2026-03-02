@@ -350,7 +350,11 @@ const PublishedCategories: React.FC<PublishedCategoriesProps> = ({ handleDownloa
         fileInput.value = '';
       }
     } catch (error) {
-      sessionLoggedOut(error, toast, router);
+      if (axios.isAxiosError(error) && error.response?.status === 423) {
+        toast({ title: 'Publishing In Progress', description: 'This domain is currently being published. Please wait for the publish to complete.', variant: 'destructive' });
+      } else {
+        sessionLoggedOut(error, toast, router);
+      }
     }
   };
 
@@ -388,7 +392,11 @@ const PublishedCategories: React.FC<PublishedCategoriesProps> = ({ handleDownloa
         description: 'File has been removed from the MIL bot',
       });
     } catch (error) {
-      sessionLoggedOut(error, toast, router);
+      if (axios.isAxiosError(error) && error.response?.status === 423) {
+        toast({ title: 'Publishing In Progress', description: 'This domain is currently being published. Please wait for the publish to complete.', variant: 'destructive' });
+      } else {
+        sessionLoggedOut(error, toast, router);
+      }
     }
   };
 
@@ -426,7 +434,9 @@ const PublishedCategories: React.FC<PublishedCategoriesProps> = ({ handleDownloa
         description: 'The published MIL bot has been permanently deleted',
       });
     } catch (error: unknown) {
-      if (error instanceof AxiosError && error.response?.status === 401) {
+      if (axios.isAxiosError(error) && error.response?.status === 423) {
+        toast({ title: 'Publishing In Progress', description: 'This domain is currently being published. Please wait for the publish to complete.', variant: 'destructive' });
+      } else if (error instanceof AxiosError && error.response?.status === 401) {
         sessionLoggedOut(error, toast, router);
       } else {
         toast({
@@ -507,7 +517,9 @@ const PublishedCategories: React.FC<PublishedCategoriesProps> = ({ handleDownloa
           .filter((category) => category.domains.length > 0)
       );
     } catch (error: unknown) {
-      if (error instanceof AxiosError && error.response?.status === 401) {
+      if (axios.isAxiosError(error) && error.response?.status === 423) {
+        toast({ title: 'Publishing In Progress', description: 'This domain is currently being published. Please wait for the publish to complete.', variant: 'destructive' });
+      } else if (error instanceof AxiosError && error.response?.status === 401) {
         sessionLoggedOut(error, toast, router);
       } else {
         toast({
