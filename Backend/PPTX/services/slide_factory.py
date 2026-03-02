@@ -56,13 +56,13 @@ class SlideFactory:
         # Add main title - centered with dynamic height
         title_width = slide_width
         title_left = Inches(0)
-        title_top = Inches(2)  # Start from vertical center
+        title_top = Inches(3)  # Start from vertical center
         initial_height = Inches(1)
 
-        # Create textbox for title
         title_shape = slide.shapes.add_textbox(
             title_left, title_top, title_width, initial_height
         )
+        title_shape.line.fill.background()  # remove border
         title_frame = title_shape.text_frame
         title_frame.clear()
         title_frame.vertical_anchor = MSO_ANCHOR.MIDDLE
@@ -74,7 +74,6 @@ class SlideFactory:
         title_frame.margin_left = Inches(0.5)
         title_frame.margin_right = Inches(0.5)
 
-        # Add and style text
         p = title_frame.paragraphs[0]
         p.alignment = PP_ALIGN.CENTER
         run = p.add_run()
@@ -87,12 +86,12 @@ class SlideFactory:
         title_shape.fill.solid()
         title_shape.fill.fore_color.rgb = theme["title_bg_color"]
 
-        # Add subtitle if provided
         if slide_data.get("subtitle"):
             subtitle_top = title_top + initial_height + Inches(0.5)
             subtitle_shape = slide.shapes.add_textbox(
                 title_left, subtitle_top, title_width, Inches(1.5)
             )
+            subtitle_shape.line.fill.background()  # no border
             subtitle_frame = subtitle_shape.text_frame
             subtitle_frame.clear()
             subtitle_frame.vertical_anchor = MSO_ANCHOR.MIDDLE
@@ -127,7 +126,6 @@ class SlideFactory:
 
         theme = self.slide_styler.get_theme_config(template_type)
 
-        # Add title
         self._add_slide_title(
             slide, slide_data.get("title", "").upper(), prs.slide_width, theme
         )
@@ -139,6 +137,7 @@ class SlideFactory:
             prs.slide_width - Inches(0.6),  # width
             prs.slide_height - Inches(2.0),  # height: minimal bottom space
         )
+        content_shape.line.fill.background()  # no border
         text_frame = content_shape.text_frame
         text_frame.word_wrap = True
         text_frame.clear()
@@ -188,13 +187,11 @@ class SlideFactory:
         theme = self.slide_styler.get_theme_config(template_type)
         slide_width = prs.slide_width
 
-        # Add title
         title_height = self._add_slide_title(
-            slide, slide_data.get("title", ""), slide_width, theme
+            slide, slide_data.get("title", "").upper(), slide_width, theme
         )
 
-        # Add table
-        table_data=slide_data.get("table",{}) 
+        table_data = slide_data.get("table", {})
         headers = table_data.get("headers", [])
         rows_data = table_data.get("rows", [])
 
@@ -216,9 +213,8 @@ class SlideFactory:
         theme = self.slide_styler.get_theme_config(template_type)
         slide_width = prs.slide_width
 
-        # Add title
         title_height = self._add_slide_title(
-            slide, slide_data.get("title", ""), slide_width, theme
+            slide, slide_data.get("title", "").upper(), slide_width, theme
         )
 
         # Add content
@@ -226,6 +222,7 @@ class SlideFactory:
         content_shape = slide.shapes.add_textbox(
             Inches(1.5), content_top, Inches(10), Inches(4.5)
         )
+        content_shape.line.fill.background()  # no border
         content_frame = content_shape.text_frame
         content_frame.clear()
 
@@ -247,14 +244,15 @@ class SlideFactory:
         width = slide_width
         left = margin_side
 
-        # Add background rectangle shape
+        # Add background rectangle shape (no border)
         bg_shape = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, left, top, width, height)
         bg_shape.fill.solid()
         bg_shape.fill.fore_color.rgb = theme["title_bg_color"]
         bg_shape.line.fill.background()  # No border
 
-        # Add textbox on top of the rectangle for the title text
+        # Add textbox on top of the rectangle for the title text (no border)
         title_shape = slide.shapes.add_textbox(left, top, width, height)
+        title_shape.line.fill.background()  # no border
         title_frame = title_shape.text_frame
         title_frame.clear()
         title_frame.vertical_anchor = MSO_ANCHOR.MIDDLE
@@ -268,7 +266,7 @@ class SlideFactory:
         p = title_frame.paragraphs[0]
         p.alignment = PP_ALIGN.CENTER
         run = p.add_run()
-        run.text = title_text
+        run.text = title_text  # Already uppercased when passed
         run.font.size = Pt(36)
         run.font.bold = True
         run.font.color.rgb = theme["title_text_color"]
@@ -282,7 +280,7 @@ class SlideFactory:
         title_height: Inches,
         theme: Dict[str, Any],
     ):
-        """Create and style a table with improved color contrast and harmonious color combinations"""
+        """Create and style a table with improved color contrast, harmonious color combinations, and no borders"""
         rows = len(rows_data) + 1  # +1 for headers
         cols = len(headers)
 
@@ -295,11 +293,9 @@ class SlideFactory:
         if theme["is_dark"]:
             # Dark theme colors - harmoniously darker shades for rows and clear contrast for header
             header_color = theme["title_bg_color"]
-            text_color = RGBColor(
-                255, 255, 255
-            )  # White text for clarity on dark background
+            text_color = RGBColor(255, 255, 255)  # White text for clarity on dark background
 
-            # Extract background RGB channels safely without .rgb attribute
+            # Extract background RGB channels safely
             bg_r, bg_g, bg_b = theme["background_color"]
 
             # Create two distinct darker row colors by subtracting different amounts
@@ -317,10 +313,10 @@ class SlideFactory:
             row1_color = RGBColor(255, 255, 255)  # White for odd rows
             row2_color = RGBColor(235, 235, 235)  # Soft light gray for even rows
 
-        # Style headers
+        # Style headers (convert to uppercase)
         for j, header in enumerate(headers):
             cell = table.cell(0, j)
-            cell.text = header
+            cell.text = header.upper()  # Uppercase headers
             cell.fill.solid()
             cell.fill.fore_color.rgb = header_color
 
@@ -328,7 +324,7 @@ class SlideFactory:
                 paragraph.font.bold = True
                 paragraph.font.size = Pt(22)
                 paragraph.alignment = PP_ALIGN.CENTER
-                paragraph.font.color.rgb = text_color
+                paragraph.font.color.rgb = RGBColor(255, 255, 255) 
 
         # Style and populate data rows
         for i, row_data in enumerate(rows_data):

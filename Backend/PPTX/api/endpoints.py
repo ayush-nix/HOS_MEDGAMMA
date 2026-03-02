@@ -286,14 +286,14 @@ async def create_pptx(
         TemplateType.TEMPLATE_1, description="Presentation template"
     ),
     logo_1: UploadFile = File(None, description="First logo file (default: logo1.jpg)"),
-    logo1_position: LogoPosition1 = Form(
-        LogoPosition1.TOP_LEFT, description="First logo position"
+    logo1_position: Optional[LogoPosition1] = Form(
+        None, description="First logo position"
     ),
     logo_2: UploadFile = File(
         None, description="Second logo file (default: logo2.png)"
     ),
-    logo2_position: LogoPosition2 = Form(
-        LogoPosition2.TOP_RIGHT, description="Second logo position"
+    logo2_position: Optional[LogoPosition2] = Form(
+        None, description="Second logo position"
     ),
     watermark: Optional[str] = Form(None, description="Watermark text"),
     background_tasks: BackgroundTasks = BackgroundTasks,
@@ -331,31 +331,28 @@ async def create_pptx(
                 {
                     "slide": len(slides_data),
                     "type": "title",
-                    "title": "Thank You for Your Time!",
-                    "subtitle": "Questions?",
+                    "title": "Jai Hind",
+                    "subtitle": "",
                 }
             )
-        # Get logo files and set default positions for default logos
-        logo_1_file = await _get_logo_file(logo_1, DEFAULT_LOGO1_PATH)
-        logo_2_file = await _get_logo_file(logo_2, DEFAULT_LOGO2_PATH)
 
-        # Set default positions if using default logos and position is NONE
-        if (
-            logo_1_file
-            and logo_1_file != logo_1
-            and logo1_position == LogoPosition1.NONE
-        ):
-            logo1_position = LogoPosition1.TOP_LEFT
-        if (
-            logo_2_file
-            and logo_2_file != logo_2
-            and logo2_position == LogoPosition2.NONE
-        ):
-            logo2_position = LogoPosition2.TOP_RIGHT
+        logo1_position = logo1_position or LogoPosition1.NONE
+        logo2_position = logo2_position or LogoPosition2.NONE
 
-        # Create logo settings if either logo is present
+        logo_1_file = None
+        logo_2_file = None
+
+        if logo1_position != LogoPosition1.NONE:
+            logo_1_file = await _get_logo_file(logo_1, DEFAULT_LOGO1_PATH)
+
+        if logo2_position != LogoPosition2.NONE:
+            logo_2_file = await _get_logo_file(logo_2, DEFAULT_LOGO2_PATH)
+
         logo_settings = None
-        if (logo_1_file and logo1_position != LogoPosition1.NONE) or (
+
+        if (
+            logo_1_file and logo1_position != LogoPosition1.NONE
+        ) or (
             logo_2_file and logo2_position != LogoPosition2.NONE
         ):
             logo_settings = LogoSettings(

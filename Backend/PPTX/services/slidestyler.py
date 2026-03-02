@@ -15,7 +15,7 @@ class SlideStyler:
                 "background_color": RGBColor(249, 249, 249),
                 "text_color": RGBColor(0, 0, 0),
                 "title_text_color": RGBColor(225, 225, 84),  # Yellow
-                "title_bg_color": RGBColor(176, 35, 23),  # Red
+                "title_bg_color":RGBColor(190, 0, 0),  #(176, 35, 23),  # Red
                 "accent_color": RGBColor(225, 0, 0),
                 "font_name": "Calibri",
                 "is_dark": False,
@@ -175,71 +175,75 @@ class SlideStyler:
     def _apply_template_1_decorations(self, slide, theme):
         """Clean Professional Light: Subtle Border + Blue Title"""
         # Add thin border
-        border = slide.shapes.add_shape(
-            MSO_SHAPE.RECTANGLE, Inches(0.05), Inches(0.05), Inches(13.23), Inches(7.4)
-        )
-        border.fill.background()
-        border.line.color.rgb = RGBColor(220, 220, 220)
-        border.line.width = Pt(0.5)
+        # border = slide.shapes.add_shape(
+        #     MSO_SHAPE.RECTANGLE, Inches(0.05), Inches(0.05), Inches(13.23), Inches(7.4)
+        # )
+        # border.fill.background()
+        # border.line.color.rgb = RGBColor(220, 220, 220)
+        # border.line.width = Pt(0.5)
 
-        # Add bottom accent stripe
-        accent = slide.shapes.add_shape(
-            MSO_SHAPE.RECTANGLE, Inches(0), Inches(7.3), Inches(13.33), Inches(0.1)
-        )
-        accent.fill.solid()
-        accent.fill.fore_color.rgb = theme["accent_color"]
-        accent.line.fill.background()
+        # # Add bottom accent stripe
+        # accent = slide.shapes.add_shape(
+        #     MSO_SHAPE.RECTANGLE, Inches(0), Inches(7.3), Inches(13.33), Inches(0.1)
+        # )
+        # accent.fill.solid()
+        # accent.fill.fore_color.rgb = theme["accent_color"]
+        # accent.line.fill.background()
+        pass
 
     def _apply_template_2_decorations(self, slide, theme):
         """Warm Corporate: Beige Base + Side Accent"""
         # Add vertical accent strip on left
-        accent = slide.shapes.add_shape(
-            MSO_SHAPE.RECTANGLE, Inches(0), Inches(0), Inches(0.3), Inches(7.5)
-        )
-        accent.fill.solid()
-        accent.fill.fore_color.rgb = theme["accent_color"]
-        accent.line.fill.background()
+        # accent = slide.shapes.add_shape(
+        #     MSO_SHAPE.RECTANGLE, Inches(0), Inches(0), Inches(0.3), Inches(7.5)
+        # )
+        # accent.fill.solid()
+        # accent.fill.fore_color.rgb = theme["accent_color"]
+        # accent.line.fill.background()
+        pass
 
     def _apply_template_3_decorations(self, slide, theme):
         """Fresh Mint: Mint Tone + Top Line"""
         # Add top accent line
-        accent = slide.shapes.add_shape(
-            MSO_SHAPE.RECTANGLE, Inches(0), Inches(0), Inches(13.33), Inches(0.1)
-        )
-        accent.fill.solid()
-        accent.fill.fore_color.rgb = theme["accent_color"]
-        accent.line.fill.background()
+        # accent = slide.shapes.add_shape(
+        #     MSO_SHAPE.RECTANGLE, Inches(0), Inches(0), Inches(13.33), Inches(0.1)
+        # )
+        # accent.fill.solid()
+        # accent.fill.fore_color.rgb = theme["accent_color"]
+        # accent.line.fill.background()
 
-        # Add soft bottom shadow
-        shadow = slide.shapes.add_shape(
-            MSO_SHAPE.RECTANGLE, Inches(0.5), Inches(7.4), Inches(12.33), Inches(0.05)
-        )
-        shadow.fill.solid()
-        shadow.fill.fore_color.rgb = RGBColor(200, 200, 200)
-        shadow.line.fill.background()
+        # # Add soft bottom shadow
+        # shadow = slide.shapes.add_shape(
+        #     MSO_SHAPE.RECTANGLE, Inches(0.5), Inches(7.4), Inches(12.33), Inches(0.05)
+        # )
+        # shadow.fill.solid()
+        # shadow.fill.fore_color.rgb = RGBColor(200, 200, 200)
+        # shadow.line.fill.background()
+        pass
 
     def _apply_template_4_decorations(self, slide, theme):
         """Army Camouflage: Military Style Border"""
         # Add thick military-style border
-        border = slide.shapes.add_shape(
-            MSO_SHAPE.RECTANGLE, Inches(0.1), Inches(0.1), Inches(13.13), Inches(7.3)
-        )
-        border.fill.background()
-        border.line.color.rgb = theme["accent_color"]
-        border.line.width = Pt(2)
+        # border = slide.shapes.add_shape(
+        #     MSO_SHAPE.RECTANGLE, Inches(0.1), Inches(0.1), Inches(13.13), Inches(7.3)
+        # )
+        # border.fill.background()
+        # border.line.color.rgb = theme["accent_color"]
+        # border.line.width = Pt(2)
 
-        # Add corner accents
-        for corner in [(0.2, 0.2), (12.8, 0.2), (0.2, 7.0), (12.8, 7.0)]:
-            corner_accent = slide.shapes.add_shape(
-                MSO_SHAPE.RECTANGLE,
-                Inches(corner[0]),
-                Inches(corner[1]),
-                Inches(0.3),
-                Inches(0.3),
-            )
-            corner_accent.fill.solid()
-            corner_accent.fill.fore_color.rgb = theme["accent_color"]
-            corner_accent.line.fill.background()
+        # # Add corner accents
+        # for corner in [(0.2, 0.2), (12.8, 0.2), (0.2, 7.0), (12.8, 7.0)]:
+        #     corner_accent = slide.shapes.add_shape(
+        #         MSO_SHAPE.RECTANGLE,
+        #         Inches(corner[0]),
+        #         Inches(corner[1]),
+        #         Inches(0.3),
+        #         Inches(0.3),
+        #     )
+        #     corner_accent.fill.solid()
+        #     corner_accent.fill.fore_color.rgb = theme["accent_color"]
+        #     corner_accent.line.fill.background()
+        pass
 
     def _apply_template_5_decorations(self, slide, theme):
         """Desert Tactical: Sand Dune Effect"""

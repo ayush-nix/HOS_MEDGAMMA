@@ -186,7 +186,7 @@ class LogoManager:
                 (self.slide_width - width) / 2,
                 (self.slide_height - height) / 2 + 1.5,
             ),
-            LogoPosition1.mid_left: (margin, (self.slide_height - height) / 2 - 0.75),
+            LogoPosition1.mid_left: (margin, (self.slide_height - height) / 2 +0.25),
         }
         return position_map.get(position, (margin, margin))
 
@@ -198,7 +198,7 @@ class LogoManager:
             LogoPosition2.TOP_RIGHT: (self.slide_width - width - margin, margin),
             LogoPosition2.mid_right: (
                 self.slide_width - width - margin,
-                (self.slide_height - height) / 2 - 0.75,
+                (self.slide_height - height) / 2+0.25,
             ),
         }
         return position_map.get(position, (self.slide_width - width - margin, margin))
