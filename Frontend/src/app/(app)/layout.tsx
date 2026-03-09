@@ -8,12 +8,35 @@ import { useEffect } from 'react';
 import { connectLogoutWebSocket, disconnectLogoutWebSocket } from '@/Hooks/useLogoutWebsocket';
 import { useUserStore } from '@/lib/stores/userStore';
 import { useRouter } from 'next/navigation';
+import axios from 'axios';
 
 export default function Layout({ children }: { children: React.ReactNode }) {
   const { isCollapsed } = useSidebar();
   const { isAuthenticated, isLoading } = useAuth();
   const { id } = useUserStore();
   const router = useRouter()
+
+  // Global interceptor: any axios response with 503 + maintenance_mode=true
+  // immediately redirects the user to /maintenance without requiring a page refresh.
+  useEffect(() => {
+    const interceptorId = axios.interceptors.response.use(
+      (response) => response,
+      (error) => {
+        if (
+          axios.isAxiosError(error) &&
+          error.response?.status === 503 &&
+          error.response?.data?.maintenance_mode === true
+        ) {
+          router.push('/maintenance');
+        }
+        return Promise.reject(error);
+      }
+    );
+
+    return () => {
+      axios.interceptors.response.eject(interceptorId);
+    };
+  }, [router]);
 
   useEffect(()=> {
    if (isAuthenticated && id) {

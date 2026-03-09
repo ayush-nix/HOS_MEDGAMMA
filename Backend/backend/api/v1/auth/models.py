@@ -34,6 +34,16 @@ class LoginEvent(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False, index=True)    
 
 
+class SystemSettings(Base):
+    __tablename__ = "system_settings"
+
+    key = Column(String, primary_key=True, index=True)
+    value = Column(Text, nullable=False, default="false")
+    message = Column(Text, nullable=True)
+    updated_by = Column(String, ForeignKey("users.id"), nullable=True)
+    updated_at = Column(DateTime(timezone=True), nullable=True)
+
+
 class Feedback(Base):
     __tablename__ = "feedback"
     

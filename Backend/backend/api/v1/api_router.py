@@ -1,5 +1,5 @@
 from fastapi import APIRouter
-from api.v1.auth import auth
+from api.v1.auth import auth, maintenance
 from api.v1.endpoints import (
     multi_language_translation,
     speech_to_text,
@@ -18,6 +18,7 @@ from api.v1.endpoints import (
 
 api_router = APIRouter()
 api_router.include_router(auth.router, tags=["auth"])
+api_router.include_router(maintenance.router, tags=["maintenance"])
 # api_router.include_router(speech_to_text.router, tags=["proxy_speech_to_text"])
 # api_router.include_router(text_to_speech.router, tags=["proxy_text_to_speech"])
 # api_router.include_router(

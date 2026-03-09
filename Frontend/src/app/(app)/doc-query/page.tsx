@@ -209,11 +209,12 @@ const DocumentQuery = () => {
               synopsisResponse.data?.result?.context
                 ?.map((item: ContextItem) => {
                   const source = item.metadata?.source || '';
+                  const pageNum = item.metadata?.page;
                   const page =
-                    item.metadata?.page !== undefined ? ` (page ${item.metadata.page})` : '';
-                  return source.split('/').pop() + page; // Get filename from path + page info
+                    pageNum !== undefined && pageNum > 0 ? ` (page ${pageNum})` : '';
+                  return source.split('/').pop() + page;
                 })
-                .filter((source: string) => source && source !== ' (page undefined)') || [];
+                .filter((source: string) => Boolean(source)) || [];
 
             // Add synopsis as the first message in chat history
             const synopsisMessage: ChatMessage = {
@@ -329,10 +330,12 @@ const DocumentQuery = () => {
         response.data?.result?.context
           ?.map((item: ContextItem) => {
             const source = item.metadata?.source || '';
-            const page = item.metadata?.page !== undefined ? ` (page ${item.metadata.page})` : '';
-            return source.split('/').pop() + page; // Get filename from path + page info
+            const pageNum = item.metadata?.page;
+            const page =
+              pageNum !== undefined && pageNum > 0 ? ` (page ${pageNum})` : '';
+            return source.split('/').pop() + page;
           })
-          .filter((source: string) => source && source !== ' (page undefined)') || [];
+          .filter((source: string) => Boolean(source)) || [];
 
       const answerMessage: ChatMessage = {
         id: (Date.now() + 1).toString(),

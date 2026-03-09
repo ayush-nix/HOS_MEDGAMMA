@@ -204,8 +204,8 @@ const DocumentPreview: React.FC<DocumentPreviewProps> = ({ selectedFile, onClose
                       +
                     </button>
                   </div>
-               <ScrollArea className="h-full">
-                    <div className="mx-auto max-w-4xl py-4 h-[calc(100vh-16rem)] min-h-[60vh] overflow-y-auto text-black">
+               <div className="h-[calc(100vh-16rem)] min-h-[60vh] overflow-y-auto overflow-x-auto custom-scrollbar">
+                    <div className="py-4 w-fit mx-auto text-black">
                       <Document
                         file={pdfUrl}
                         onLoadSuccess={({ numPages: n }) => setNumPages(n)}
@@ -230,7 +230,7 @@ const DocumentPreview: React.FC<DocumentPreviewProps> = ({ selectedFile, onClose
                         ))}
                       </Document>
                     </div>
-                  </ScrollArea>
+                  </div>
                 </div>
               ) : (
                 <div className="text-center max-w-md">

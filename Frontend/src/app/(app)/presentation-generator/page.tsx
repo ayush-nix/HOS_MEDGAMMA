@@ -40,10 +40,10 @@ const PresentationGenerator = () => {
   const getErrorMessage = (error: unknown, fallback: string) => {
     if (!axios.isAxiosError(error)) return fallback;
     const { status, data } = error.response || {};
-    const detail = (data as any)?.detail;
+    const detail = (data as { detail?: string | Array<{ msg?: string } | string> })?.detail;
     const parts = Array.isArray(detail)
-      ? detail.map((d: any) => (typeof d === 'string' ? d : d?.msg))
-      : [typeof detail === 'string' ? detail : detail?.msg];
+      ? detail.map((d: string | { msg?: string }) => (typeof d === 'string' ? d : d?.msg))
+      : [typeof detail === 'string' ? detail : undefined];
     const msg = (parts.find(Boolean) as string | undefined)?.trim();
     if (!msg) return fallback;
     return status === 422 && msg.toLowerCase().includes('at least 3 characters')

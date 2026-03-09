@@ -20,7 +20,7 @@ services:
       POSTGRES_CONNECTION_STRING: ${POSTGRES_CONNECTION_STRING}
     depends_on:
       - mongodb
-      - postgres
+      - pgbouncer
       - redis
 
   # text_to_speech:
@@ -232,7 +232,7 @@ services:
     #   dockerfile: Dockerfile
     container_name: encoder
     expose:
-      - "8015:8015"
+      - "8015"
     networks:
       - ai-network
 
@@ -296,7 +296,7 @@ services:
       - backend
       - redis
       - mongodb
-      - postgres
+      - pgbouncer
     env_file:
       - .env
     networks:
@@ -335,7 +335,7 @@ services:
       - backend
       - redis
       - mongodb
-      - postgres
+      - pgbouncer
     env_file:
       - .env
     networks:
@@ -397,10 +397,24 @@ services:
     expose:
       - "9000"
     depends_on:
-      - postgres
+      - pgbouncer
     volumes:
       - ./Backend/logger:/app
     restart: always
+    networks:
+      - ai-network
+  
+  pgbouncer:
+    image: edoburu/pgbouncer:latest
+    container_name: pgbouncer
+    restart: always
+    volumes:
+      - ./pgbouncer-config/pgbouncer.ini:/etc/pgbouncer/pgbouncer.ini:ro
+      - ./pgbouncer-config/userlist.txt:/etc/pgbouncer/userlist.txt:ro
+    expose:
+      - "6432"                   
+    depends_on:
+      - postgres
     networks:
       - ai-network
 
@@ -412,5 +426,6 @@ volumes:
   postgres_data:
   mongodb_data:
     name: mongodb_data
+    external: true
   voice-storage:
   output-storage:

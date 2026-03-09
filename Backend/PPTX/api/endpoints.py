@@ -87,7 +87,7 @@ def _cleanup_temp_files(file_paths: List[str]):
 
 @router.post("/generate-content")
 async def generate_content_form(
-    topic: str = Form(..., min_length=3, description="Presentation topic"),
+    topic: str = Form(..., min_length=2, description="Presentation topic"),
     num_slides: int = Form(10, ge=1, le=20, description="Number of slides"),
     files: List[UploadFile] = File(
         default=[], description="Optional document files (PDF, DOCX, TXT)"
@@ -158,8 +158,8 @@ async def generate_content_form(
 @router.post("/regenerate-slide")
 async def regenerate_slide_form(
     slide_number: int = Form(..., ge=1, description="Slide number to regenerate"),
-    slide_title: str = Form(..., min_length=1, description="Current slide title"),
-    topic: str = Form(..., min_length=3, description="Presentation topic"),
+    slide_title: str = Form(..., min_length=2, description="Current slide title"),
+    topic: str = Form(..., min_length=2, description="Presentation topic"),
     files: List[UploadFile] = File(default=[], description="Optional document files"),
     current_slide: Optional[str] = Form(
         None, description="JSON string of current slide content"
@@ -279,7 +279,7 @@ async def _get_logo_file(
 
 @router.post("/create-pptx")
 async def create_pptx(
-    heading: str = Form(..., min_length=3, description="Presentation heading"),
+    heading: str = Form(..., min_length=2, description="Presentation heading"),
     subheading: Optional[str] = Form(None, description="Optional subheading"),
     slides: str = Form(..., description="JSON string of slides data"),
     template: TemplateType = Form(

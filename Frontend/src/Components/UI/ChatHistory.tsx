@@ -140,7 +140,7 @@ const ChatHistory: React.FC<ChatHistoryProps> = ({
                             <Badge
                               key={`parsed-${index}`}
                               variant="outline"
-                              className="text-xs mr-1 mb-1 font-normal block w-fit cursor-pointer hover:bg-muted/50 max-w-60 truncate"
+                              className="text-xs mr-1 mb-1 font-normal block w-fit cursor-pointer hover:bg-muted/50 max-w-96 truncate"
                               onClick={() => onSourceClick && onSourceClick(source)}
                               title={source}
                             >
@@ -201,7 +201,7 @@ const ChatHistory: React.FC<ChatHistoryProps> = ({
             <div className="flex items-center justify-between mt-2">
               <p
                 className={`text-xs ${
-                  message.type === 'question' ? 'text-black/70' : 'text-muted-foreground'
+                  message.type === 'question' ? 'text-foreground/60' : 'text-muted-foreground'
                 }`}
               >
                 {message.timestamp.toLocaleTimeString([], {

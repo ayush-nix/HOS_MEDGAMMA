@@ -13,7 +13,18 @@ SyncSessionLocal = None
 
 if DATABASE_URL: 
     # Async engine for FastAPI endpoints
-    engine = create_async_engine(DATABASE_URL, echo=True, pool_size=70, max_overflow=30, pool_timeout=30)
+    engine = create_async_engine(
+        DATABASE_URL,
+        echo=False,                    
+        pool_size=20,                   
+        max_overflow=10,
+        pool_timeout=30,
+        pool_pre_ping=True,             
+        connect_args={
+            "prepared_statement_cache_size": 0,
+            "statement_cache_size": 0,
+        }
+    )
 
     SessionLocal = sessionmaker(
         bind=engine,
@@ -25,8 +36,17 @@ if DATABASE_URL:
     
     # Sync engine for Celery tasks
     sync_database_url = DATABASE_URL.replace("postgresql+asyncpg://", "postgresql://")
-    sync_engine = create_engine(sync_database_url, echo=True)
-    
+    sync_engine = create_engine(
+        sync_database_url,
+        echo=False,                     
+        pool_size=15,                  
+        max_overflow=10,
+        pool_pre_ping=True,
+        connect_args={
+            "prepare_threshold": None,
+        }
+    )
+
     SyncSessionLocal = sessionmaker(
         bind=sync_engine,
         class_=Session,

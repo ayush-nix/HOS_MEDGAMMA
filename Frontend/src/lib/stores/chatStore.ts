@@ -117,7 +117,7 @@ export const useChatStore = create<ChatState>()(
         set((state) => ({
           currentSession: newSession,
           currentSessionId: newSession.id,
-          chatSessions: state.chatSessions,
+          chatSessions: [...state.chatSessions, newSession],
           selectedModel: model,
           chatId: newSession.id,
         }));

@@ -148,4 +148,8 @@ export const getMyFeedback = '/api/backend/feedback/my-feedback'
 export const downloadAttachment = (feedbackId: number, storedFilename: string) => `/api/backend/feedback/${feedbackId}/attachments/${storedFilename}`
 
 // Helpbook
-export const downloadHelpbook = "/api/backend/helpbook/download"; 
+export const downloadHelpbook = "/api/backend/helpbook/download";
+
+// Maintenance mode
+export const maintenanceStatus = "/api/v1/auth/maintenance/status";
+export const maintenanceConfigure = "/api/v1/auth/maintenance/configure";

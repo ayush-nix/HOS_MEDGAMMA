@@ -63,17 +63,26 @@ const iconMap: Record<string, LucideIcon> = {
   MessageCircle,
 };
 
+// Video load timeout (seconds) before reporting failure
+const VIDEO_LOAD_TIMEOUT_MS = 1000;
+
 // Memoized Video Background Component
 const VideoBackground = memo(function VideoBackground({
   isVisible,
   videoSrc,
+  onLoadTimeout,
+  cardIndex,
 }: {
   isVisible: boolean;
   videoSrc: string;
+  onLoadTimeout?: (cardIndex: number) => void;
+  cardIndex?: number;
 }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const playPromiseRef = useRef<Promise<void> | null>(null);
+  const timeoutRef = useRef<NodeJS.Timeout | null>(null);
   const [shouldLoad, setShouldLoad] = useState(false);
+  const [timedOut, setTimedOut] = useState(false);
 
   useEffect(() => {
     if (isVisible && !shouldLoad) {
@@ -86,14 +95,35 @@ const VideoBackground = memo(function VideoBackground({
     const video = videoRef.current;
     if (!video) return;
 
+    const clearTimer = () => {
+      if (timeoutRef.current) {
+        clearTimeout(timeoutRef.current);
+        timeoutRef.current = null;
+      }
+    };
+
+    const markTimedOut = () => {
+      setTimedOut(true);
+      clearTimer();
+      if (onLoadTimeout && typeof cardIndex === 'number') {
+        onLoadTimeout(cardIndex);
+      }
+    };
+
+    const handleLoadStart = () => {
+      clearTimer();
+      timeoutRef.current = setTimeout(() => {
+        if (video.readyState < 3) markTimedOut();
+      }, VIDEO_LOAD_TIMEOUT_MS);
+    };
+
+    const handleCanPlay = () => clearTimer();
+    const handleError = () => markTimedOut();
+
     const handleVideoPlayback = async () => {
-      if (isVisible) {
+      if (isVisible && !timedOut) {
         if (playPromiseRef.current) {
-          try {
-            await playPromiseRef.current;
-          } catch {
-            /* ignore */
-          }
+          try { await playPromiseRef.current; } catch { /* ignore */ }
         }
         try {
           playPromiseRef.current = video.play();
@@ -108,9 +138,7 @@ const VideoBackground = memo(function VideoBackground({
             await playPromiseRef.current;
             video.pause();
             video.currentTime = 0;
-          } catch {
-            /* ignore */
-          }
+          } catch { /* ignore */ }
           playPromiseRef.current = null;
         } else {
           video.pause();
@@ -118,8 +146,28 @@ const VideoBackground = memo(function VideoBackground({
         }
       }
     };
+
+    video.addEventListener('loadstart', handleLoadStart);
+    video.addEventListener('canplay', handleCanPlay);
+    video.addEventListener('error', handleError);
     void handleVideoPlayback();
-  }, [isVisible, videoSrc, shouldLoad]);
+
+    return () => {
+      video.removeEventListener('loadstart', handleLoadStart);
+      video.removeEventListener('canplay', handleCanPlay);
+      video.removeEventListener('error', handleError);
+      clearTimer();
+    };
+  }, [isVisible, videoSrc, shouldLoad, timedOut, onLoadTimeout, cardIndex]);
+
+  if (timedOut) {
+    return (
+      <div className="absolute inset-0 overflow-hidden rounded-lg pointer-events-none z-0">
+        <div className="w-full h-full bg-gradient-to-br from-army-olive/20 to-army-forest/30" />
+        <div className="absolute inset-0 bg-black/30" />
+      </div>
+    );
+  }
 
   return (
     <div className="absolute inset-0 overflow-hidden rounded-lg pointer-events-none z-0">
@@ -419,12 +467,28 @@ const Dashboard = () => {
   const [isSubadmin, setIsSubadmin] = useState<boolean>(false);
   const [messages, setMessages] = useState<{ id: string; text: string }[]>([]);
   const [showMessagesModal, setShowMessagesModal] = useState(false);
+  const [videoFailCount, setVideoFailCount] = useState(0);
+  const [showFallbackBanner, setShowFallbackBanner] = useState(false);
   const toolsPerPage = 6;
 
   const cardRefs = useRef<(HTMLDivElement | null)[]>([]);
   const bannerRef = useRef<HTMLDivElement>(null);
   const { role, id: userId } = useUserStore();
   const router = useRouter();
+
+  const videoFailThreshold = 2; // switch after this many videos fail
+
+  const handleVideoLoadTimeout = useCallback(() => {
+    setVideoFailCount(prev => {
+      const next = prev + 1;
+      if (next >= videoFailThreshold) {
+        setViewMode("list");
+        setShowFallbackBanner(true);
+        setTimeout(() => setShowFallbackBanner(false), 6000);
+      }
+      return next;
+    });
+  }, [videoFailThreshold]);
 
   // Handle Jigyasa Knowledge App click
   const handleJigyasaClick = async () => {
@@ -550,7 +614,6 @@ const Dashboard = () => {
   }
   checkSubadminStatus()
   }, [role])
-
 
   const tools = useMemo(() => createTools(role, isSubadmin), [role, isSubadmin]);
 
@@ -708,6 +771,22 @@ const Dashboard = () => {
         />
 
         <div className="space-y-4">
+          {/* Fallback notification when videos took too long */}
+          {showFallbackBanner && (
+            <div className="flex items-center justify-center gap-3 px-4 py-2.5 rounded-lg bg-amber-500/15 dark:bg-amber-400/20 border border-amber-500/30 text-sm text-amber-800 dark:text-amber-200 dash-fade-in">
+              <span>Switched to list view — videos were taking too long to load.</span>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => { setViewMode("grid"); setVideoFailCount(0); setShowFallbackBanner(false); }}
+                className="text-xs h-7 px-3 border-amber-500/40 text-amber-800 dark:text-amber-200"
+              >
+                Retry Grid View
+              </Button>
+              <button onClick={() => setShowFallbackBanner(false)} className="text-amber-600 dark:text-amber-400 hover:opacity-70 text-lg leading-none">&times;</button>
+            </div>
+          )}
+
           {/* Flash Updates Banner */}
           {messages.length > 0 && (
             <div className="w-full flex justify-center relative" ref={bannerRef}>
@@ -876,7 +955,6 @@ const Dashboard = () => {
                 )}
 
                  <div className="flex items-center gap-3">
-                 
                   <div className="flex items-center gap-1 bg-muted/50 dark:bg-army-olive/20 p-1 rounded-lg">
                    {/* Search bar is here now */}
                    <div className="flex justify-center dash-fade-up">
@@ -895,7 +973,7 @@ const Dashboard = () => {
                     <Button
                       variant={viewMode === "grid" ? "default" : "ghost"}
                       size="sm"
-                      onClick={() => setViewMode("grid")}
+                      onClick={() => { setViewMode("grid"); setVideoFailCount(0); setShowFallbackBanner(false); }}
                       className={`h-8 w-8 p-0 ${viewMode === "grid" ? "dark:text-black" : ""}`}
                       title="Grid View"
                     >
@@ -986,6 +1064,8 @@ const Dashboard = () => {
                           <VideoBackground
                             isVisible={visibleVideos[globalIndex] ?? false}
                             videoSrc={tool.videoSrc}
+                            onLoadTimeout={handleVideoLoadTimeout}
+                            cardIndex={globalIndex}
                           />
                           <div className="absolute top-0 left-0 w-full h-1 rank-stripes opacity-60 z-10" />
 

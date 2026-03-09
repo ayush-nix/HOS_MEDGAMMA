@@ -1,6 +1,9 @@
 from fastapi_offline import FastAPIOffline
 from contextlib import asynccontextmanager
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.requests import Request as StarletteRequest
+from starlette.responses import JSONResponse as StarletteJSONResponse
 import logging
 from datetime import datetime, timedelta, timezone
 
@@ -12,7 +15,7 @@ from db.session import engine, Base
 
 from fastapi import HTTPException, Form
 from fastapi.responses import FileResponse
-from fastapi.middleware.cors import CORSMiddleware
+from jose import jwt, JWTError
 import os
 
 LOG_FORMAT = "%(asctime)s | %(levelname)s | %(name)s | %(message)s"
@@ -40,6 +43,71 @@ def configure_ist_logging():
 configure_ist_logging()
 logger = logging.getLogger(__name__)
 
+# Paths that are always allowed through even during maintenance
+_MAINTENANCE_EXEMPT_PREFIXES = (
+    "/api/v1/auth/maintenance/status",
+    "/api/v1/auth/login",
+    "/api/v1/auth/me",
+    "/api/v1/auth/refresh",
+    "/api/v1/auth/logout",
+    "/api/v1/auth/iam/",
+    "/api/v1/auth/ws/",
+    "/iam/login",
+    "/iam/logout",
+    "/docs",
+    "/redoc",
+    "/openapi.json",
+)
+
+CORS_ORIGINS = ["http://localhost:3000", "http://127.0.0.1:3000", "https://iam2.army.mil", "https://ekam.army.mil"]
+
+
+class MaintenanceModeMiddleware(BaseHTTPMiddleware):
+    """
+    Blocks all non-admin API requests when maintenance mode is active.
+    Uses the in-memory cache from the maintenance module — zero DB overhead.
+    Admin identity is verified by decoding the JWT cookie locally.
+    """
+
+    async def dispatch(self, request: StarletteRequest, call_next):
+        from api.v1.auth.maintenance import is_maintenance_enabled
+
+        if not is_maintenance_enabled():
+            return await call_next(request)
+
+        path = request.url.path
+
+        if any(path.startswith(p) for p in _MAINTENANCE_EXEMPT_PREFIXES):
+            return await call_next(request)
+
+        token = request.cookies.get("access_token")
+        if token:
+            try:
+                payload = jwt.decode(
+                    token,
+                    settings.SECRET_KEY,
+                    algorithms=[settings.ALGORITHM],
+                )
+                if payload.get("role") == "admin":
+                    return await call_next(request)
+            except JWTError:
+                pass
+
+        origin = request.headers.get("origin", "")
+        cors_origin = origin if origin in CORS_ORIGINS else CORS_ORIGINS[0]
+        return StarletteJSONResponse(
+            status_code=503,
+            content={
+                "detail": "Service temporarily unavailable. Maintenance in progress.",
+                "maintenance_mode": True,
+            },
+            headers={
+                "Access-Control-Allow-Origin": cors_origin,
+                "Access-Control-Allow-Credentials": "true",
+            },
+        )
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPIOffline):
     # PostgreSQL: Create tables
@@ -49,6 +117,15 @@ async def lifespan(app: FastAPIOffline):
             logger.info("PostgreSQL tables created")
     except Exception as e:
         logger.exception("PostgreSQL init failed", extra={"error": str(e)})
+
+    # Load maintenance mode from DB into in-memory cache
+    try:
+        from api.v1.auth.maintenance import load_maintenance_state_from_db
+        from sqlalchemy.ext.asyncio import AsyncSession
+        async with AsyncSession(engine) as db:
+            await load_maintenance_state_from_db(db)
+    except Exception as e:
+        logger.warning("Maintenance state load skipped", extra={"error": str(e)})
 
     # MongoDB: Connect
     try:
@@ -100,8 +177,8 @@ app = FastAPIOffline(
      lifespan=lifespan
 )
 
-# CORS
-origins = ["http://localhost:3000", "http://127.0.0.1:3000","https://iam2.army.mil"]
+# CORS — added first so it wraps inner; MaintenanceModeMiddleware handles its own CORS headers on 503
+origins = ["http://localhost:3000", "http://127.0.0.1:3000", "https://iam2.army.mil", "https://ekam.army.mil"]
 app.add_middleware(
     CORSMiddleware,
     allow_origins=origins,
@@ -109,6 +186,8 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+app.add_middleware(MaintenanceModeMiddleware)
 
 app.include_router(api_router)
 
