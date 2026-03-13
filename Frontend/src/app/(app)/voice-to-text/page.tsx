@@ -50,7 +50,6 @@ const VoiceToText = () => {
       });
       setTranscribedText(response?.data?.data?.text);
     } catch (error) {
-      console.error("Error uploading file:", error);
     } finally {
       setIsProcessing(false);
     }

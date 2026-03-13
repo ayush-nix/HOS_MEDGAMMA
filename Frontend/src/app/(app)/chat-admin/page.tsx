@@ -60,7 +60,6 @@ const ChatAdmin = () => {
         setUploadedFiles([]);
       }
     } catch (error) {
-      console.error("Error fetching files:", error);
       sessionLoggedOut(error, toast, router);
       setUploadedFiles([]);
     } finally {
@@ -141,7 +140,6 @@ const ChatAdmin = () => {
       const response = await axios.post(chatAdminUpload, formData, {
         withCredentials: true,
       });
-      console.log("Upload response:", response.data);
       setUploadSuccess(true);
       toast({
         title: "Upload Successful",
@@ -159,7 +157,6 @@ const ChatAdmin = () => {
       // Refresh uploaded files list
       await fetchUploadedFiles();
     } catch (error) {
-      console.error("Upload error:", error);
       sessionLoggedOut(error, toast, router);
       toast({
         title: "Upload Failed",
@@ -195,7 +192,6 @@ const ChatAdmin = () => {
       });
       await fetchUploadedFiles();
     } catch (error) {
-      console.error("Error deleting file:", error);
       sessionLoggedOut(error, toast, router);
       toast({
         title: "Delete Failed",
@@ -230,7 +226,6 @@ const ChatAdmin = () => {
         description: `${filename} is being downloaded.`,
       });
     } catch (error) {
-      console.error("Error downloading file:", error);
       sessionLoggedOut(error, toast, router);
       toast({
         title: "Download Failed",

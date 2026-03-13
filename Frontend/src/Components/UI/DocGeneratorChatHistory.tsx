@@ -41,7 +41,6 @@ const DocGeneratorChatHistory: React.FC<DocGeneratorChatHistoryProps> = ({
         setCopiedMessageId(null);
       }, 1000);
     } catch (error) {
-      console.log(error);
       toast({
         title: 'Failed to copy',
         description: 'Could not copy to clipboard',

@@ -167,7 +167,6 @@ const DocumentGenerator = () => {
       }
     } catch {
       // No existing sender info, that's okay
-      console.log('No existing sender info found');
       setIsSenderInfoComplete(false);
       setIsSenderInfoSavedInDB(false);
     }
@@ -213,7 +212,6 @@ const DocumentGenerator = () => {
       checkSenderInfoComplete();
     } catch (error: unknown) {
       const err = error as { response?: { data?: { error?: string } } };
-      console.error('Error saving sender info:', error);
       toast({
         title: 'Error',
         description: err.response?.data?.error || 'Failed to save sender information',
@@ -288,7 +286,6 @@ const DocumentGenerator = () => {
         description: 'Please answer the questions to generate your service letter',
       });
     } catch (error) {
-      console.error('Error starting service letter session:', error);
       toast({
         title: 'Error',
         description: 'Failed to start service letter session',
@@ -331,7 +328,6 @@ const DocumentGenerator = () => {
         description: 'Please answer the questions to generate your SOC document',
       });
     } catch (error) {
-      console.error('Error starting SOC Simple session:', error);
       toast({
         title: 'Error',
         description: 'Failed to start SOC session',
@@ -374,7 +370,6 @@ const DocumentGenerator = () => {
         description: 'Please provide the details to generate your SOC document',
       });
     } catch (error) {
-      console.error('Error starting SOC session:', error);
       toast({
         title: 'Error',
         description: 'Failed to start SOC session',
@@ -478,7 +473,6 @@ const DocumentGenerator = () => {
       setCurrentQuestion('');
     } catch (error) {
       removeChatMessage('service-letter', loadingMessage.id);
-      console.error('Error in service letter chat:', error);
       toast({
         title: 'Error',
         description: 'Failed to process your message',
@@ -545,7 +539,6 @@ const DocumentGenerator = () => {
       setCurrentQuestion('');
     } catch (error) {
       removeChatMessage('soc-simple', loadingMessage.id);
-      console.error('Error in SOC Simple chat:', error);
       toast({
         title: 'Error',
         description: 'Failed to process your message',
@@ -603,7 +596,6 @@ const DocumentGenerator = () => {
         description: 'Your service letter is ready for preview and download',
       });
     } catch (error) {
-      console.error('Error generating service letter:', error);
       toast({
         title: 'Generation Error',
         description: 'Failed to generate service letter',
@@ -652,7 +644,6 @@ const DocumentGenerator = () => {
         description: 'Your SOC document is ready for preview and download',
       });
     } catch (error) {
-      console.error('Error generating SOC Simple document:', error);
       toast({
         title: 'Generation Error',
         description: 'Failed to generate SOC document',
@@ -678,9 +669,6 @@ const DocumentGenerator = () => {
       currentSessionId = Date.now().toString() + Math.random().toString(36).substring(2, 11);
       setSession('soc', currentSessionId);
     }
-
-    console.log('SOC Session ID:', currentSessionId);
-    console.log('User Question:', question);
 
     const questionMessage: ChatMessage = {
       id: Date.now().toString(),
@@ -738,10 +726,6 @@ const DocumentGenerator = () => {
           },
         ],
       });
-
-      console.log('SOC Response received:', response);
-      console.log('Response headers:', response.headers);
-      console.log('Response data type:', typeof response.data);
 
       removeChatMessage('soc', loadingMessage.id);
 
@@ -951,7 +935,6 @@ const DocumentGenerator = () => {
           renderHeaders: false,
         });
       } catch (error) {
-        console.error('Error rendering DOCX preview:', error);
         if (docxPreviewRef.current) {
           docxPreviewRef.current.innerHTML = `
             <div class="flex flex-col items-center justify-center h-full text-gray-600 p-8">

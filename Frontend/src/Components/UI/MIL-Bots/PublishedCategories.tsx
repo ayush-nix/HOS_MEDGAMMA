@@ -118,7 +118,6 @@ const PublishedCategories: React.FC<PublishedCategoriesProps> = ({ handleDownloa
         if (error instanceof AxiosError && error.response?.status === 401) {
           sessionLoggedOut(error, toast, router);
         } else {
-          console.error('Failed to fetch published categories', error);
           toast({
             title: 'Error',
             description: 'Failed to fetch published categories',
@@ -138,7 +137,6 @@ const PublishedCategories: React.FC<PublishedCategoriesProps> = ({ handleDownloa
       const users = response.data.filter((user: User) => user.role === 'user' && user.is_active);
       setAvailableUsers(users);
     } catch (error) {
-      console.error('Failed to fetch users:', error);
       toast({
         title: 'Warning',
         description: 'Could not load users for subadmin assignment.',
@@ -542,7 +540,6 @@ const PublishedCategories: React.FC<PublishedCategoriesProps> = ({ handleDownloa
         [botName]: response.data,
       }));
     } catch (error) {
-      console.error('Failed to fetch pending changes:', error);
     } finally {
       setLoadingPendingChanges(null);
     }

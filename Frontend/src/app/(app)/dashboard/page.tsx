@@ -41,6 +41,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import DashboardLayout from "@/Components/Layout/DashboardLayout";
 import { useUserStore } from "@/lib/stores/userStore";
+import { useDashboardStore } from "@/lib/stores/dashboardStore";
 import { getMyDomains } from "@/lib/constants";
 import axios from "axios";
 import FeedbackModal from "@/Components/UI/FeedbackModal";
@@ -453,9 +454,16 @@ const createTools = (userRole: string | null, isSubadmin: boolean = false) => [
 ];
 
 const Dashboard = () => {
-  const [searchQuery, setSearchQuery] = useState("");
-  const [currentPage, setCurrentPage] = useState(0);
-  const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
+  const {
+    searchQuery,
+    currentPage,
+    viewMode,
+    setSearchQuery,
+    setCurrentPage,
+    setViewMode,
+  } = useDashboardStore();
+  
+  // Keep these as local state since they don't need persistence
   const [showDisclaimer, setShowDisclaimer] = useState(false);
   const [showFeedbackModal, setShowFeedbackModal] = useState(false);
   const [hoveredCard, setHoveredCard] = useState<number | null>(null);
@@ -515,7 +523,6 @@ const Dashboard = () => {
       // Redirect to Jigyasa
       // window.open('https://jigyasa.army.mil', '_blank');
     } catch (error) {
-      console.error('Failed to authenticate with Jigyasa:', error);
       // Still try to open Jigyasa even if API fails
       window.open('https://jigyasa.army.mil', '_blank');
     }
@@ -542,7 +549,6 @@ const Dashboard = () => {
           );
         }
       } catch (error) {
-        console.error("Failed to fetch dashboard messages:", error);
       }
     };
 
@@ -585,7 +591,6 @@ const Dashboard = () => {
           setTodayHits(data.today_hits ?? null);
         }
       } catch (error) {
-        console.error('Failed to fetch login hits summary:', error);
       }
     };
     fetchLoginHits();
@@ -605,7 +610,6 @@ const Dashboard = () => {
         setIsSubadmin(domains.length > 0 )
       }
       catch (error){ 
-        console.log(error)
         setIsSubadmin(false)
       }
     } else{
@@ -629,10 +633,7 @@ const Dashboard = () => {
     );
   }, [tools, searchQuery]);
 
-  // Reset page on search change
-  useEffect(() => {
-    setCurrentPage(0);
-  }, [searchQuery]);
+  // Page reset is handled by the store's setSearchQuery method
 
   // Hover-based prefetch
   const handleCardHover = useCallback(
@@ -792,8 +793,7 @@ const Dashboard = () => {
             <div className="w-full flex justify-center relative" ref={bannerRef}>
               <div 
                 className="max-w-3xl w-full overflow-hidden relative border-2 border-army-olive dark:border-army-arcade-yellow bg-gradient-to-r from-army-olive/20 via-army-olive/15 to-army-olive/20 dark:from-army-arcade-yellow/30 dark:via-army-gold/20 dark:to-army-arcade-yellow/30 rounded-lg px-4 py-3 dash-fade-in shadow-lg dark:shadow-army-arcade-yellow/20 cursor-pointer"
-                onMouseEnter={() => setShowMessagesModal(true)}
-                onMouseLeave={() => setShowMessagesModal(false)}
+        
               >
                 <div className="flex items-center gap-4 overflow-hidden">
                   <div className="flex items-center gap-4 animate-scroll-continuous whitespace-nowrap">
@@ -910,7 +910,7 @@ const Dashboard = () => {
                   <div className="flex items-center gap-3">
                     <Button
                       variant="default"
-                      onClick={() => setCurrentPage((p) => Math.max(0, p - 1))}
+                      onClick={() => setCurrentPage(Math.max(0, currentPage - 1))}
                       disabled={currentPage === 0}
                        className="
         bg-army-olive hover:bg-army-olive/90 text-white
@@ -938,7 +938,7 @@ const Dashboard = () => {
                     <Button
                       variant="default"
                       onClick={() =>
-                        setCurrentPage((p) => Math.min(totalPages - 1, p + 1))
+                        setCurrentPage(Math.min(totalPages - 1, currentPage + 1))
                       }
                       disabled={currentPage >= totalPages - 1}
                     className="

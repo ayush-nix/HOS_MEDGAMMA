@@ -106,7 +106,6 @@ const SubadminPanel: React.FC = () => {
         );
         setAvailableUsers(users);
       } catch (error) {
-        console.error("Failed to fetch users for whitelist:", error);
         toast({
           title: "Warning",
           description: "Could not load users for whitelist management.",

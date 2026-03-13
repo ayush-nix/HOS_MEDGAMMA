@@ -48,7 +48,6 @@ const ChatHistory: React.FC<ChatHistoryProps> = ({
         setCopiedMessageId(null);
       }, 1000);
     } catch (error) {
-      console.log(error);
       toast({
         title: 'Failed to copy',
         description: 'Could not copy to clipboard',
@@ -134,17 +133,17 @@ const ChatHistory: React.FC<ChatHistoryProps> = ({
                           <FileText size={12} />
                           Sources:
                         </p>
-                        <div className="space-y-1">
+                        <div className="flex flex-wrap gap-1">
                           {/* Render parsed sources */}
                           {parsedContent.sources.map((source, index) => (
                             <Badge
                               key={`parsed-${index}`}
                               variant="outline"
-                              className="text-xs mr-1 mb-1 font-normal block w-fit cursor-pointer hover:bg-muted/50 max-w-96 truncate"
+                              className="text-xs font-normal cursor-pointer hover:bg-muted/50 truncate max-w-full"
                               onClick={() => onSourceClick && onSourceClick(source)}
                               title={source}
                             >
-                              {source.length > 50 ? source.substring(0, 50) + '...' : source}
+                              {source}
                             </Badge>
                           ))}
                           {/* Render sourceChunks if available */}
@@ -153,7 +152,7 @@ const ChatHistory: React.FC<ChatHistoryProps> = ({
                               <Badge
                                 key={`chunk-${index}`}
                                 variant="outline"
-                                className="text-xs mr-1 mb-1 font-normal block w-fit cursor-pointer hover:bg-muted/50 max-w-60 truncate"
+                                className="text-xs font-normal cursor-pointer hover:bg-muted/50 truncate max-w-full"
                                 onClick={() => onSourceClick && onSourceClick(chunk)}
                                 title={
                                   ((message as { sourceTooltips?: string[] }).sourceTooltips?.[
@@ -161,7 +160,7 @@ const ChatHistory: React.FC<ChatHistoryProps> = ({
                                   ] || chunk) as string
                                 }
                               >
-                                {chunk.length > 50 ? chunk.substring(0, 50) + '...' : chunk}
+                                {chunk}
                               </Badge>
                             )
                           )}

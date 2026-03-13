@@ -83,7 +83,6 @@ const SOPQueryHistory: React.FC<SOPQueryHistoryProps> = ({
         });
         setChatSessions(res.data);
       } catch (error) {
-        console.error('Failed to fetch chat sessions', error);
         sessionLoggedOut(error, toast, router);
       } finally {
         setLoading(false);

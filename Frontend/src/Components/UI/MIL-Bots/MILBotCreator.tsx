@@ -129,7 +129,6 @@ const MILBotCreator: React.FC<MILBotCreatorProps> = ({
         ];
         setCategoryOptions(allCategories.sort());
       } catch (error) {
-        console.error("Failed to fetch categories:", error);
         toast({
           title: "Warning",
           description:
@@ -153,7 +152,6 @@ const MILBotCreator: React.FC<MILBotCreatorProps> = ({
         );
         setAvailableUsers(users);
       } catch (error) {
-        console.error("Failed to fetch users:", error);
         toast({
           title: "Warning",
           description: "Could not load users for subadmin assignment.",
@@ -320,8 +318,6 @@ const MILBotCreator: React.FC<MILBotCreatorProps> = ({
             { withCredentials: true }
           );
         }
-
-        console.log(response.data);
       }
 
       // Assign subadmins if any selected (create flow only)
@@ -341,7 +337,6 @@ const MILBotCreator: React.FC<MILBotCreatorProps> = ({
             description: `${selectedSubadmins.length} subadmin(s) assigned to ${milBotName}`,
           });
         } catch (subadminError) {
-          console.error("Failed to assign subadmins:", subadminError);
           toast({
             title: "Warning",
             description:

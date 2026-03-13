@@ -1460,7 +1460,7 @@ async def query(
                 str(current_user.id),
                 "milbot",
                 {"query": data.query, "domain": data.domain},
-                {"answer": result.get("answer", "")[:200]},
+                {"answer": result.get("answer", "")},
             ),
             return_exceptions=True,
         )

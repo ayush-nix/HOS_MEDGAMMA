@@ -230,7 +230,6 @@ export default function LogsPage() {
       toast({ title: 'Download started' });
     } catch (err: any) {
       toast({ title: 'Download failed', variant: 'destructive' });
-      console.log(err)
     } finally {
       setIsProcessing(false);
     }

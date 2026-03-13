@@ -70,7 +70,6 @@ export const generateDocumentApi = async ({
       onComplete?.(response.data);
     }
   } catch (error) {
-    console.error("Error generating document:", error);
   } finally {
     setIsGenerating(false);
   }

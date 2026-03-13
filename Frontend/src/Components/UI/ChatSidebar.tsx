@@ -127,7 +127,6 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({ className, setIsChatStarted }
       const response = await axios.delete(`${deleteChat}/?chat_id=${sessionId}`, {
         withCredentials: true,
       });
-      console.log('Deleted from server', response.data);
       // Delete from local state only after successful server deletion
       deleteSession(sessionId);
     } catch (error: unknown) {

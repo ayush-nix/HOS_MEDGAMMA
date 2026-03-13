@@ -59,7 +59,6 @@ const WhitelistManager: React.FC<WhitelistManagerProps> = ({
         if (error instanceof AxiosError && error.response?.status === 401) {
           sessionLoggedOut(error, toast, router);
         } else {
-          console.error('Failed to fetch bot privacy details:', error);
           toast({
             title: 'Error',
             description: 'Failed to load current privacy settings for this bot.',
@@ -112,7 +111,6 @@ const WhitelistManager: React.FC<WhitelistManagerProps> = ({
       if (error instanceof AxiosError && error.response?.status === 401) {
         sessionLoggedOut(error, toast, router);
       } else {
-        console.error('Failed to update privacy:', error);
         toast({
           title: 'Error',
           description: 'Failed to update bot privacy settings.',

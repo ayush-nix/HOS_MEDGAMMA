@@ -440,7 +440,6 @@ const UnpublishedCategories: React.FC<UnpublishedCategoriesProps> = ({ handleDow
         if (error instanceof AxiosError && error.response?.status === 401) {
           sessionLoggedOut(error, toast, router);
         } else {
-          console.error('Failed to fetch unpublished categories', error);
           toast({
             title: 'Error',
             description: 'Failed to fetch unpublished categories',
@@ -460,7 +459,6 @@ const UnpublishedCategories: React.FC<UnpublishedCategoriesProps> = ({ handleDow
       const users = response.data.filter((user: User) => user.role === 'user' && user.is_active);
       setAvailableUsers(users);
     } catch (error) {
-      console.error('Failed to fetch users:', error);
       toast({
         title: 'Warning',
         description: 'Could not load users for subadmin assignment.',
@@ -570,7 +568,6 @@ const UnpublishedCategories: React.FC<UnpublishedCategoriesProps> = ({ handleDow
         [botName]: response.data,
       }));
     } catch (error) {
-      console.error('Failed to fetch pending changes:', error);
       // Silently fail - pending changes may not exist for all domains
     } finally {
       setLoadingPendingChanges(null);

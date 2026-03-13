@@ -118,7 +118,6 @@ const TextToVoice = () => {
       const url = URL.createObjectURL(audioBlob);
       setAudioUrl(url);
     } catch (error) {
-      console.error('Error generating audio:', error);
     } finally {
       setIsProcessing(false);
     }

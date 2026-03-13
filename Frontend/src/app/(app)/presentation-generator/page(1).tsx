@@ -77,7 +77,6 @@ const PresentationGenerator = () => {
         withCredentials: true,
       });
       
-      console.log(response.data);
       const updatedData = slides.map((slide) => {
         return slide.slide === slideId
           ? {
@@ -90,7 +89,6 @@ const PresentationGenerator = () => {
       setslides(updatedData);
     } 
     catch(error: unknown) {
-      console.log(error);
       // Extract error message from axios error response
       const errorMessage = axios.isAxiosError(error)
         ? error.response?.data?.detail || 'Failed to regenerate slide. Please try again.'
@@ -122,7 +120,6 @@ const PresentationGenerator = () => {
       formData.append('user_prompt', promptPPT)
       data.files.forEach((file) => formData.append('files', file));
       const response = await axios.post(presentationGenerator, formData, { withCredentials: true });
-      console.log(response.data);
       setslides(response.data.slides);
       toast({
         title: 'Rachna',
@@ -130,7 +127,6 @@ const PresentationGenerator = () => {
       });
     } 
     catch (error: unknown) {
-      console.log(error);
       // Extract error message from axios error response
       const errorMessage = axios.isAxiosError(error)
         ? error.response?.data?.detail || 'Failed to generate presentation. Please try again.'
@@ -153,7 +149,6 @@ const PresentationGenerator = () => {
       ...slide,
       slide: index + 1,
     }));
-    console.log(reSequencedSlides);
     setslides(reSequencedSlides);
     toast({
       title: 'Slide Deleted',
@@ -215,9 +210,7 @@ const PresentationGenerator = () => {
 
       return url;
     } catch (error) {
-      console.error('Error creating PPT:', error);
       if (axios.isAxiosError(error)) {
-        console.error('Axios error details:', {
           status: error.response?.status,
           statusText: error.response?.statusText,
           data: error.response?.data,

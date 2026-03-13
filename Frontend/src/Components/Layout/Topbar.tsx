@@ -73,7 +73,6 @@ const Topbar = ({ title }: { title: string }) => {
         { withCredentials: true }
       );
       const final_out = response.data.final_out;
-      console.log(final_out);
       // Clear all localStorage data on successful logout
       clearAllLocalStorage();
       // await axios.get(`https://iam2.army.mil/IAM/singleAppLogout?SAMLRequest=${final_out}`)
@@ -86,7 +85,6 @@ const Topbar = ({ title }: { title: string }) => {
         title: "Logged out successfully",
         description: "You have been logged out",
       });
-      console.log("-------------------------- Rusguj");
 
       // router.push('https://ekam.army.mil/logout');
     } catch {

@@ -51,7 +51,6 @@ const Translation = () => {
         pdfjs.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.mjs";
         setPdfjsLib(pdfjs);
       } catch (error) {
-        console.error("Failed to load PDF.js:", error);
       }
     };
     initPdfJs();
@@ -78,7 +77,6 @@ const Translation = () => {
         await sendToBackend(`${mltText}`, formData);
       }
     } catch (err) {
-      console.error("Translation error:", err);
       setTranslatedText("Translation failed. Please try again.");
     } finally {
       setIsTranslating(false);
@@ -98,7 +96,6 @@ const Translation = () => {
       const data = await res.json();
       setTranslatedText(data?.data?.translated_text || "No translation found.");
     } catch (e) {
-      console.error("Backend request failed:", e);
       setTranslatedText("Translation failed. Please try again.");
     }
   };
@@ -146,7 +143,6 @@ const Translation = () => {
 
       return fullText.trim();
     } catch (error) {
-      console.error("Error extracting PDF text:", error);
       throw new Error("Failed to extract text from PDF");
     }
   };
@@ -193,7 +189,6 @@ const Translation = () => {
           setSourceText(`Translating from ${selectedFile.name}`);
         }
       } catch (error) {
-        console.error("Error reading file:", error);
         setSourceText(`Translating from ${selectedFile.name}`);
       } finally {
         setIsExtractingText(false);

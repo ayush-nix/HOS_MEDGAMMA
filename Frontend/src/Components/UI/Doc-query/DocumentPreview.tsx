@@ -121,7 +121,6 @@ const DocumentPreview: React.FC<DocumentPreviewProps> = ({ selectedFile, onClose
         const text = await file.text();
         setFileContent(text);
       } catch (error) {
-        console.log(error);
         setFileContent('Error reading file content');
       } finally {
         setIsLoading(false);
@@ -180,14 +179,13 @@ const DocumentPreview: React.FC<DocumentPreviewProps> = ({ selectedFile, onClose
       case 'pptx':
       case 'ppt':
         return (
-          <div className="h-full flex flex-col">
-            <div className="flex-1 flex items-center justify-center p-2">
+          <div className="h-full flex flex-col overflow-hidden">
+            <div className="flex-1 flex items-center justify-center p-2 overflow-hidden">
               {isLoading ? (
                 <div className="text-center">Loading preview...</div>
               ) : pdfUrl ? (
                 <div
-                  className={`w-full h-full rounded border transition-opacity duration-200 ${isFading ? 'opacity-50' : 'opacity-100'}`}
-                  style={{ minHeight: '60vh' }}
+                  className={`w-full h-full rounded border transition-opacity duration-200 overflow-hidden flex flex-col ${isFading ? 'opacity-50' : 'opacity-100'}`}
                 >
                   <div className="flex gap-2 justify-center py-2">
                     <button
@@ -204,7 +202,7 @@ const DocumentPreview: React.FC<DocumentPreviewProps> = ({ selectedFile, onClose
                       +
                     </button>
                   </div>
-               <div className="h-[calc(100vh-16rem)] min-h-[60vh] overflow-y-auto overflow-x-auto custom-scrollbar">
+               <div className="flex-1 min-h-0 overflow-y-auto overflow-x-auto custom-scrollbar">
                     <div className="py-4 w-fit mx-auto text-black">
                       <Document
                         file={pdfUrl}
@@ -274,7 +272,7 @@ const DocumentPreview: React.FC<DocumentPreviewProps> = ({ selectedFile, onClose
   };
 
   return (
-    <Card className="h-[80vh-2.5rem]">
+    <Card className="h-[calc(80vh-2.5rem)] overflow-hidden">
       <CardHeader className="pb-2">
         <div className="flex items-center justify-between">
           <CardTitle className="flex items-center gap-2 text-lg">
@@ -288,8 +286,8 @@ const DocumentPreview: React.FC<DocumentPreviewProps> = ({ selectedFile, onClose
           )}
         </div>
       </CardHeader>
-      <CardContent className="flex-1 p-0">
-        <div className="h-[calc(80vh-6rem)]">{renderPreviewContent()}</div>
+      <CardContent className="flex-1 p-0 overflow-hidden">
+        <div className="h-[calc(80vh-6rem)] overflow-hidden">{renderPreviewContent()}</div>
       </CardContent>
     </Card>
   );

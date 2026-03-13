@@ -67,9 +67,7 @@ const UploadedFilesList: React.FC<UploadedFilesListProps> = ({
         withCredentials: true,
       });
 
-      console.log('Deleted from server:', response.data);
     } catch (error) {
-      console.error('Failed to delete file:', error);
     }
   };
 

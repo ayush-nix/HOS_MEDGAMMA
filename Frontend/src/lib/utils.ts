@@ -32,9 +32,7 @@ export const clearAllLocalStorage = () => {
       }
     });
     
-    console.log('All localStorage data cleared successfully');
   } catch (error) {
-    console.error('Error clearing localStorage:', error);
   }
 };
 
@@ -60,6 +58,5 @@ export const sessionLoggedOut = (
     setTimeout(() => {}, 1000);
     router.push('https://iam2.army.mil/IAM/User');
   } else {
-    console.log('Error', error);
   }
 };

@@ -174,8 +174,6 @@ const DocumentQuery = () => {
           withCredentials: true,
         });
 
-        console.log(response.data);
-
         // Step 2: Processing
         setUploadProgress({ isUploading: true, currentStep: 2, fileName: file.name });
 
@@ -228,7 +226,6 @@ const DocumentQuery = () => {
           }
         } catch (synopsisError) {
           // If synopsis fails, just log it but don't break the upload flow
-          console.error('Failed to get synopsis:', synopsisError);
         }
 
         // Complete the process
@@ -311,7 +308,6 @@ const DocumentQuery = () => {
         { withCredentials: true }
       );
 
-      console.log(response.data?.result?.answer);
       const answer = response.data?.result?.answer;
       setCurrentQuestion('');
 
@@ -345,7 +341,6 @@ const DocumentQuery = () => {
         sourceChunks: sourceChunks,
       };
       addChatMessage(answerMessage);
-      console.log('chatHistory', chatHistory);
     } catch (error: unknown) {
       // Remove loading message on error
       removeChatMessage(loadingMessage.id);
@@ -427,7 +422,6 @@ const DocumentQuery = () => {
     const match = chunk.match(/^(.*)\s*\(page\s*(\d+)\)/i);
     const fileNameFromChunk = match ? match[1].trim() : chunk.trim();
     const pageFromChunk = match ? parseInt(match[2], 10) : undefined;
-    console.log('pageFromChunk', pageFromChunk);
     const file = uploadedFiles.find((f) => f.file.name === fileNameFromChunk);
     if (file) {
       setSelectedFile(file);
@@ -458,7 +452,6 @@ const DocumentQuery = () => {
         try {
           await axios.patch(`${URL}/api/backend/${chatId}/rename`, { name: trimmed }, { withCredentials: true });
         } catch (error) {
-          console.error('Failed to rename chat', error);
         }
       }
       toast({

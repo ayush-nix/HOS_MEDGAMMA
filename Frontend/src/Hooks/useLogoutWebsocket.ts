@@ -28,7 +28,6 @@ export function connectLogoutWebSocket(userId: string, onredirect: (url: string)
   ws = new WebSocket(wsUrl);
 
   ws.onopen = () => {
-    console.log('WebSocket connected for logout notifications');
     ws?.send(JSON.stringify({ user_id: userId }));
   };
 
@@ -37,8 +36,6 @@ export function connectLogoutWebSocket(userId: string, onredirect: (url: string)
       const message: LogoutMessage = JSON.parse(event.data);
       
       if (message.type === 'logout') {
-        console.log('Received logout notification');
-        
         // Clear localStorage
         localStorage.clear();
         
@@ -46,7 +43,6 @@ export function connectLogoutWebSocket(userId: string, onredirect: (url: string)
         let iamUrl = '';
         if (message.saml_response) {
           iamUrl = `https://iam2.army.mil/IAM/logout?SAMLResponse=${message.saml_response}`;
-          console.log(iamUrl)
         } else if (message.url) {
           iamUrl = message.url;
         }
@@ -56,21 +52,17 @@ export function connectLogoutWebSocket(userId: string, onredirect: (url: string)
         
         // Redirect to IAM portal
         if (iamUrl && redirectCallback) {
-          console.log('-----', iamUrl)
           redirectCallback(iamUrl)
         }
       }
     } catch (error) {
-      console.error('Error processing WebSocket message:', error);
     }
   };
 
   ws.onerror = (error) => {
-    console.error('WebSocket error:', error);
   };
 
   ws.onclose = () => {
-    console.log('WebSocket disconnected');
     ws = null;
   };
 }

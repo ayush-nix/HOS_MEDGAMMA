@@ -32,7 +32,6 @@ const AdminPanel: React.FC = () => {
     | null) || undefined;
 
   useEffect(() => {
-    console.log(role);
     if (role !== "admin") {
       router.push("/dashboard");
     }

@@ -226,7 +226,6 @@ const DocumentSummarizer = () => {
               : "DOCX downloaded successfully.",
         });
       } catch (error) {
-        console.error("Failed to export summary:", error);
         toast({
           title: "Download failed",
           description: "Could not export summary in selected format.",

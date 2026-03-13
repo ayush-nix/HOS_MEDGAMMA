@@ -226,7 +226,6 @@ const Compendium = () => {
         window.URL.revokeObjectURL(url);
       }, 60000);
     } catch (error) {
-      console.error('Failed to open source document', error);
       sessionLoggedOut(error, toast, router);
     }
   };
@@ -414,7 +413,6 @@ const Compendium = () => {
           return;
         }
 
-        console.error('Error fetching synopsis:', error);
         toast({
           title: 'Error',
           description: 'Failed to fetch MIL bot synopsis. Please try again.',
@@ -532,7 +530,6 @@ const Compendium = () => {
         },
         { withCredentials: true }
       );
-      console.log(response.data);
       const answer = response.data?.result?.answer;
 
       // Remove loading message
@@ -664,7 +661,6 @@ const Compendium = () => {
   const handleFeedback = async (messageId: string, feedback: number) => {
     const metadata = messageMetadata[messageId];
     if (!metadata) {
-      console.error('No metadata found for message:', messageId);
       return;
     }
     
@@ -691,7 +687,6 @@ const Compendium = () => {
         });
       }
     } catch (error) {
-      console.error('Failed to update feedback:', error);
       toast({
         title: 'Error',
         description: 'Failed to submit feedback',
