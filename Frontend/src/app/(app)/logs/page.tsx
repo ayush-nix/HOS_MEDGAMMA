@@ -1,11 +1,10 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { motion } from 'framer-motion';
 import axios from 'axios';
 import DashboardLayout from '@/Components/Layout/DashboardLayout';
 import { Button } from '@/Components/UI/Button';
-import { Card, CardContent } from '@/Components/UI/Card';
 import {
   Select,
   SelectTrigger,
@@ -13,7 +12,7 @@ import {
   SelectContent,
   SelectItem,
 } from '@/Components/UI/Selects';
-import { FileText, Users, ChevronLeft, ChevronRight } from 'lucide-react';
+import { FileText, Users, ChevronLeft, ChevronRight, Download } from 'lucide-react';
 import { toast } from '@/Hooks/useToast';
 import ProcessingOverlay from '@/Components/UI/ProcessingOverlay';
 import Autocomplete from '@/Components/UI/Autocomplete';
@@ -47,18 +46,17 @@ export default function LogsPage() {
 
   const [logs, setLogs] = useState<LogItem[]>([]);
   const [isProcessing, setIsProcessing] = useState(false);
-  const [viewMode, setViewMode] = useState<'all' | 'filtered'>('all');
 
   const [days, setDays] = useState('5');
   const [service, setService] = useState<string | 'all'>('all');
   const [users, setUsers] = useState<string[]>([]);
   const [selectedUsers, setSelectedUsers] = useState<string[]>([]);
 
-  const [activeUsers, setActiveUsers] = useState<number | null>(null);
-  const [totalActiveUsers, setTotalActiveUsers] = useState<number | null>(null);
+  const [activeUsers, setActiveUsers] = useState<number>(0);
+  const [totalActiveUsers, setTotalActiveUsers] = useState<number>(0);
 
   const [currentPage, setCurrentPage] = useState(1);
-  const LIMIT = 20;
+  const [limit, setLimit] = useState(20);
 
   const [detailModal, setDetailModal] = useState<{
     isOpen: boolean;
@@ -73,6 +71,8 @@ export default function LogsPage() {
   });
 
   const MARKDOWN_SERVICES = ['milbot', 'doc_query', 'llm_chatbot'];
+
+  const initialLoadDone = useRef(false);
 
   const serializeParams = (params: Record<string, unknown>) => {
     const searchParams = new URLSearchParams();
@@ -103,22 +103,24 @@ export default function LogsPage() {
     }
   };
 
-  const fetchData = useCallback(async (page: number, modeOverride?: 'all' | 'filtered') => {
+  const fetchData = useCallback(async (page: number, limitOverride?: number) => {
     setIsProcessing(true);
-    const activeMode = modeOverride || viewMode;
-    const offset = (page - 1) * LIMIT;
+    const activeLimit = limitOverride || limit;
+    const offset = (page - 1) * activeLimit;
 
     try {
       let response;
-      if (activeMode === 'all') {
+      const hasFilters = service !== 'all' || selectedUsers.length > 0;
+
+      if (!hasFilters) {
         response = await axios.get(getAllLogs, {
-          params: { limit: LIMIT, offset: offset }
+          params: { limit: activeLimit, offset: offset }
         });
       } else {
         const serviceArray = service === 'all' ? [] : [service];
         const userArray = selectedUsers.length ? selectedUsers : [];
         response = await axios.get(getLogs, {
-          params: { days, service: serviceArray, users: userArray, limit: LIMIT, offset: offset },
+          params: { days, service: serviceArray, users: userArray, limit: activeLimit, offset: offset },
           paramsSerializer: (params) => serializeParams(params),
         });
       }
@@ -131,7 +133,6 @@ export default function LogsPage() {
 
       setLogs(fetchedLogs);
       setCurrentPage(page);
-      if (modeOverride) setViewMode(modeOverride);
 
     } catch (err: unknown) {
       const error = err as { message?: string };
@@ -143,7 +144,7 @@ export default function LogsPage() {
     } finally {
       setIsProcessing(false);
     }
-  }, [viewMode, days, service, selectedUsers]);
+  }, [days, service, selectedUsers, limit]);
 
   useEffect(() => {
     if (role === undefined) return;
@@ -153,9 +154,17 @@ export default function LogsPage() {
   }, [role, router]);
 
   useEffect(() => {
-    fetchData(1, 'all');
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    fetchData(1);
+    initialLoadDone.current = true;
   }, []);
+
+  useEffect(() => {
+    if (!initialLoadDone.current) return;
+    const timer = setTimeout(() => {
+      fetchData(1);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [days, service, selectedUsers]);
 
   useEffect(() => {
     fetchUsers();
@@ -163,12 +172,11 @@ export default function LogsPage() {
     fetchTotalActiveUsers();
   }, []);
 
-
   const fetchUsers = async () => {
     try {
       const response = await axios.get(getAllUsersLogger);
       if (response.data.users) setUsers(response.data.users);
-    } catch (err: any) { // eslint-disable-line @typescript-eslint/no-explicit-any
+    } catch (err: any) {
       console.error("User fetch error", err);
     }
   };
@@ -177,14 +185,14 @@ export default function LogsPage() {
     try {
       const response = await axios.get(getActiveUsers);
       setActiveUsers(response.data?.count ?? 0);
-    } catch { setActiveUsers(null); }
+    } catch { setActiveUsers(0); }
   };
 
   const fetchTotalActiveUsers = async () => {
     try {
       const response = await axios.get(getTotalActiveUsers);
       setTotalActiveUsers(response.data?.count ?? 0);
-    } catch { setTotalActiveUsers(null); }
+    } catch { setTotalActiveUsers(0); }
   };
 
   const downloadFilteredCSV = async () => {
@@ -220,7 +228,7 @@ export default function LogsPage() {
       a.download = 'logs_export.csv';
       a.click();
       toast({ title: 'Download started' });
-    } catch (err: any) {  // eslint-disable-line @typescript-eslint/no-explicit-any
+    } catch (err: any) {
       toast({ title: 'Download failed', variant: 'destructive' });
       console.log(err)
     } finally {
@@ -232,7 +240,7 @@ export default function LogsPage() {
     <DashboardLayout title="LOGS" description="Monitor system logs across all services.">
       <ProcessingOverlay isVisible={isProcessing && logs.length === 0} title="Loading Logs" description="Fetching records..." />
 
-      <div className="space-y-4">
+      <div className="space-y-2">
         <AnimatePresence>
           {detailModal.isOpen && (
             <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
@@ -290,13 +298,14 @@ export default function LogsPage() {
           )}
         </AnimatePresence>
 
+        {/* Header bar with title, stats, and utility controls */}
         <motion.div
           className="bg-gradient-to-r from-army-olive/10 to-army-forest/10 dark:from-army-olive/30 dark:to-army-forest/30 backdrop-blur-sm rounded-lg px-6 py-3 border border-army-olive/20 dark:border-army-olive/40 shadow-md"
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.6 }}
         >
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between flex-wrap gap-3">
             <div className="flex items-center gap-3">
               <div className="bg-army-olive/20 dark:bg-army-olive/40 p-2 rounded-lg">
                 <FileText className="w-5 h-5 text-army-olive" />
@@ -307,73 +316,20 @@ export default function LogsPage() {
               </div>
             </div>
 
-            <div className="flex items-center gap-3">
-              {activeUsers !== null && (
+            <div className="flex items-center gap-4 flex-wrap justify-end">
+              <div className="flex items-center gap-2">
                 <div className="flex items-center gap-2 px-3 py-1 rounded-full bg-army-olive/20 text-army-forest border border-army-olive/40 text-xs font-semibold">
                   <Users className="w-4 h-4" /> {activeUsers} Active Users (today)
                 </div>
-              )}
-              {totalActiveUsers !== null && (
                 <div className="flex items-center gap-2 px-3 py-1 rounded-full bg-army-olive/20 text-army-forest border border-army-olive/40 text-xs font-semibold">
                   <Users className="w-4 h-4" /> {totalActiveUsers} Total Users
                 </div>
-              )}
+              </div>
             </div>
           </div>
         </motion.div>
 
-        <Card className="p-4 bg-army-olive/10 dark:bg-army-olive/20 border-army-olive/30">
-          <CardContent className="grid grid-cols-1 md:grid-cols-[repeat(3,_minmax(0,_1fr))_auto] gap-2 items-end">
-            <div>
-              <label className="text-sm font-semibold">Filter by Days</label>
-              <Select value={days} onValueChange={setDays}>
-                <SelectTrigger><SelectValue placeholder="Select days" /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="5">Last 5 Days</SelectItem>
-                  <SelectItem value="10">Last 10 Days</SelectItem>
-                  <SelectItem value="30">Last 30 Days</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div>
-              <label className="text-sm font-semibold">User</label>
-              <Autocomplete
-                options={users}
-                value={selectedUsers[0] || ''}
-                onChange={(val) => setSelectedUsers(val ? [val] : [])}
-                placeholder="All Users"
-                className="w-full max-w-[200px]"
-              />
-              {/* Previous Select implementation removed */}
-            </div>
-
-            <div>
-              <label className="text-sm font-semibold">Service Name</label>
-              <Select value={service} onValueChange={setService}>
-                <SelectTrigger><SelectValue placeholder="Select service" /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All Services</SelectItem>
-                  <SelectItem value="llm_chatbot">LLM Chatbot</SelectItem>
-                  <SelectItem value="doc_query">Doc Query</SelectItem>
-                  <SelectItem value="milbot">Milbot</SelectItem>
-                  <SelectItem value="multi-language-translation">Multi-language-translation</SelectItem>
-                  <SelectItem value="summariser">Summariser</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="flex gap-2 justify-end">
-              <Button onClick={() => fetchData(1, 'filtered')} className="bg-army-olive text-white hover:bg-army-forest">
-                Show Logs
-              </Button>
-              <Button onClick={downloadFilteredCSV} className="bg-army-olive text-white hover:bg-army-forest">
-                Download CSV
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
-
+        {/* Table with inline header filters */}
         <div className="border rounded-md border-army-olive/40 bg-card dark:bg-black/30 overflow-hidden relative">
           {isProcessing && logs.length > 0 && (
             <div className="absolute inset-0 bg-white/20 dark:bg-black/20 backdrop-blur-[1px] z-20 flex items-center justify-center">
@@ -381,113 +337,190 @@ export default function LogsPage() {
             </div>
           )}
 
-          {logs.length === 0 ? (
-            <div className="p-4 text-center text-army-forest font-semibold">No logs found.</div>
-          ) : (
-            <>
-              <div className="max-h-[500px] overflow-x-auto overflow-y-auto">
-                <table className="w-full text-sm table-fixed">
-                  <thead className="bg-army-olive/90 dark:bg-army-olive sticky top-0 z-10">
-                    <tr>
-                      <th className="px-4 py-2 text-left font-semibold text-white w-[5%]">ID</th>
-                      <th className="px-4 py-2 text-left font-semibold text-white w-[10%]">User</th>
-                      <th className="px-4 py-2 text-left font-semibold text-white w-[10%]">Service</th>
-                      <th className="px-4 py-2 text-left font-semibold text-white w-[25%]">Prompt</th>
-                      <th className="px-4 py-2 text-left font-semibold text-white w-[30%]">Answer</th>
-                      <th className="px-4 py-2 text-left font-semibold text-white w-[20%]">Timestamp</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {logs.map((log, i) => (
-                      <tr key={i} className="border-b border-army-olive/30 hover:bg-army-olive/10">
-                        <td className="px-4 py-2 truncate">{log.id}</td>
-                        <td className="px-4 py-2 truncate">{log.user_id}</td>
-                        <td className="px-4 py-2 truncate">{log.service_name}</td>
-                        <td
-                          className="px-4 py-2 break-words overflow-wrap-anywhere text-xs cursor-pointer align-top"
-                          onClick={() => {
-                            const prompt =
+          <div className="max-h-[calc(100vh-280px)] overflow-x-auto overflow-y-auto">
+            <table className="w-full text-sm table-fixed">
+              <thead className="bg-army-olive/90 dark:bg-army-olive sticky top-0 z-10">
+                <tr>
+                  <th className="px-4 py-2 text-left font-semibold text-white w-[5%]">ID</th>
+                  <th className="px-2 py-2 text-left font-semibold text-white w-[12%]">
+                    <Autocomplete
+                      options={users}
+                      value={selectedUsers[0] || ''}
+                      onChange={(val) => setSelectedUsers(val ? [val] : [])}
+                      placeholder="All Users"
+                      className="!w-full [&_svg]:text-white/80 [&_.absolute.z-50]:text-popover-foreground"
+                      inputClassName="!h-7 !py-0 !text-xs !bg-transparent !border-white/40 !text-white placeholder:text-white !placeholder:opacity-100 !shadow-xs"
+                    />
+                  </th>
+                  <th className="px-2 py-2 text-left font-semibold text-white w-[12%]">
+                    <Select value={service} onValueChange={setService}>
+                      <SelectTrigger className="!h-7 text-xs !w-full bg-transparent border-white/40 text-white shadow-xs [&_svg]:text-white/80">
+                        <SelectValue placeholder="All Services" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="all">All Services</SelectItem>
+                        <SelectItem value="llm_chatbot">LLM Chatbot</SelectItem>
+                        <SelectItem value="doc_query">Doc Query</SelectItem>
+                        <SelectItem value="milbot">Milbot</SelectItem>
+                        <SelectItem value="multi-language-translation">Translation</SelectItem>
+                        <SelectItem value="summariser">Summariser</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </th>
+                  <th className="px-4 py-2 text-left font-semibold text-white w-[27%]">Prompt</th>
+                  <th className="px-4 py-2 text-left font-semibold text-white w-[32%]">Answer</th>
+                  <th className="px-2 py-2 text-left font-semibold text-white w-[12%]">
+                    <Select value={days} onValueChange={setDays}>
+                      <SelectTrigger className="!h-7 text-xs !w-full bg-transparent border-white/40 text-white shadow-xs [&_svg]:text-white/80">
+                        <SelectValue placeholder="Last 5 Days" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="5">Last 5 Days</SelectItem>
+                        <SelectItem value="10">Last 10 Days</SelectItem>
+                        <SelectItem value="30">Last 30 Days</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {logs.length === 0 && !isProcessing ? (
+                  <tr>
+                    <td colSpan={6} className="p-8 text-center text-army-forest font-semibold">
+                      No logs found.
+                    </td>
+                  </tr>
+                ) : (
+                  logs.map((log, i) => (
+                    <tr key={i} className="border-b border-army-olive/30 hover:bg-army-olive/10">
+                      <td className="px-4 py-2 truncate">{log.id}</td>
+                      <td className="px-4 py-2 truncate">{log.user_id}</td>
+                      <td className="px-4 py-2 truncate">{log.service_name}</td>
+                      <td
+                        className="px-4 py-2 break-words overflow-wrap-anywhere text-xs cursor-pointer align-top"
+                        onClick={() => {
+                          const prompt =
+                            typeof log.request === 'object' && log.request !== null
+                              ? (log.request as any).prompt ?? log.request
+                              : log.request;
+                          setDetailModal({
+                            isOpen: true,
+                            title: `Prompt • Log #${log.id}`,
+                            content: toDisplayString(prompt),
+                            serviceName: log.service_name,
+                          });
+                        }}
+                      >
+                        <div className="max-h-[72px] overflow-hidden">
+                          <span className="hover:underline underline-offset-2">
+                            {formatTextPreview(
                               typeof log.request === 'object' && log.request !== null
-                                ? (log.request as any).prompt ?? log.request // eslint-disable-line @typescript-eslint/no-explicit-any
-                                : log.request;
-                            setDetailModal({
-                              isOpen: true,
-                              title: `Prompt • Log #${log.id}`,
-                              content: toDisplayString(prompt),
-                              serviceName: log.service_name,
-                            });
-                          }}
-                        >
-                          <div className="max-h-[72px] overflow-hidden">
-                            <span className="hover:underline underline-offset-2">
-                              {formatTextPreview(
-                                typeof log.request === 'object' && log.request !== null
-                                  ? (log.request as any).prompt || log.request // eslint-disable-line @typescript-eslint/no-explicit-any
-                                  : log.request
-                              )}
-                            </span>
-                          </div>
-                        </td>
-                        <td
-                          className="px-4 py-2 break-words overflow-wrap-anywhere text-xs cursor-pointer align-top"
-                          onClick={() => {
-                            const answer =
+                                ? (log.request as any).prompt || log.request
+                                : log.request
+                            )}
+                          </span>
+                        </div>
+                      </td>
+                      <td
+                        className="px-4 py-2 break-words overflow-wrap-anywhere text-xs cursor-pointer align-top"
+                        onClick={() => {
+                          const answer =
+                            typeof log.response === 'object' && log.response !== null
+                              ? (log.response as any).answer ?? log.response
+                              : log.response;
+                          setDetailModal({
+                            isOpen: true,
+                            title: `Answer • Log #${log.id}`,
+                            content: toDisplayString(answer),
+                            serviceName: log.service_name,
+                          });
+                        }}
+                      >
+                        <div className="max-h-[72px] overflow-hidden">
+                          <span className="hover:underline underline-offset-2">
+                            {formatTextPreview(
                               typeof log.response === 'object' && log.response !== null
-                                ? (log.response as any).answer ?? log.response // eslint-disable-line @typescript-eslint/no-explicit-any
-                                : log.response;
-                            setDetailModal({
-                              isOpen: true,
-                              title: `Answer • Log #${log.id}`,
-                              content: toDisplayString(answer),
-                              serviceName: log.service_name,
-                            });
-                          }}
-                        >
-                          <div className="max-h-[72px] overflow-hidden">
-                            <span className="hover:underline underline-offset-2">
-                              {formatTextPreview(
-                                typeof log.response === 'object' && log.response !== null
-                                  ? (log.response as any).answer || log.response // eslint-disable-line @typescript-eslint/no-explicit-any
-                                  : log.response
-                              )}
-                            </span>
-                          </div>
-                        </td>
-                        <td className="px-4 py-2 truncate text-[11px]">{log.timestamp}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                                ? (log.response as any).answer || log.response
+                                : log.response
+                            )}
+                          </span>
+                        </div>
+                      </td>
+                      <td className="px-4 py-2 truncate text-[11px]">{log.timestamp}</td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          <div className="bg-army-olive/5 border-t border-army-olive/20 px-4 py-3 grid grid-cols-3 items-center">
+            {/* Left: Page info */}
+            <div className="text-xs font-semibold text-army-steel">
+              Page <span className="text-army-olive">{currentPage}</span> —
+              <span className="ml-1 uppercase text-[10px]">
+                {service !== 'all' || selectedUsers.length > 0 ? 'Filtered' : 'All Logs'}
+              </span>
+            </div>
+
+            {/* Center: Utility Controls */}
+            <div className="flex items-center justify-center gap-6">
+              <div className="flex items-center gap-1.5 whitespace-nowrap">
+                <span className="text-[10px] font-bold text-army-steel uppercase">Logs Per Page:</span>
+                <Select
+                  value={limit.toString()}
+                  onValueChange={(val) => {
+                    const newLimit = parseInt(val);
+                    setLimit(newLimit);
+                    fetchData(1, newLimit);
+                  }}
+                >
+                  <SelectTrigger className="h-8 text-xs min-w-[70px] border-army-olive/30 shadow-sm bg-white/50 dark:bg-black/20">
+                    <SelectValue placeholder="20" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="10">10</SelectItem>
+                    <SelectItem value="20">20</SelectItem>
+                    <SelectItem value="50">50</SelectItem>
+                    <SelectItem value="100">100</SelectItem>
+                    <SelectItem value="200">200</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
 
-              <div className="bg-army-olive/5 border-t border-army-olive/20 px-4 py-3 flex items-center justify-between">
-                <div className="text-xs font-semibold text-army-steel">
-                  Page <span className="text-army-olive">{currentPage}</span> —
-                  <span className="ml-1 uppercase text-[10px]">{viewMode === 'all' ? 'All Logs' : 'Filtered'}</span>
-                </div>
-                <div className="flex gap-2">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="h-8 border-army-olive/30 text-army-olive"
-                    disabled={currentPage === 1 || isProcessing}
-                    onClick={() => fetchData(currentPage - 1)}
-                  >
-                    <ChevronLeft className="w-4 h-4 mr-1" /> Previous
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="h-8 border-army-olive/30 text-army-olive"
-                    disabled={logs.length < LIMIT || isProcessing}
-                    onClick={() => fetchData(currentPage + 1)}
-                  >
-                    Next <ChevronRight className="w-4 h-4 ml-1" />
-                  </Button>
-                </div>
-              </div>
-            </>
-          )}
+              <Button
+                onClick={downloadFilteredCSV}
+                variant="outline"
+                size="sm"
+                className="h-8 border-army-olive/40 text-army-olive hover:bg-army-olive hover:text-white transition-all gap-1.5 px-4 font-semibold text-xs"
+              >
+                <Download className="w-3.5 h-3.5" />
+                Download CSV
+              </Button>
+            </div>
+
+            {/* Right: Navigation */}
+            <div className="flex gap-2 justify-end">
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-8 border-army-olive/30 text-army-olive font-semibold"
+                disabled={currentPage === 1 || isProcessing}
+                onClick={() => fetchData(currentPage - 1)}
+              >
+                <ChevronLeft className="w-4 h-4 mr-1" /> Previous
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-8 border-army-olive/30 text-army-olive font-semibold"
+                disabled={logs.length < limit || isProcessing}
+                onClick={() => fetchData(currentPage + 1)}
+              >
+                Next <ChevronRight className="w-4 h-4 ml-1" />
+              </Button>
+            </div>
+          </div>
         </div>
       </div>
     </DashboardLayout>

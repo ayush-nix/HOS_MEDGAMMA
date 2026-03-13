@@ -9,6 +9,7 @@ interface AutocompleteProps {
   onChange: (value: string) => void;
   placeholder?: string;
   className?: string;
+  inputClassName?: string;
   disabled?: boolean;
   id?: string;
 }
@@ -19,6 +20,7 @@ const Autocomplete: React.FC<AutocompleteProps> = ({
   onChange,
   placeholder = 'Type to search...',
   className,
+  inputClassName,
   disabled = false,
   id,
 }) => {
@@ -90,7 +92,7 @@ const Autocomplete: React.FC<AutocompleteProps> = ({
           onKeyDown={handleKeyDown}
           placeholder={placeholder}
           disabled={disabled}
-          className="h-9 text-sm pr-8"
+          className={cn('h-9 text-sm pr-8', inputClassName)}
         />
         <div className="absolute inset-y-0 right-0 flex items-center pr-2 pointer-events-none">
           <ChevronDown

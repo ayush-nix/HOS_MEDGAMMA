@@ -107,21 +107,19 @@ async def compress_pdf(file: UploadFile = File(...), background_tasks: Backgroun
             "gs",
             "-sDEVICE=pdfwrite",
             "-dCompatibilityLevel=1.4",
-            "-dPDFSETTINGS=/ebook",  
-            "-dNOPAUSE",
-            "-dQUIET",
-            "-dBATCH",
+            "-dPDFSETTINGS=/ebook",  # Lowered to 72 DPI for max compression
+            "-dNOPAUSE", "-dQUIET", "-dBATCH",
+            "-dColorImageResolution=72",
+            "-dGrayImageResolution=72",
+            "-dMonoImageResolution=72",
             "-dDownsampleColorImages=true",
-            "-dColorImageResolution=150",  
             "-dDownsampleGrayImages=true",
-            "-dGrayImageResolution=150",
             "-dDownsampleMonoImages=true",
-            "-dMonoImageResolution=150",
-            "-dColorImageDownsampleType=/Bicubic",
-            "-dGrayImageDownsampleType=/Bicubic",
-            "-dMonoImageDownsampleType=/Bicubic",
-            "-dCompressPages=true",
-            "-dDetectDuplicateImages=true",
+            "-dAutoFilterColorImages=false",
+            "-dColorImageFilter=/DCTEncode", # Force JPEG
+            "-dAutoFilterGrayImages=false",
+            "-dGrayImageFilter=/DCTEncode", # Force JPEG
+            "-dJPEGQ=75", # Quality factor (1-100), 75 is a good sweet spot
             f"-sOutputFile={output_path}",
             input_path
         ]
@@ -133,7 +131,12 @@ async def compress_pdf(file: UploadFile = File(...), background_tasks: Backgroun
 
         original_size = os.path.getsize(input_path)
         compressed_size = os.path.getsize(output_path)
-        ratio = (1 - compressed_size / original_size) * 100
+        
+        if compressed_size >= original_size:
+            shutil.copyfile(input_path, output_path)
+            compressed_size = original_size
+            
+        ratio = (1 - compressed_size / original_size) * 100 if original_size else 0
 
         background_tasks.add_task(os.remove, output_path)
         

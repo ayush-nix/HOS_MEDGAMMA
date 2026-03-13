@@ -104,7 +104,9 @@ async def create_feedback(
 async def show_feedback(
     service: Optional[str] = Query(None),
     status: Optional[str] = Query(None),
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
+    offset: Optional[int] = Query(None),
+    limit: Optional[int] = Query(None)
 ):
     query = select(Feedback).order_by(desc(Feedback.created_at))
 
@@ -114,7 +116,12 @@ async def show_feedback(
     if status:
         query = query.where(Feedback.status == status)
     
-    query = query.order_by(desc(Feedback.created_at))
+    
+    if limit is not None:
+        query = query.limit(limit)
+        if offset is not None:
+            query = query.offset(offset)
+    # query = query.order_by(desc(Feedback.created_at)).offset(offset).limit(limit)
 
     result = await db.execute(query)
     fb = result.scalars().all()
@@ -134,9 +141,11 @@ async def show_feedback(
 
     # Sort by most recent activity: last conversation message timestamp, or created_at if no conversation
     def get_last_activity_timestamp(item):
-        if item["conversation"] and len(item["conversation"]) > 0:
-            last_message = item["conversation"][-1]
-            return last_message.get("timestamp", item["created_at"])
+        conv = item.get("conversation")
+        if isinstance(conv, list) and len(conv) > 0:
+            last_message = conv[-1]
+            if isinstance(last_message, dict):
+                return last_message.get("timestamp", item["created_at"])
         return item["created_at"]
     
     formatted_fb.sort(key=get_last_activity_timestamp, reverse=True)
@@ -317,12 +326,14 @@ async def reply_to_feedback(
 @router.get("/my-feedback")
 async def get_my_feedback(
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_active_user)
+    current_user: User = Depends(get_current_active_user),
+    limit: int = 20,
+    offset: int = 0
 ):
     """Get current user's own feedback."""
     query = select(Feedback).where(
         Feedback.user_id == str(current_user.id)
-    ).order_by(desc(Feedback.created_at))
+    ).order_by(desc(Feedback.created_at)).offset(offset).limit(limit)
     
     result = await db.execute(query)
     fb = result.scalars().all()
@@ -341,9 +352,11 @@ async def get_my_feedback(
     
     # Sort by most recent activity: last conversation message timestamp, or created_at if no conversation
     def get_last_activity_timestamp(item):
-        if item["conversation"] and len(item["conversation"]) > 0:
-            last_message = item["conversation"][-1]
-            return last_message.get("timestamp", item["created_at"])
+        conv = item.get("conversation")
+        if isinstance(conv, list) and len(conv) > 0:
+            last_message = conv[-1]
+            if isinstance(last_message, dict):
+                return last_message.get("timestamp", item["created_at"])
         return item["created_at"]
     
     formatted_fb.sort(key=get_last_activity_timestamp, reverse=True)

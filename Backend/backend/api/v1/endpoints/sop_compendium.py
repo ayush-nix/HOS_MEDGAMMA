@@ -1458,7 +1458,7 @@ async def query(
             _create_feedback(),
             log_request(
                 str(current_user.id),
-                "sop_compendium",
+                "milbot",
                 {"query": data.query, "domain": data.domain},
                 {"answer": result.get("answer", "")[:200]},
             ),

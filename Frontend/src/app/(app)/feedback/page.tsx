@@ -5,7 +5,7 @@ import axios from 'axios';
 import { motion } from 'framer-motion';
 import DashboardLayout from '@/Components/Layout/DashboardLayout';
 import ProcessingOverlay from '@/Components/UI/ProcessingOverlay';
-import { MessageSquare, ChevronDown, ChevronUp, Download } from 'lucide-react';
+import { MessageSquare, ChevronDown, ChevronUp, Download, ChevronLeft, ChevronRight } from 'lucide-react';
 import FeedbackReplyBox from '@/Components/UI/FeedbackReplyBox';
 import { toast } from '@/Hooks/useToast';
 import { getFeedback, updateFeedback, updateFeedbackStatus, downloadAttachment } from '@/lib/constants';
@@ -49,6 +49,8 @@ export default function FeedbackPage() {
   const [isProcessing, setIsProcessing] = useState(false);
   const [service, setService] = useState<'all' | string>('all');
   const [status, setStatus] = useState<'all' | string>('all');
+  const [currentPage, setCurrentPage] = useState(1);
+  const LIMIT = 20;
   const [expandedRows, setExpandedRows] = useState<Set<number>>(new Set());
   const [editingFeedback, setEditingFeedback] = useState<{
     id: number;
@@ -82,13 +84,17 @@ export default function FeedbackPage() {
   }, [role, router]);
 
   useEffect(() => {
-    fetchFeedback();
+    fetchFeedback(1, 'all', 'all');
   }, []);
 
-  const fetchFeedback = async (selectedService: string = 'all', selectedStatus: string = 'all') => {
+  const fetchFeedback = async (page: number = 1, selectedService: string = service, selectedStatus: string = status) => {
     setIsProcessing(true);
+    const offset = (page - 1) * LIMIT;
     try {
-      const params: Record<string, string> = {};
+      const params: Record<string, string | number> = {
+        limit: LIMIT,
+        offset: offset
+      };
       if (selectedService !== 'all') {
         params.service = selectedService;
       }
@@ -98,7 +104,14 @@ export default function FeedbackPage() {
 
       const response = await axios.get(getFeedback, { params });
 
-      setFeedback(response.data.feedback || []);
+      const fetchedFeedback = response.data.feedback || [];
+      if (page > 1 && fetchedFeedback.length === 0) {
+        setIsProcessing(false);
+        return;
+      }
+
+      setFeedback(fetchedFeedback);
+      setCurrentPage(page);
     } catch (err: unknown) {
       const error = err as { message?: string };
       toast({
@@ -114,7 +127,7 @@ export default function FeedbackPage() {
   const toggleRow = (id: number) => {
     const newExpanded = new Set(expandedRows);
     const wasExpanded = newExpanded.has(id);
-    
+
     if (wasExpanded) {
       // Collapse if already expanded
       newExpanded.delete(id);
@@ -124,7 +137,7 @@ export default function FeedbackPage() {
       newExpanded.add(id);
     }
     setExpandedRows(newExpanded);
-    
+
     // Focus textarea and scroll to bottom when expanding
     if (!wasExpanded) {
       setTimeout(() => {
@@ -188,7 +201,7 @@ export default function FeedbackPage() {
       });
 
       setStatusChangeDialog({ isOpen: false, feedbackId: 0, currentStatus: '', newStatus: '' });
-      fetchFeedback(service, status);
+      fetchFeedback(currentPage, service, status);
     } catch (err: unknown) {
       const error = err as { response?: { data?: { detail?: string } }; message?: string };
       toast({
@@ -300,7 +313,7 @@ export default function FeedbackPage() {
       const formData = new FormData();
       formData.append('status', editingFeedback.status);
       formData.append('message', editingFeedback.reply || '');
-      
+
       // Add files if any
       if (editingFeedback.files.length > 0) {
         editingFeedback.files.forEach((file) => {
@@ -320,7 +333,7 @@ export default function FeedbackPage() {
       });
 
       setEditingFeedback(null);
-      fetchFeedback(service, status);
+      fetchFeedback(currentPage, service, status);
     } catch (err: unknown) {
       const error = err as { response?: { data?: { detail?: string } }; message?: string };
       toast({
@@ -484,7 +497,7 @@ export default function FeedbackPage() {
           </div>
 
           <Button
-            onClick={() => fetchFeedback(service, status)}
+            onClick={() => { setCurrentPage(1); fetchFeedback(1, service, status); }}
             className="bg-army-olive text-white hover:bg-army-forest"
           >
             Show Feedback
@@ -549,9 +562,9 @@ export default function FeedbackPage() {
                               <ChevronDown className="w-4 h-4" />
                             )}
                           </td>
-                      <td className="px-4 py-2">{fb.id}</td>
-                      <td className="px-4 py-2">{fb.user_id}</td>
-                      <td className="px-4 py-2">{fb.service_name}</td>
+                          <td className="px-4 py-2">{fb.id}</td>
+                          <td className="px-4 py-2">{fb.user_id}</td>
+                          <td className="px-4 py-2">{fb.service_name}</td>
                           <td className="px-4 py-2 max-w-xs truncate" title={fb.message}>
                             {fb.message}
                           </td>
@@ -571,13 +584,13 @@ export default function FeedbackPage() {
                                 ))}
                               </SelectContent>
                             </Select>
-                      </td>
-                      <td className="px-4 py-2">{formatTimestamp(getDisplayTimestamp(fb))}</td>
-                    </tr>
+                          </td>
+                          <td className="px-4 py-2">{formatTimestamp(getDisplayTimestamp(fb))}</td>
+                        </tr>
                         {isExpanded && (
                           <tr key={`${fb.id}-expanded`}>
                             <td colSpan={7} className="px-4 py-4 bg-army-olive/5">
-                              <div 
+                              <div
                                 ref={(el) => { scrollContainerRefs.current[fb.id] = el; }}
                                 className="space-y-4 max-h-[420px] overflow-y-auto pr-2 scrollbar-thin scrollbar-thumb-army-olive/40 scrollbar-track-transparent"
                               >
@@ -616,48 +629,46 @@ export default function FeedbackPage() {
                                   .map((msg, originalIdx) => ({ msg, originalIdx }))
                                   .filter(({ msg, originalIdx }) => !(originalIdx === 0 && msg.sender === 'user' && msg.attachments))
                                   .map(({ msg, originalIdx }) => (
-                                  <div
-                                    key={`${originalIdx}-${msg.timestamp}-${msg.sender}`}
-                                    className={`border-l-4 pl-4 ${
-                                      msg.sender === 'admin'
-                                        ? 'border-green-500'
-                                        : 'border-blue-500'
-                                    }`}
-                                  >
-                                    <div className="flex items-center gap-2 mb-1">
-                                      <span
-                                        className={`font-semibold ${
-                                          msg.sender === 'admin'
-                                            ? 'text-green-700 dark:text-green-300'
-                                            : 'text-blue-700 dark:text-blue-300'
+                                    <div
+                                      key={`${originalIdx}-${msg.timestamp}-${msg.sender}`}
+                                      className={`border-l-4 pl-4 ${msg.sender === 'admin'
+                                          ? 'border-green-500'
+                                          : 'border-blue-500'
                                         }`}
-                                      >
-                                        {msg.sender === 'admin' ? 'Admin' : 'User'}
-                                      </span>
-                                      <span className="text-xs text-gray-500">
-                                        {formatTimestamp(msg.timestamp)}
-                                      </span>
-                                    </div>
-                                    <p className="text-sm whitespace-pre-wrap">{msg.message}</p>
-                                    {/* Attachments */}
-                                    {msg.attachments && msg.attachments.length > 0 && (
-                                      <div className="mt-2 space-y-1">
-                                        {msg.attachments.map((att, attIdx) => (
-                                          <a
-                                            key={attIdx}
-                                            href={downloadAttachment(fb.id, att.stored_filename)}
-                                            download={att.filename}
-                                            className="flex items-center gap-2 text-xs text-blue-600 dark:text-blue-400 hover:underline"
-                                            onClick={(e) => e.stopPropagation()}
-                                          >
-                                            <Download className="w-3 h-3" />
-                                            <span>{att.filename}</span>
-                                          </a>
-                                        ))}
+                                    >
+                                      <div className="flex items-center gap-2 mb-1">
+                                        <span
+                                          className={`font-semibold ${msg.sender === 'admin'
+                                              ? 'text-green-700 dark:text-green-300'
+                                              : 'text-blue-700 dark:text-blue-300'
+                                            }`}
+                                        >
+                                          {msg.sender === 'admin' ? 'Admin' : 'User'}
+                                        </span>
+                                        <span className="text-xs text-gray-500">
+                                          {formatTimestamp(msg.timestamp)}
+                                        </span>
                                       </div>
-                                    )}
-                                  </div>
-                                ))}
+                                      <p className="text-sm whitespace-pre-wrap">{msg.message}</p>
+                                      {/* Attachments */}
+                                      {msg.attachments && msg.attachments.length > 0 && (
+                                        <div className="mt-2 space-y-1">
+                                          {msg.attachments.map((att, attIdx) => (
+                                            <a
+                                              key={attIdx}
+                                              href={downloadAttachment(fb.id, att.stored_filename)}
+                                              download={att.filename}
+                                              className="flex items-center gap-2 text-xs text-blue-600 dark:text-blue-400 hover:underline"
+                                              onClick={(e) => e.stopPropagation()}
+                                            >
+                                              <Download className="w-3 h-3" />
+                                              <span>{att.filename}</span>
+                                            </a>
+                                          ))}
+                                        </div>
+                                      )}
+                                    </div>
+                                  ))}
 
                                 {/* Admin Reply Form */}
                                 <FeedbackReplyBox
@@ -680,6 +691,34 @@ export default function FeedbackPage() {
                   })}
                 </tbody>
               </table>
+            </div>
+          )}
+
+          {feedback.length > 0 && (
+            <div className="bg-army-olive/5 border-t border-army-olive/20 px-4 py-3 flex items-center justify-between">
+              <div className="text-xs font-semibold text-army-steel">
+                Page <span className="text-army-olive">{currentPage}</span>
+              </div>
+              <div className="flex gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-8 border-army-olive/30 text-army-olive"
+                  disabled={currentPage === 1 || isProcessing}
+                  onClick={() => fetchFeedback(currentPage - 1, service, status)}
+                >
+                  <ChevronLeft className="w-4 h-4 mr-1" /> Previous
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-8 border-army-olive/30 text-army-olive"
+                  disabled={feedback.length < LIMIT || isProcessing}
+                  onClick={() => fetchFeedback(currentPage + 1, service, status)}
+                >
+                  Next <ChevronRight className="w-4 h-4 ml-1" />
+                </Button>
+              </div>
             </div>
           )}
         </div>
