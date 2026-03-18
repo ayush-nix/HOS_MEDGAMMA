@@ -33,7 +33,8 @@ import {
   Settings,
   LucideIcon,
   Users,
-  MessageCircle
+  MessageCircle,
+  Bot,
 } from "lucide-react";
 import { Button } from "@/Components/UI/Button";
 import { Input } from "@/Components/UI/Input";
@@ -62,6 +63,7 @@ const iconMap: Record<string, LucideIcon> = {
   Wrench,
   Settings,
   MessageCircle,
+  Bot,
 };
 
 // Video load timeout (seconds) before reporting failure
@@ -303,7 +305,7 @@ const createTools = (userRole: string | null, isSubadmin: boolean = false) => [
   {
     iconName: "FileSearch",
     title: "Jigyasa Knowledge App",
-    description:"A shortcut to the Jigyasa Knowledge App.",
+    description: "A shortcut to the Jigyasa Knowledge App.",
     features: [
       "Jigyasa app shortcut",
       "AI-powered chat bot",
@@ -395,22 +397,42 @@ const createTools = (userRole: string | null, isSubadmin: boolean = false) => [
     tags: ["pdf", "tools", "utilities", "document", "convert", "merge", "edit"],
     videoSrc: "/videos/utilities.mp4",
   },
-  {
-    iconName: "MessageCircle",
-    title: "My Feedback",
-    description:
-      "View your submitted feedback and continue conversations with admins.",
-    features: [
-      "View your feedback",
-      "Track status updates",
-      "Continue conversations",
-      "Download attachments",
-    ],
-    path: "/my-feedback",
-    color: "army-card border-army-olive/30",
-    tags: ["feedback", "messages", "conversation", "support", "help"],
-    videoSrc: "/videos/tools-cards/LLM-chat.mp4",
-  },
+  ...(userRole !== "admin"
+    ? [
+      {
+        iconName: "MessageCircle",
+        title: "My Feedback",
+        description:
+          "View your submitted feedback and continue conversations with admins.",
+        features: [
+          "View your feedback",
+          "Track status updates",
+          "Continue conversations",
+          "Download attachments",
+        ],
+        path: "/my-feedback",
+        color: "army-card border-army-olive/30",
+        tags: ["feedback", "messages", "conversation", "support", "help"],
+        videoSrc: "/videos/tools-cards/LLM-chat.mp4",
+      },
+      {
+        iconName: "Bot",
+        title: "Request AIaaS",
+        description:
+          "Request AI as a Service for external portals — chatbot & analysis.",
+        features: [
+          "Submit AIaaS requests",
+          "Embed chatbot on websites",
+          "Upload data for AI analysis",
+          "Manage widget integration",
+        ],
+        path: "/request-aiaas",
+        color: "army-card border-army-olive/30",
+        tags: ["aiaas", "ai", "service", "chatbot", "embed", "analysis"],
+        videoSrc: "/videos/tools-cards/LLM-chat.mp4",
+      },
+    ]
+    : []),
   ...(userRole === "admin"
     ? [
       {
@@ -462,7 +484,7 @@ const Dashboard = () => {
     setCurrentPage,
     setViewMode,
   } = useDashboardStore();
-  
+
   // Keep these as local state since they don't need persistence
   const [showDisclaimer, setShowDisclaimer] = useState(false);
   const [showFeedbackModal, setShowFeedbackModal] = useState(false);
@@ -479,12 +501,6 @@ const Dashboard = () => {
   const [_videoFailCount, setVideoFailCount] = useState(0);
   const [showFallbackBanner, setShowFallbackBanner] = useState(false);
   const toolsPerPage = 6;
-
-  const cardRefs = useRef<(HTMLDivElement | null)[]>([]);
-  const bannerRef = useRef<HTMLDivElement>(null);
-  const { role, id: userId } = useUserStore();
-  const router = useRouter();
-
   const videoFailThreshold = 2; // switch after this many videos fail
 
   const handleVideoLoadTimeout = useCallback(() => {
@@ -498,6 +514,11 @@ const Dashboard = () => {
       return next;
     });
   }, [videoFailThreshold, setViewMode]);
+
+  const cardRefs = useRef<(HTMLDivElement | null)[]>([]);
+  const bannerRef = useRef<HTMLDivElement>(null);
+  const { role, id: userId } = useUserStore();
+  const router = useRouter();
 
   // Handle Jigyasa Knowledge App click
   const handleJigyasaClick = async () => {
@@ -561,11 +582,11 @@ const Dashboard = () => {
   const handleAcceptDisclaimer = () => {
     localStorage.setItem("disclaimerAccepted", "true");
     setShowDisclaimer(false);
-    
+
     // Check if user has already submitted or skipped feedback
     const feedbackSubmitted = localStorage.getItem('feedbackSubmitted');
     const feedbackSkipped = localStorage.getItem('feedbackSkipped');
-    
+
     // Show feedback modal only if not submitted and not skipped in this session
     if (!feedbackSubmitted && !feedbackSkipped) {
       setShowFeedbackModal(true);
@@ -602,24 +623,25 @@ const Dashboard = () => {
     return () => clearInterval(interval);
   }, []);
 
-  useEffect(()=> {
-  const checkSubadminStatus = async ()=> {
-    if (role === 'user'){
-      try {
-        const response = await axios.get(getMyDomains, {
-          withCredentials: true
-        })
-        const domains = response.data.domains || []
-        setIsSubadmin(domains.length > 0 )
-      }
-      catch {
+  useEffect(() => {
+    const checkSubadminStatus = async () => {
+      if (role === 'user') {
+        try {
+          const response = await axios.get(getMyDomains, {
+            withCredentials: true
+          })
+          const domains = response.data.domains || []
+          setIsSubadmin(domains.length > 0)
+        }
+        catch (error) {
+          console.log(error)
+          setIsSubadmin(false)
+        }
+      } else {
         setIsSubadmin(false)
       }
-    } else{
-      setIsSubadmin(false)
     }
-  }
-  checkSubadminStatus()
+    checkSubadminStatus()
   }, [role])
 
   const tools = useMemo(() => createTools(role, isSubadmin), [role, isSubadmin]);
@@ -768,8 +790,8 @@ const Dashboard = () => {
         )}
 
         {/* Feedback Modal */}
-        <FeedbackModal 
-          isOpen={showFeedbackModal} 
+        <FeedbackModal
+          isOpen={showFeedbackModal}
           onClose={handleFeedbackClose}
           trigger="disclaimer"
         />
@@ -794,7 +816,7 @@ const Dashboard = () => {
           {/* Flash Updates Banner */}
           {messages.length > 0 && (
             <div className="w-full flex justify-center relative" ref={bannerRef}>
-              <div 
+              <div
                 className="max-w-3xl w-full overflow-hidden relative border-2 border-army-olive dark:border-army-arcade-yellow bg-gradient-to-r from-army-olive/20 via-army-olive/15 to-army-olive/20 dark:from-army-arcade-yellow/30 dark:via-army-gold/20 dark:to-army-arcade-yellow/30 rounded-lg px-4 py-3 dash-fade-in shadow-lg dark:shadow-army-arcade-yellow/20 cursor-pointer"
         
               >
@@ -826,10 +848,10 @@ const Dashboard = () => {
                   </div>
                 </div>
               </div>
-              
+
               {/* Messages Modal */}
               {showMessagesModal && (
-                <div 
+                <div
                   className="absolute top-full left-1/2 transform -translate-x-1/2 mt-2 z-50 w-full max-w-3xl"
                   onMouseEnter={() => setShowMessagesModal(true)}
                   onMouseLeave={() => setShowMessagesModal(false)}
@@ -857,7 +879,7 @@ const Dashboard = () => {
               )}
             </div>
           )}
-   
+
           {/* No Results */}
           {searchQuery && filteredTools.length === 0 && (
             <div className="flex flex-col items-center justify-center py-12 army-card rounded-lg dash-fade-in">
@@ -868,7 +890,7 @@ const Dashboard = () => {
               <p className="text-army-olive dark:text-black">
                 Try different search parameters for your operation
               </p>
-              <button onClick={()=> {router.push("/dashboard"); setSearchQuery("")}} className="bg-army-olive hover:bg-army-olive/90 text-white px-6 py-2 rounded-lg">Go Back</button>
+              <button onClick={() => { router.push("/dashboard"); setSearchQuery("") }} className="bg-army-olive hover:bg-army-olive/90 text-white px-6 py-2 rounded-lg">Go Back</button>
             </div>
           )}
 
@@ -907,7 +929,7 @@ const Dashboard = () => {
                     )}
                   </div>
                 )}
-               
+
                 {/* Pagination */}
                 {viewMode === "grid" && totalPages > 1 && (
                   <div className="flex items-center gap-3">
@@ -915,7 +937,7 @@ const Dashboard = () => {
                       variant="default"
                       onClick={() => setCurrentPage(Math.max(0, currentPage - 1))}
                       disabled={currentPage === 0}
-                       className="
+                      className="
         bg-army-olive hover:bg-army-olive/90 text-white
         shadow-lg hover:shadow-xl transition-all duration-200
         disabled:opacity-50 disabled:cursor-not-allowed
@@ -931,11 +953,11 @@ const Dashboard = () => {
                           key={index}
                           onClick={() => setCurrentPage(index)}
                           className={`min-w-8 h-8 px-2 flex items-center justify-center rounded-full text-xs font-semibold transition-all duration-200 ${index === currentPage
-                              ? "bg-army-olive text-white dark:bg-army-arcade-yellow dark:text-black shadow-lg"
-                              : "bg-gray-200 text-gray-700 dark:bg-gray-700 dark:text-gray-100 hover:bg-army-olive/60 hover:text-white"
-                              
+                            ? "bg-army-olive text-white dark:bg-army-arcade-yellow dark:text-black shadow-lg"
+                            : "bg-gray-200 text-gray-700 dark:bg-gray-700 dark:text-gray-100 hover:bg-army-olive/60 hover:text-white"
+
                             }`}
-                        > {index+1}</button>
+                        > {index + 1}</button>
                       ))}
                     </div>
                     <Button
@@ -944,7 +966,7 @@ const Dashboard = () => {
                         setCurrentPage(Math.min(totalPages - 1, currentPage + 1))
                       }
                       disabled={currentPage >= totalPages - 1}
-                    className="
+                      className="
         bg-army-olive hover:bg-army-olive/90 text-white
         shadow-lg hover:shadow-xl transition-all duration-200
         disabled:opacity-50 disabled:cursor-not-allowed
@@ -957,21 +979,22 @@ const Dashboard = () => {
                   </div>
                 )}
 
-                 <div className="flex items-center gap-3">
+                <div className="flex items-center gap-3">
+
                   <div className="flex items-center gap-1 bg-muted/50 dark:bg-army-olive/20 p-1 rounded-lg">
-                   {/* Search bar is here now */}
-                   <div className="flex justify-center dash-fade-up">
-            <div className="relative w-full max-w-2xl">
-                <Search className="absolute left-4 top-1/2 transform -translate-y-1/2 text-army-olive dark:text-black h-5 w-5 z-50" />
-                <Input
-                  className="pl-12 pr-4 py-4 text-lg w-full border-2 border-army-olive/50 dark:border-army-olive/70 focus:border-army-olive dark:focus:border-army-olive bg-background/95 dark:bg-army-olive/30 backdrop-blur-sm rounded-xl shadow-lg font-medium dark:text-black placeholder:dark:text-black/70 text-center"
-                  placeholder="Search intelligence tools..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                />
-                <div className="absolute inset-x-0 bottom-0 h-1 bg-gradient-to-r from-transparent via-army-olive/50 to-transparent rounded-b-xl" />
-              </div>
-            </div>
+                    {/* Search bar is here now */}
+                    <div className="flex justify-center dash-fade-up">
+                      <div className="relative w-full max-w-2xl">
+                        <Search className="absolute left-4 top-1/2 transform -translate-y-1/2 text-army-olive dark:text-black h-5 w-5 z-50" />
+                        <Input
+                          className="pl-12 pr-4 py-4 text-lg w-full border-2 border-army-olive/50 dark:border-army-olive/70 focus:border-army-olive dark:focus:border-army-olive bg-background/95 dark:bg-army-olive/30 backdrop-blur-sm rounded-xl shadow-lg font-medium dark:text-black placeholder:dark:text-black/70 text-center"
+                          placeholder="Search intelligence tools..."
+                          value={searchQuery}
+                          onChange={(e) => setSearchQuery(e.target.value)}
+                        />
+                        <div className="absolute inset-x-0 bottom-0 h-1 bg-gradient-to-r from-transparent via-army-olive/50 to-transparent rounded-b-xl" />
+                      </div>
+                    </div>
 
                     <Button
                       variant={viewMode === "grid" ? "default" : "ghost"}

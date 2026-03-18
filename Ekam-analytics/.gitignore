@@ -1,0 +1,45 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg-info/
+dist/
+build/
+*.egg
+
+# Virtual environment
+venv/
+.venv/
+
+# Runtime data
+data/uploads/
+data/parquet/
+data/cache/
+data/*.db
+logs/*.log
+
+# Large test fixtures (>10MB)
+tests/fixtures/large.csv
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Secrets
+.env
+*.pem
+
+# Pytest
+.pytest_cache/
+htmlcov/
+
+# Gemini agent artifacts
+.gemini/

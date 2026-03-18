@@ -18,6 +18,9 @@ RUN pip install --upgrade pip && \
 
 COPY . .
 
+# Pre-download NLTK data for offline docx processing
+RUN python -c "import nltk; nltk.download('punkt_tab'); nltk.download('averaged_perceptron_tagger_eng')"
+
 EXPOSE 8011
 
 CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8011", "--reload"]

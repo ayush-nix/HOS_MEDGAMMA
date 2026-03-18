@@ -17,15 +17,19 @@ import {
   FileSearch,
   ScanText,
   Wrench,
+  Bot,
+  Settings,
 } from "lucide-react";
 import { useSidebar } from "@/contexts/SidebarContext";
 import { motion, AnimatePresence } from "framer-motion";
+import { useUserStore } from "@/lib/stores/userStore";
 
 const Sidebar = () => {
   const { isCollapsed, toggleSidebar } = useSidebar();
+  const { role } = useUserStore();
 
   const menuItems = [
-    { icon: Home, label: "Dashboard", href: "/dashboard" },
+    { icon: Home, label: "Dashboard", href: "/dashboard", role: "all" },
     {
       label: "AI Chat Assistant",
       href: "/chat",
@@ -103,7 +107,19 @@ const Sidebar = () => {
       label: "My Feedback",
       href: "/my-feedback",
       icon: MessageSquare,
-      role: "all",
+      role: "user",
+    },
+    {
+      label: "Request AIaaS",
+      href: "/request-aiaas",
+      icon: Bot,
+      role: "user",
+    },
+    {
+      label: "Admin Panel",
+      href: "/admin",
+      icon: Settings,
+      role: "admin",
     },
     // {
     //   label: "जिज्ञासा",
@@ -113,6 +129,11 @@ const Sidebar = () => {
     // },
   ];
 
+  // Filter items based on role: hide 'user'-only items from admins
+  const filteredItems = menuItems.filter(
+    (item) => item.role === "all" || item.role === role
+  );
+
   return (
     <motion.div
       initial={{ x: -250, opacity: 0 }}
@@ -121,9 +142,8 @@ const Sidebar = () => {
         duration: 0.8,
         ease: [0.25, 1, 0.5, 1], // smooth slow-in, fast-out curve
       }}
-      className={`transition-all duration-300 ease-in-out fixed left-0 top-0 h-full z-40 overflow-hidden ${
-        isCollapsed ? "w-32" : "w-64"
-      }`}
+      className={`transition-all duration-300 ease-in-out fixed left-0 top-0 h-full z-40 overflow-hidden ${isCollapsed ? "w-32" : "w-64"
+        }`}
     >
       {/* Solid navigation background */}
       <div className="absolute inset-0 nav-solid-bg" />
@@ -272,9 +292,8 @@ const Sidebar = () => {
             }}
             whileTap={{ scale: 0.95 }}
             onClick={toggleSidebar}
-            className={`p-2 rounded-lg transition-colors text-white border border-white/30 ${
-              isCollapsed ? "mx-auto" : ""
-            }`}
+            className={`p-2 rounded-lg transition-colors text-white border border-white/30 ${isCollapsed ? "mx-auto" : ""
+              }`}
           >
             {isCollapsed ? (
               <ChevronRight size={20} />
@@ -291,7 +310,7 @@ const Sidebar = () => {
             transition={{ delay: 0.3, staggerChildren: 0.05 }}
           >
             <ul className="space-y-2">
-              {menuItems.map((item, index) => (
+              {filteredItems.map((item, index) => (
                 <motion.li
                   key={item.href}
                   initial={{ opacity: 0, x: -20 }}
@@ -311,11 +330,10 @@ const Sidebar = () => {
                   >
                     <Link
                       href={item.href}
-                      className={`flex items-center rounded-lg transition-all duration-200 border border-transparent hover:border-white/20 ${
-                        isCollapsed
-                          ? "flex-col justify-center p-1.5 gap-0.5"
-                          : "space-x-3 p-2"
-                      }`}
+                      className={`flex items-center rounded-lg transition-all duration-200 border border-transparent hover:border-white/20 ${isCollapsed
+                        ? "flex-col justify-center p-1.5 gap-0.5"
+                        : "space-x-3 p-2"
+                        }`}
                     >
                       <motion.div
                         whileHover={{ rotate: 5 }}

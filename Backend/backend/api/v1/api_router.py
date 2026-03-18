@@ -11,6 +11,7 @@ from api.v1.endpoints import (
     summariser,
     messages,
     markdown_export,
+    aiaas,
 )
 
 # from api.v1.multi_language_translation import mlt_endpoints
@@ -34,3 +35,4 @@ api_router.include_router(summariser.router, tags=["summariser"])
 api_router.include_router(markdown_export.router, tags=["markdown_export"])
 api_router.include_router(multi_language_translation.router, tags=["multi_language_translation"])
 api_router.include_router(messages.router)
+api_router.include_router(aiaas.router, prefix="/aiaas", tags=["aiaas"])

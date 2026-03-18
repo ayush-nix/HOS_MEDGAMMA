@@ -1,0 +1,724 @@
+"""
+Prototype — Air-Gapped Analytics Dashboard
+FastAPI Application Entry Point with all API routes.
+"""
+import os
+import json
+import logging
+from logging.handlers import RotatingFileHandler
+
+import pandas as pd
+from fastapi import FastAPI, UploadFile, File, HTTPException, Request, BackgroundTasks
+from fastapi.responses import HTMLResponse, FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel
+from typing import Optional
+
+from config import BASE_DIR, LOG_DIR, PARQUET_DIR, UPLOAD_DIR
+from storage.db import save_dataset, get_dataset, list_datasets, update_dataset, delete_dataset
+from processing.ingest import process_upload
+from processing.schema_infer import infer_schema
+from processing.descriptive_stats import compute_descriptive_stats
+from processing.correlation import compute_correlations
+from processing.aggregation import aggregate
+from processing.data_quality import compute_quality_score
+from processing.anomaly_detector import detect_anomalies
+from processing.key_drivers import analyze_key_drivers
+from processing.intel_brief import generate_intel_brief
+from processing.insights import generate_insights
+from processing.chart_scorer import score_all_charts
+from processing.forecast import detect_time_series, run_forecast, run_trend_analysis
+from processing.data_cleaner import clean_for_charting, get_cleaning_summary
+from processing.dashboard_builder import build_dashboard
+from processing.analyst_llm import ask_analyst, get_llm_status
+
+# ── Logging Setup ──────────────────────────────────────────────
+log_file = os.path.join(LOG_DIR, 'c2d.log')
+handler = RotatingFileHandler(log_file, maxBytes=5_000_000, backupCount=3)
+handler.setFormatter(logging.Formatter(
+    '%(asctime)s %(name)s %(levelname)s %(message)s'
+))
+logging.basicConfig(level=logging.INFO, handlers=[handler])
+logger = logging.getLogger('c2d')
+
+# ── FastAPI App ────────────────────────────────────────────────
+app = FastAPI(
+    title="Ekam Analytics Dashboard",
+    description="Air-gapped, offline analytics platform for any dataset",
+    version="2.0.0",
+)
+
+# ── CORS (allows parent application to call Ekam APIs) ────────
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# Static files & templates
+app.mount("/static", StaticFiles(directory=os.path.join(BASE_DIR, "static")), name="static")
+templates = Jinja2Templates(directory=os.path.join(BASE_DIR, "templates"))
+
+@app.exception_handler(Exception)
+async def global_exception_handler(request: Request, exc: Exception):
+    logger.exception(f"Unhandled app error: {str(exc)}")
+    if request.url.path.startswith("/api/"):
+        return JSONResponse(
+            status_code=500,
+            content={"success": False, "error": "Internal Server Error", "detail": str(exc)}
+        )
+    return templates.TemplateResponse("index.html", {
+        "request": request,
+        "datasets": list_datasets(),
+        "error_message": "An unexpected error occurred. Please try again."
+    }, status_code=500)
+
+@app.exception_handler(HTTPException)
+async def http_exception_handler(request: Request, exc: HTTPException):
+    if request.url.path.startswith("/api/"):
+        return JSONResponse(
+            status_code=exc.status_code,
+            content={"success": False, "error": exc.detail, "detail": exc.detail}
+        )
+    return templates.TemplateResponse("index.html", {
+        "request": request,
+        "datasets": list_datasets(),
+        "error_message": exc.detail
+    }, status_code=exc.status_code)
+
+
+# ── Pydantic Models ────────────────────────────────────────────
+class AggregateRequest(BaseModel):
+    x_col: str
+    y_col: Optional[str] = None
+    agg_func: str = "count"
+    top_k: int = 20
+    sort_order: str = "desc"
+
+
+class ForecastRequest(BaseModel):
+    datetime_col: str
+    value_col: str
+    periods: Optional[int] = None
+    frequency: str = 'auto'
+
+
+# ═══════════════════════════════════════════════════════════════
+# PAGE ROUTES
+# ═══════════════════════════════════════════════════════════════
+
+@app.get("/", response_class=HTMLResponse)
+async def index(request: Request):
+    """Landing page / upload."""
+    datasets = list_datasets()
+    return templates.TemplateResponse("index.html", {
+        "request": request,
+        "datasets": datasets,
+    })
+
+
+@app.get("/dashboard/{dataset_id}", response_class=HTMLResponse)
+async def dashboard(request: Request, dataset_id: str):
+    """Main analytics dashboard."""
+    ds = get_dataset(dataset_id)
+    if not ds:
+        raise HTTPException(404, "Dataset not found")
+    return templates.TemplateResponse("dashboard.html", {
+        "request": request,
+        "dataset": ds,
+    })
+
+
+# ═══════════════════════════════════════════════════════════════
+# API ROUTES
+# ═══════════════════════════════════════════════════════════════
+
+@app.post("/api/upload")
+async def upload_file(file: UploadFile = File(...)):
+    """
+    Legacy upload endpoint for direct UI uploads.
+    Disabled by configuration — use /api/v1/analyze from the backend service instead.
+    """
+    raise HTTPException(
+        status_code=403,
+        detail="Direct uploads are disabled. Use /api/v1/analyze from the backend service."
+    )
+
+
+@app.get("/api/datasets")
+async def api_list_datasets():
+    """List all uploaded datasets."""
+    return list_datasets()
+
+
+@app.get("/api/dataset/{dataset_id}/overview")
+async def api_overview(dataset_id: str):
+    """Dataset overview: rows, cols, types, memory."""
+    ds = get_dataset(dataset_id)
+    if not ds:
+        raise HTTPException(404, "Dataset not found")
+
+    schema = ds.get('schema_json', {})
+    return {
+        'overview': schema.get('overview', {}),
+        'columns': schema.get('columns', {}),
+        'separated': schema.get('separated', {}),
+    }
+
+
+@app.get("/api/dataset/{dataset_id}/stats")
+async def api_stats(dataset_id: str):
+    """Full descriptive statistics."""
+    ds = get_dataset(dataset_id)
+    if not ds:
+        raise HTTPException(404, "Dataset not found")
+    stats_json = ds.get('stats_json', {})
+    return stats_json.get('descriptive', {})
+
+
+@app.get("/api/dataset/{dataset_id}/correlations")
+async def api_correlations(dataset_id: str):
+    """Correlation matrices."""
+    ds = get_dataset(dataset_id)
+    if not ds:
+        raise HTTPException(404, "Dataset not found")
+    stats_json = ds.get('stats_json', {})
+    return stats_json.get('correlations', {})
+
+
+@app.get("/api/dataset/{dataset_id}/quality")
+async def api_quality(dataset_id: str):
+    """Data quality score."""
+    ds = get_dataset(dataset_id)
+    if not ds:
+        raise HTTPException(404, "Dataset not found")
+    stats_json = ds.get('stats_json', {})
+    return stats_json.get('quality', {})
+
+
+@app.get("/api/dataset/{dataset_id}/insights")
+async def api_insights(dataset_id: str):
+    """Generated insights."""
+    ds = get_dataset(dataset_id)
+    if not ds:
+        raise HTTPException(404, "Dataset not found")
+    stats_json = ds.get('stats_json', {})
+    return stats_json.get('insights', [])
+
+
+def _json_safe(obj):
+    """Recursively convert numpy types to native Python for JSON serialization."""
+    import numpy as np
+    if isinstance(obj, dict):
+        return {k: _json_safe(v) for k, v in obj.items()}
+    if isinstance(obj, list):
+        return [_json_safe(v) for v in obj]
+    if isinstance(obj, (np.bool_, bool)):
+        return bool(obj)
+    if isinstance(obj, (np.integer,)):
+        return int(obj)
+    if isinstance(obj, (np.floating,)):
+        return float(obj) if not np.isnan(obj) else None
+    if isinstance(obj, np.ndarray):
+        return obj.tolist()
+    return obj
+
+
+@app.get("/api/dataset/{dataset_id}/intel-brief")
+async def api_intel_brief(dataset_id: str):
+    """Intelligence Brief — anomaly detection, key drivers, subgroup comparison."""
+    ds = get_dataset(dataset_id)
+    if not ds:
+        raise HTTPException(404, "Dataset not found")
+
+    stats_json = ds.get('stats_json', {})
+
+    # Return cached version if already computed
+    if 'intel_brief' in stats_json:
+        return stats_json['intel_brief']
+
+    parquet_path = ds.get('parquet_path', '')
+    if not os.path.exists(parquet_path):
+        raise HTTPException(404, "Data file not found")
+
+    df = pd.read_parquet(parquet_path)
+    schema = ds.get('schema_json', {})
+    descriptive = stats_json.get('descriptive', {})
+    correlations = stats_json.get('correlations', {})
+    quality = stats_json.get('quality', {})
+
+    try:
+        # Run anomaly detection
+        anomalies = detect_anomalies(df, schema)
+
+        # Run key driver analysis
+        drivers = analyze_key_drivers(df, schema, descriptive)
+
+        # Generate full intelligence brief
+        brief = generate_intel_brief(
+            df, schema, descriptive, correlations,
+            quality, anomalies, drivers
+        )
+
+        # Include raw anomaly and driver data — sanitize numpy types for JSON
+        payload = _json_safe({
+            'brief': brief,
+            'anomalies': anomalies,
+            'drivers': drivers,
+        })
+
+        # Cache in database
+        stats_json['intel_brief'] = payload
+        update_dataset(dataset_id, stats_json=stats_json)
+
+        return payload
+    except Exception as e:
+        logger.exception("Intel brief generation failed")
+        return {
+            'brief': {
+                'bluf': f'Intelligence brief generation failed: {str(e)}',
+                'key_metrics': [],
+                'anomaly_summary': {},
+                'subgroup_comparison': {'available': False},
+                'trend_summary': {'available': False},
+                'data_readiness': {'readiness_pct': 0, 'status': 'error', 'verdict': 'Error', 'checks': []},
+            },
+            'anomalies': {'summary': {'total_flags': 0, 'severity': 'clean'}, 'numeric_anomalies': [], 'categorical_anomalies': [], 'row_flags': []},
+            'drivers': {'targets': [], 'warnings': [str(e)]},
+        }
+
+
+class AskRequest(BaseModel):
+    question: str
+    conversation_history: Optional[list] = None
+
+
+@app.post("/api/dataset/{dataset_id}/ask")
+async def api_ask(dataset_id: str, req: AskRequest):
+    """Natural language Q&A grounded in dataset analysis."""
+    ds = get_dataset(dataset_id)
+    if not ds:
+        raise HTTPException(404, "Dataset not found")
+
+    stats_json = ds.get('stats_json', {})
+
+    # Build analysis_data from cached analysis
+    analysis_data = {
+        'overview': {
+            'overview': ds.get('schema_json', {}).get('overview', {}),
+            'columns': ds.get('schema_json', {}).get('columns', {}),
+            'separated': ds.get('schema_json', {}).get('separated', {}),
+        },
+        'stats': stats_json.get('descriptive', {}),
+        'quality': stats_json.get('quality', {}),
+        'correlations': stats_json.get('correlations', {}),
+        'intel_brief': stats_json.get('intel_brief', {}).get('brief', {}),
+    }
+
+    result = ask_analyst(
+        question=req.question,
+        analysis_data=analysis_data,
+        conversation_history=req.conversation_history,
+    )
+    return _json_safe(result)
+
+
+@app.get("/api/dataset/{dataset_id}/ask/status")
+async def api_ask_status(dataset_id: str):
+    """Check LLM availability."""
+    ds = get_dataset(dataset_id)
+    if not ds:
+        raise HTTPException(404, "Dataset not found")
+    return get_llm_status()
+
+
+@app.get("/api/dataset/{dataset_id}/charts")
+async def api_chart_scores(dataset_id: str):
+    """Chart relevance scores."""
+    ds = get_dataset(dataset_id)
+    if not ds:
+        raise HTTPException(404, "Dataset not found")
+    stats_json = ds.get('stats_json', {})
+    return stats_json.get('chart_scores', {})
+
+
+@app.get("/api/dataset/{dataset_id}/columns")
+async def api_columns(dataset_id: str):
+    """Column list with types and roles."""
+    ds = get_dataset(dataset_id)
+    if not ds:
+        raise HTTPException(404, "Dataset not found")
+    schema = ds.get('schema_json', {})
+    return schema.get('columns', {})
+
+
+@app.delete("/api/dataset/{dataset_id}")
+async def api_delete_dataset(dataset_id: str):
+    """Delete a dataset and its associated files."""
+    ds = get_dataset(dataset_id)
+    if not ds:
+        raise HTTPException(404, "Dataset not found")
+    # Remove parquet file
+    parquet_path = ds.get('parquet_path', '')
+    if parquet_path and os.path.exists(parquet_path):
+        os.remove(parquet_path)
+    # Remove DB record
+    delete_dataset(dataset_id)
+    return {"status": "deleted"}
+
+
+@app.get("/api/dataset/{dataset_id}/sample")
+async def api_sample(dataset_id: str, n: int = 5):
+    """First N rows of the dataset."""
+    ds = get_dataset(dataset_id)
+    if not ds:
+        raise HTTPException(404, "Dataset not found")
+
+    parquet_path = ds.get('parquet_path', '')
+    if not os.path.exists(parquet_path):
+        raise HTTPException(404, "Data file not found")
+
+    df = pd.read_parquet(parquet_path)
+    sample = df.head(min(n, 100))
+    return {
+        'columns': sample.columns.tolist(),
+        'data': sample.fillna('').astype(str).values.tolist(),
+        'total_rows': len(df),
+    }
+
+
+@app.post("/api/dataset/{dataset_id}/aggregate")
+async def api_aggregate(dataset_id: str, req: AggregateRequest):
+    """Dynamic aggregation."""
+    ds = get_dataset(dataset_id)
+    if not ds:
+        raise HTTPException(404, "Dataset not found")
+
+    parquet_path = ds.get('parquet_path', '')
+    if not os.path.exists(parquet_path):
+        raise HTTPException(404, "Data file not found")
+
+    df = pd.read_parquet(parquet_path)
+    schema = ds.get('schema_json', {})
+
+    try:
+        result = aggregate(
+            df, req.x_col, req.y_col, req.agg_func,
+            req.top_k, req.sort_order, schema
+        )
+        return result
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.post("/api/dataset/{dataset_id}/forecast")
+async def api_forecast(dataset_id: str, req: ForecastRequest):
+    """Run forecasting."""
+    ds = get_dataset(dataset_id)
+    if not ds:
+        raise HTTPException(404, "Dataset not found")
+
+    parquet_path = ds.get('parquet_path', '')
+    if not os.path.exists(parquet_path):
+        raise HTTPException(404, "Data file not found")
+
+    df = pd.read_parquet(parquet_path)
+    try:
+        result = run_forecast(df, req.datetime_col, req.value_col, req.periods, req.frequency)
+        return result
+    except Exception as e:
+        logger.exception("Forecast failed")
+        raise HTTPException(500, f"Forecasting failed: {str(e)}")
+
+
+class TrendRequest(BaseModel):
+    datetime_col: str
+    value_col: str
+
+
+@app.post("/api/dataset/{dataset_id}/trend-analysis")
+async def api_trend_analysis(dataset_id: str, req: TrendRequest):
+    """Run comprehensive trend analysis."""
+    ds = get_dataset(dataset_id)
+    if not ds:
+        raise HTTPException(404, "Dataset not found")
+
+    parquet_path = ds.get('parquet_path', '')
+    if not os.path.exists(parquet_path):
+        raise HTTPException(404, "Data file not found")
+
+    df = pd.read_parquet(parquet_path)
+    try:
+        result = run_trend_analysis(df, req.datetime_col, req.value_col)
+        return _json_safe(result)
+    except Exception as e:
+        logger.exception("Trend analysis failed")
+        raise HTTPException(500, f"Trend analysis failed: {str(e)}")
+
+
+@app.get("/api/dataset/{dataset_id}/ts_info")
+async def api_ts_info(dataset_id: str):
+    """Time-series detection info."""
+    ds = get_dataset(dataset_id)
+    if not ds:
+        raise HTTPException(404, "Dataset not found")
+    stats_json = ds.get('stats_json', {})
+    return stats_json.get('ts_info', {})
+
+
+@app.get("/api/dataset/{dataset_id}/export-pdf")
+async def api_export_pdf(dataset_id: str, request: Request, background_tasks: BackgroundTasks):
+    """Export the dashboard as a PDF using Playwright."""
+    ds = get_dataset(dataset_id)
+    if not ds:
+        raise HTTPException(404, "Dataset not found")
+        
+    try:
+        from playwright.async_api import async_playwright
+        import tempfile
+        import os
+        
+        base_url = str(request.base_url).rstrip('/')
+        url = f"{base_url}/dashboard/{dataset_id}"
+        
+        pdf_path = os.path.join(tempfile.gettempdir(), f"c2d_report_{dataset_id}_{os.urandom(4).hex()}.pdf")
+        
+        # We need to run playwright
+        async with async_playwright() as p:
+            browser = await p.chromium.launch(headless=True)
+            page = await browser.new_page()
+            
+            # Navigate to the dashboard and wait for network to be idle
+            await page.goto(url, wait_until="networkidle")
+            
+            # The dashboard has an animation and JS loading phase, we trigger the PDF report tab logic internally
+            # or just print the main view. Actually, the dashboard JS might build a specific printable view 
+            # if we switch to the dashboard tab. Let's execute JS to switch to the dashboard tab.
+            await page.evaluate('''() => {
+                const btn = document.querySelector('[data-tab="dashboard"]');
+                if (btn) btn.click();
+            }''')
+            
+            # Wait for any Chart JS animations (usually 500-1000ms) and the PDF tab to finish rendering
+            await page.wait_for_timeout(3000)
+            
+            await page.pdf(
+                path=pdf_path,
+                format="A4",
+                print_background=True,
+                margin={"top": "10mm", "right": "10mm", "bottom": "10mm", "left": "10mm"}
+            )
+            await browser.close()
+            
+        # Clean up the file after sending
+        background_tasks.add_task(os.remove, pdf_path)
+        
+        org_name = ds.get('original_name', 'dataset').replace('.csv', '')
+        return FileResponse(
+            path=pdf_path,
+            filename=f"{org_name}_Analytics_Report.pdf",
+            media_type="application/pdf"
+        )
+    except Exception as e:
+        logger.exception("PDF Export failed")
+        raise HTTPException(500, f"PDF Export failed: {str(e)}")
+
+
+@app.get("/api/dataset/{dataset_id}/dashboard")
+async def api_dashboard(dataset_id: str):
+    """Dynamic adaptive dashboard content."""
+    ds = get_dataset(dataset_id)
+    if not ds:
+        raise HTTPException(404, "Dataset not found")
+    stats_json = ds.get('stats_json', {})
+    schema = ds.get('schema_json', {})
+
+    try:
+        dashboard = build_dashboard(
+            stats=stats_json.get('descriptive', {}),
+            correlations=stats_json.get('correlations', {}),
+            quality=stats_json.get('quality', {}),
+            chart_scores=stats_json.get('chart_scores', {}),
+            insights=stats_json.get('insights', []),
+            schema=schema,
+        )
+        return dashboard
+    except Exception as e:
+        logger.exception("Dashboard build failed")
+        return {'items': [], 'layout_type': 'balanced', 'summary_text': 'Dashboard generation failed.'}
+
+
+@app.post("/api/dataset/{dataset_id}/clean-compare")
+async def api_clean_compare(dataset_id: str, req: AggregateRequest):
+    """Return aggregation for both raw and cleaned data."""
+    ds = get_dataset(dataset_id)
+    if not ds:
+        raise HTTPException(404, "Dataset not found")
+
+    parquet_path = ds.get('parquet_path', '')
+    if not os.path.exists(parquet_path):
+        raise HTTPException(404, "Data file not found")
+
+    df = pd.read_parquet(parquet_path)
+    schema = ds.get('schema_json', {})
+
+    try:
+        # Raw aggregation
+        raw_result = aggregate(
+            df, req.x_col, req.y_col, req.agg_func,
+            req.top_k, req.sort_order, schema
+        )
+
+        # Cleaned aggregation
+        cleaned_df, report = clean_for_charting(df, schema)
+        clean_result = aggregate(
+            cleaned_df, req.x_col, req.y_col, req.agg_func,
+            req.top_k, req.sort_order, schema
+        )
+
+        return {
+            'raw': raw_result,
+            'cleaned': clean_result,
+            'cleaning_report': report,
+            'cleaning_summary': get_cleaning_summary(report),
+        }
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+# ═══════════════════════════════════════════════════════════════
+# PARENT APP INTEGRATION APIs  (v1)
+# ═══════════════════════════════════════════════════════════════
+
+@app.post("/api/v1/analyze")
+async def v1_analyze(file: UploadFile = File(...)):
+    """
+    Upload and fully analyze a dataset — integration endpoint for the parent application.
+    Returns dataset_id which can be used to download the PDF report.
+    """
+    try:
+        import uuid as _uuid
+        temp_id = _uuid.uuid4().hex[:8]
+        saved_path = os.path.join(UPLOAD_DIR, f"{temp_id}_{file.filename}")
+        contents = await file.read()
+        with open(saved_path, "wb") as f:
+            f.write(contents)
+
+        file_id, parquet_path, df, warnings = process_upload(saved_path, file.filename)
+
+        # Full pipeline: schema → stats → correlations → quality → insights → charts → ts
+        schema = infer_schema(df)
+        stats = compute_descriptive_stats(df, schema)
+        corr = compute_correlations(df, schema)
+        quality = compute_quality_score(df, schema)
+        insights = generate_insights(stats, corr, schema, quality)
+        chart_scores = score_all_charts(df, schema, stats, corr)
+        ts_info = detect_time_series(df, schema)
+
+        save_dataset(
+            dataset_id=file_id,
+            filename=file.filename,
+            original_name=file.filename,
+            rows=len(df),
+            cols=len(df.columns),
+            memory_bytes=int(df.memory_usage(deep=True).sum()),
+            parquet_path=parquet_path,
+            schema_info=schema,
+            stats_info={
+                'descriptive': stats,
+                'correlations': corr,
+                'quality': quality,
+                'insights': insights,
+                'chart_scores': {
+                    'showcase': chart_scores.get('showcase', []),
+                    'recommended': chart_scores.get('recommended', []),
+                    'available': chart_scores.get('available', []),
+                    'total_possible': chart_scores.get('total_possible', 0),
+                    'showcase_count': chart_scores.get('showcase_count', 0),
+                },
+                'ts_info': ts_info,
+            },
+            status='ready',
+        )
+
+        return JSONResponse({
+            'success': True,
+            'dataset_id': file_id,
+            'status': 'completed',
+            'rows': len(df),
+            'cols': len(df.columns),
+            'quality_grade': quality.get('grade', 'N/A'),
+            'dashboard_url': f'/dashboard/{file_id}',
+            'report_url': f'/api/v1/report/{file_id}',
+        })
+
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    except Exception as e:
+        logger.exception("v1/analyze failed")
+        raise HTTPException(500, f"Analysis failed: {str(e)}")
+
+
+@app.get("/api/v1/report/{dataset_id}")
+async def v1_report(dataset_id: str, request: Request, background_tasks: BackgroundTasks):
+    """
+    Download the analytics report as a PDF — integration endpoint for the parent application.
+    Uses headless Chromium via Playwright to render the dashboard and export to PDF.
+    """
+    ds = get_dataset(dataset_id)
+    if not ds:
+        raise HTTPException(404, "Dataset not found")
+
+    try:
+        from playwright.async_api import async_playwright
+        import tempfile
+
+        base_url = str(request.base_url).rstrip('/')
+        url = f"{base_url}/dashboard/{dataset_id}"
+
+        pdf_path = os.path.join(tempfile.gettempdir(), f"ekam_report_{dataset_id}_{os.urandom(4).hex()}.pdf")
+
+        async with async_playwright() as p:
+            browser = await p.chromium.launch(headless=True)
+            page = await browser.new_page()
+            await page.goto(url, wait_until="networkidle")
+
+            # Switch to the Dashboard tab to render the printable report
+            await page.evaluate('''() => {
+                const btn = document.querySelector('[data-tab="dashboard"]');
+                if (btn) btn.click();
+            }''')
+            await page.wait_for_timeout(3000)
+
+            await page.pdf(
+                path=pdf_path,
+                format="A4",
+                print_background=True,
+                margin={"top": "10mm", "right": "10mm", "bottom": "10mm", "left": "10mm"}
+            )
+            await browser.close()
+
+        background_tasks.add_task(os.remove, pdf_path)
+
+        org_name = ds.get('original_name', 'dataset').replace('.csv', '').replace('.zip', '')
+        return FileResponse(
+            path=pdf_path,
+            filename=f"{org_name}_Analytics_Report.pdf",
+            media_type="application/pdf"
+        )
+    except Exception as e:
+        logger.exception("v1/report PDF export failed")
+        raise HTTPException(500, f"PDF export failed: {str(e)}")
+
+
+# ═══════════════════════════════════════════════════════════════
+# STARTUP
+# ═══════════════════════════════════════════════════════════════
+
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run(app, host="0.0.0.0", port=5000)

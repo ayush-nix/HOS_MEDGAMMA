@@ -150,6 +150,21 @@ export const downloadAttachment = (feedbackId: number, storedFilename: string) =
 // Helpbook
 export const downloadHelpbook = "/api/backend/helpbook/download";
 
+// AIaaS (AI as a Service)
+export const aiaasSubmitRequest = "/api/backend/aiaas/request";
+export const aiaasGetAllRequests = "/api/backend/aiaas/requests";
+export const aiaasGetMyRequests = "/api/backend/aiaas/my-requests";
+export const aiaasApproveRequest = (id: number) => `/api/backend/aiaas/requests/${id}/approve`;
+export const aiaasRejectRequest = (id: number) => `/api/backend/aiaas/requests/${id}/reject`;
+export const aiaasGetWidgetCode = (id: number) => `/api/backend/aiaas/chatbot/${id}/widget-code`;
+export const aiaasPublishChatbot = (id: number) => `/api/backend/aiaas/chatbot/${id}/publish`;
+export const aiaasUploadReport = "/api/backend/aiaas/reports/upload";
+export const aiaasGetReports = "/api/backend/aiaas/reports";
+export const aiaasGetReportStatus = (id: number) => `/api/backend/aiaas/reports/${id}/status`;
+export const aiaasDownloadReport = (id: number) => `/api/backend/aiaas/reports/${id}/download`;
+export const aiaasGetUsersAccess = "/api/backend/aiaas/users-access";
+export const aiaasRevokeAccess = (id: number) => `/api/backend/aiaas/requests/${id}/revoke`;
+
 // Maintenance mode
 export const maintenanceStatus = "/api/v1/auth/maintenance/status";
 export const maintenanceConfigure = "/api/v1/auth/maintenance/configure";

@@ -7,7 +7,7 @@ import logging
 import json
 import time
 import tempfile
-import concurrent.futures
+
 from datetime import datetime, timezone
 from http import HTTPStatus
 from fastapi import UploadFile, Form, File, APIRouter, HTTPException, Request, Response
@@ -77,9 +77,8 @@ _admin_dq: Optional[MultiCollectionQueryManager] = None
 # NOTE: The admin MCQ is initialized in main.py's @app.on_event("startup")
 # handler via set_admin_dq(). Do NOT create one at module-import time.
 
-# Process pool for CPU-bound ingestion work (OCR, chunking, embedding).
-# Each worker gets its own GIL so the event loop stays responsive.
-_PROCESS_POOL = concurrent.futures.ProcessPoolExecutor(max_workers=4)
+
+
 
 
 
@@ -252,14 +251,12 @@ async def upload_files(
             f.write(content)
         uploaded_filenames.append(safe_filename)
 
-    # Heavy CPU-bound work — offload to ProcessPool so we get a separate GIL
-    # and the event loop stays fully responsive for other domains.
     loop = asyncio.get_event_loop()
     db_dir = f"db/{domain}"
     file_paths = [os.path.join(upload_path, f) for f in uploaded_filenames]
 
     from ds import ingest_worker, DocumentQuerySystem
-    result = await loop.run_in_executor(_PROCESS_POOL, ingest_worker, file_paths, db_dir)
+    result = await loop.run_in_executor(None, ingest_worker, file_paths, db_dir)
 
     # Lightweight reload in main process — re-mmap ChromaDB, rebuild retriever
     def _reload_sync():
@@ -615,9 +612,7 @@ async def publish_domain_files(
     """Incremental publish — only process pending file changes with rollback support.
 
     Protected by a per-domain lock so concurrent publishes on the same domain
-    are serialised.  Filesystem + vector-DB work is offloaded to the default
-    threadpool while heavy CPU-bound ingestion (OCR, chunking, embedding) runs
-    in _PROCESS_POOL to avoid GIL contention.
+    are serialised.  All work runs in the default threadpool.
     """
     domain = _sanitize_domain_name(domain)
     logger.info("Publish requested", extra={"domain": domain})
@@ -843,14 +838,13 @@ async def publish_domain_files(
             metadata = pre_result["metadata"]
             pending_deleted = pre_result["pending_deleted"]
 
-            # Phase 2: Heavy CPU-bound ingestion — offload to ProcessPool
-            #          (separate process = separate GIL, event loop stays responsive)
+            # Phase 2: Ingestion (threadpool)
             ingest_results = {}
             ingested_files = []
             if files_to_ingest:
                 try:
                     ingest_results = await loop.run_in_executor(
-                        _PROCESS_POOL, ingest_worker, files_to_ingest, db_dir
+                        None, ingest_worker, files_to_ingest, db_dir
                     )
                     ingested_files = list(processed_adds)
                 except Exception as e:

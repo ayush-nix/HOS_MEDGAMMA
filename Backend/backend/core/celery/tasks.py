@@ -158,3 +158,150 @@ def delete_resolved_feedback_attachments():
                 logger.info(f"No resolved feedback attachments to delete (cutoff: {cutoff})")
     except Exception as e:
         logger.error(f"Failed to delete resolved feedback attachments: {str(e)}")
+
+
+EKAM_ANALYTICS_URL = os.getenv("EKAM_ANALYTICS_URL", "http://ekam-analytics:5000")
+
+
+@celery_app.task(name="tasks.generate_aiaas_report", bind=True, max_retries=2)
+def generate_aiaas_report(self, report_id: int, uploaded_file_path: str, original_filename: str | None = None):
+    """
+    Background task: upload the data file to Ekam Analytics for full analysis,
+    then download the generated PDF report.
+    """
+    import requests
+
+    try:
+        logger.info(f"Starting AIaaS report generation for report_id={report_id}")
+
+        reports_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), "aiaas_reports")
+        os.makedirs(reports_dir, exist_ok=True)
+        report_output_path = os.path.join(reports_dir, f"report_{report_id}.pdf")
+
+        filename = original_filename or os.path.basename(uploaded_file_path)
+
+        # Step 1: Upload file to Ekam Analytics for analysis
+        with open(uploaded_file_path, "rb") as f:
+            analyze_resp = requests.post(
+                f"{EKAM_ANALYTICS_URL}/api/v1/analyze",
+                files={"file": (filename, f)},
+                timeout=300,
+            )
+        analyze_resp.raise_for_status()
+        analyze_data = analyze_resp.json()
+
+        dataset_id = analyze_data.get("dataset_id")
+        if not dataset_id:
+            raise RuntimeError("Ekam Analytics did not return a dataset_id")
+
+        logger.info(f"Ekam Analytics analysis complete: dataset_id={dataset_id}, report_id={report_id}")
+
+        # Step 2: Download the PDF report
+        report_resp = requests.get(
+            f"{EKAM_ANALYTICS_URL}/api/v1/report/{dataset_id}",
+            timeout=120,
+        )
+        report_resp.raise_for_status()
+
+        with open(report_output_path, "wb") as f:
+            f.write(report_resp.content)
+
+        # Update report status in PostgreSQL
+        with SyncSessionLocal() as session:
+            from db.aiaas_models import AIaaSReport
+            from sqlalchemy import update
+            stmt = update(AIaaSReport).where(AIaaSReport.id == report_id).values(
+                status="completed",
+                report_path=report_output_path,
+                dataset_id=dataset_id,
+                completed_at=datetime.now(ist_tz),
+            )
+            session.execute(stmt)
+            session.commit()
+
+        logger.info(f"AIaaS report generation completed for report_id={report_id}")
+
+    except Exception as e:
+        logger.error(f"AIaaS report generation failed for report_id={report_id}: {str(e)}")
+
+        # Update status to failed
+        try:
+            with SyncSessionLocal() as session:
+                from db.aiaas_models import AIaaSReport
+                from sqlalchemy import update
+                stmt = update(AIaaSReport).where(AIaaSReport.id == report_id).values(
+                    status="failed",
+                    error_message=str(e),
+                )
+                session.execute(stmt)
+                session.commit()
+        except Exception as db_err:
+            logger.error(f"Could not update report status to failed: {db_err}")
+
+        raise self.retry(exc=e, countdown=30)
+
+
+@celery_app.task(name="tasks.delete_old_aiaas_files")
+def delete_old_aiaas_files():
+    """Delete AIaaS uploaded files and generated reports older than 10 days.
+    Updates report status to 'expired' and removes corresponding files from disk."""
+    try:
+        cutoff = datetime.now(ist_tz).replace(tzinfo=None) - timedelta(days=10)
+        uploads_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), "aiaas_uploads")
+        reports_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), "aiaas_reports")
+
+        deleted_files = 0
+        expired_reports = 0
+
+        with SyncSessionLocal() as session:
+            from db.aiaas_models import AIaaSReport
+            from sqlalchemy import update as sql_update
+
+            # Find old reports
+            stmt = select(AIaaSReport).where(
+                and_(
+                    AIaaSReport.created_at < cutoff,
+                    AIaaSReport.status.in_(["completed", "processing", "failed"]),
+                )
+            )
+            result = session.execute(stmt)
+            old_reports = result.scalars().all()
+
+            for report in old_reports:
+                # Delete the generated report file
+                if report.report_path and os.path.exists(report.report_path):
+                    try:
+                        os.remove(report.report_path)
+                        deleted_files += 1
+                        logger.info(f"Deleted AIaaS report file: {report.report_path}")
+                    except Exception as e:
+                        logger.error(f"Error deleting report file {report.report_path}: {e}")
+
+                # Update status to expired
+                report.status = "expired"
+                expired_reports += 1
+
+            session.commit()
+
+        # Clean up old uploaded files (walk the uploads directory)
+        if os.path.exists(uploads_dir):
+            for user_dir in os.listdir(uploads_dir):
+                user_path = os.path.join(uploads_dir, user_dir)
+                if not os.path.isdir(user_path):
+                    continue
+                for fname in os.listdir(user_path):
+                    fpath = os.path.join(user_path, fname)
+                    if not os.path.isfile(fpath):
+                        continue
+                    try:
+                        mtime = datetime.fromtimestamp(os.path.getmtime(fpath))
+                        if mtime < cutoff:
+                            os.remove(fpath)
+                            deleted_files += 1
+                            logger.info(f"Deleted old AIaaS upload: {fpath}")
+                    except Exception as e:
+                        logger.error(f"Error deleting upload {fpath}: {e}")
+
+        logger.info(f"AIaaS cleanup: {deleted_files} files deleted, {expired_reports} reports expired (cutoff: {cutoff})")
+    except Exception as e:
+        logger.error(f"Failed AIaaS file cleanup: {str(e)}")

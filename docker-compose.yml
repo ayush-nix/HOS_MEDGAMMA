@@ -227,9 +227,9 @@ services:
 
   encoder-model:
     image: encoder:latest
-    # build:
-    #   context: ./Backend/encoder
-    #   dockerfile: Dockerfile
+    build:
+      context: ./Backend/encoder
+      dockerfile: Dockerfile
     container_name: encoder
     expose:
       - "8015"
@@ -297,6 +297,7 @@ services:
       - redis
       - mongodb
       - pgbouncer
+      - ekam_analytics
     env_file:
       - .env
     networks:
@@ -343,10 +344,10 @@ services:
 
 
   frontend:
-    image: frontendprod:0602
+    image: frontendprod:1803
     # build:
     #   context: ./Frontend
-    #   dockerfile: Dockerfile
+    #   dockerfile: Dockerfile.dev
     container_name: frontend
     expose:
       - "3000"
@@ -385,7 +386,24 @@ services:
       - service_letter
       - utilities
       - soc_simple
+      - ekam_analytics
     restart: always
+    networks:
+      - ai-network
+
+  ekam_analytics:
+    image: ekam-analytics:latest
+    build:
+      context: ./Ekam-analytics
+      dockerfile: Dockerfile
+    container_name: ekam-analytics
+    expose:
+      - "5000"
+    volumes:
+      - ./Ekam-analytics:/app
+    environment:
+      - TZ=Asia/Kolkata
+    restart: unless-stopped
     networks:
       - ai-network
 
@@ -413,6 +431,20 @@ services:
       - ./pgbouncer-config/userlist.txt:/etc/pgbouncer/userlist.txt:ro
     expose:
       - "6432"                   
+    depends_on:
+      - postgres
+    networks:
+      - ai-network
+
+  pgbouncer:
+    image: edoburu/pgbouncer:latest
+    container_name: pgbouncer
+    restart: always
+    volumes:
+      - ./pgbouncer-config/pgbouncer.ini:/etc/pgbouncer/pgbouncer.ini:ro
+      - ./pgbouncer-config/userlist.txt:/etc/pgbouncer/userlist.txt:ro
+    expose:
+      - "6432"
     depends_on:
       - postgres
     networks:

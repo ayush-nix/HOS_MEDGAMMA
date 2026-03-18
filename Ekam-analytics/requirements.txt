@@ -1,0 +1,21 @@
+# Ekam — Air-Gapped Analytics Dashboard
+# All packages must be pre-installed via pip wheels. No runtime internet.
+
+fastapi>=0.110.0
+uvicorn[standard]>=0.27.0
+python-multipart>=0.0.6
+jinja2>=3.1.0
+pandas>=2.1.0
+numpy>=1.24.0
+scipy>=1.11.0
+openpyxl>=3.1.0
+xlrd>=2.0.0
+pyarrow>=14.0.0
+statsmodels>=0.14.0
+scikit-learn>=1.3.0
+playwright>=1.40.0
+
+# Testing (optional)
+pytest>=8.0.0
+requests>=2.31.0
+httpx>=0.27.0

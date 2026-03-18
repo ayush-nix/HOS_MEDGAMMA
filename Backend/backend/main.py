@@ -11,6 +11,7 @@ from api.v1.api_router import api_router
 from core.config import settings
 from db.connection import connect_to_mongo, close_mongo_connection
 from db.session import engine, Base
+import db.aiaas_models  # noqa: F401 — register AIaaS tables for create_all
 # from core.model_loader import preload_models, MODELS_TO_PRELOAD
 
 from fastapi import HTTPException, Form

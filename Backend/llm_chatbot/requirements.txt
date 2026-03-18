@@ -61,6 +61,7 @@ langchain-chroma==0.2.6
 langchain-community==0.3.31
 langchain-core==0.3.78
 langchain-ollama==0.3.10
+langchain-openai
 langchain-text-splitters==0.3.11
 langdetect==1.0.9
 langsmith==0.4.33
@@ -96,6 +97,7 @@ oauthlib==3.3.1
 olefile==0.47
 ollama==0.6.0
 onnxruntime==1.23.1
+openai
 opentelemetry-api==1.37.0
 opentelemetry-exporter-otlp-proto-common==1.37.0
 opentelemetry-exporter-otlp-proto-grpc==1.37.0

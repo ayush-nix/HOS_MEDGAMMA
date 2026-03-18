@@ -26,6 +26,10 @@ celery_app.conf.beat_schedule = {
         "task": "tasks.delete_resolved_feedback_attachments",
         "schedule": crontab(hour=2, minute=0),  # Run daily at 2 AM
     },
+    "delete-old-aiaas-files-daily": {
+        "task": "tasks.delete_old_aiaas_files",
+        "schedule": crontab(hour=3, minute=0),  # Run daily at 3 AM
+    },
 }
 
 celery_app.conf.task_routes = {

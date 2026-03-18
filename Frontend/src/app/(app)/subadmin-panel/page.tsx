@@ -1,7 +1,7 @@
 "use client";
 
 import { Button } from "@/Components/UI/Button";
-import { Upload, FileText, X, Plus, Trash2, List, RefreshCw, Shield, Search, Loader2 } from "lucide-react";
+import { Upload, FileText, X, Plus, Trash2, List, RefreshCw, Shield, Search, Loader2, Copy, Code, Rocket } from "lucide-react";
 import {
   Card,
   CardContent,
@@ -23,6 +23,10 @@ import {
   removeWhitelistedUser,
   getWhitelistedUsers,
   getAllUsers,
+  aiaasGetMyRequests,
+  aiaasGetWidgetCode,
+  aiaasPublishChatbot,
+  publishMILBotStatus,
 } from "@/lib/constants";
 import { sessionLoggedOut } from "@/lib/utils";
 import { toast } from "@/Hooks/useToast";
@@ -37,6 +41,8 @@ interface Domain {
   category: { name: string };
   files: { filename: string }[];
   is_published: boolean;
+  is_publishing?: boolean;
+  publish_job_id?: string;
   is_private?: boolean;
   whitelisted_users?: string[];
 }
@@ -81,6 +87,10 @@ const SubadminPanel: React.FC = () => {
   const [availableUsers, setAvailableUsers] = useState<User[]>([]);
   const [loadingUsers, setLoadingUsers] = useState(false);
   const [whitelistSearchQuery, setWhitelistSearchQuery] = useState("");
+  const [widgetCode, setWidgetCode] = useState<string | null>(null);
+  const [loadingWidgetCode, setLoadingWidgetCode] = useState(false);
+  const [showWidgetCode, setShowWidgetCode] = useState(false);
+  const [publishing, setPublishing] = useState(false);
 
   useEffect(() => {
     if (role !== "user") {
@@ -129,6 +139,41 @@ const SubadminPanel: React.FC = () => {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [myDomains]);
+
+  // Detect if selected domain is already publishing and show toast + start polling
+  useEffect(() => {
+    if (selectedDomain?.is_publishing && selectedDomain?.publish_job_id) {
+      toast({ title: 'Publishing In Progress', description: `${selectedDomain.name} is currently being published. Please wait.` });
+      setPublishing(true);
+      pollPublishStatus(selectedDomain.publish_job_id);
+    } else {
+      setPublishing(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedDomain?.name, selectedDomain?.is_publishing]);
+
+  const pollPublishStatus = (jobId: string) => {
+    const interval = setInterval(async () => {
+      try {
+        const res = await axios.get(publishMILBotStatus(jobId), { withCredentials: true });
+        const status = res.data?.status;
+        if (status === 'succeeded') {
+          clearInterval(interval);
+          setPublishing(false);
+          toast({ title: 'Published', description: 'Bot published successfully!' });
+          fetchMyDomains(true);
+        } else if (status === 'failed') {
+          clearInterval(interval);
+          setPublishing(false);
+          toast({ title: 'Publish Failed', description: res.data?.error || 'Publishing failed. Please try again.', variant: 'destructive' });
+          fetchMyDomains(true);
+        }
+      } catch {
+        clearInterval(interval);
+        setPublishing(false);
+      }
+    }, 3000);
+  };
 
   // Load whitelist whenever selected domain changes (for private bots)
   useEffect(() => {
@@ -243,7 +288,9 @@ const SubadminPanel: React.FC = () => {
       setConfirmDialog({
         isOpen: true,
         title: 'Unpublish & Upload',
-        description: 'Adding a file will unpublish this domain. Please contact admin to publish it again. Do you want to proceed?',
+        description: selectedDomain.category.name === 'reqaiaas'
+          ? 'Adding a file will unpublish this domain. Please publish it again. Do you want to proceed?'
+          : 'Adding a file will unpublish this domain. Please contact admin to publish it again. Do you want to proceed?',
         onConfirm: async () => {
           await handleUnpublish(false);
           executeUploadFiles();
@@ -306,7 +353,9 @@ const SubadminPanel: React.FC = () => {
       setConfirmDialog({
         isOpen: true,
         title: 'Unpublish & Delete',
-        description: 'Deleting a file will unpublish this domain. Please contact admin to publish it again. Do you want to proceed?',
+        description: selectedDomain.category.name === 'reqaiaas'
+          ? 'Deleting a file will unpublish this domain. Please publish it again. Do you want to proceed?'
+          : 'Deleting a file will unpublish this domain. Please contact admin to publish it again. Do you want to proceed?',
         onConfirm: async () => {
           await handleUnpublish(false);
           executeDeleteFile(filename);
@@ -522,11 +571,10 @@ const SubadminPanel: React.FC = () => {
                         </div>
                         <div className="text-xs mt-1">
                           <span
-                            className={`px-2 py-0.5 rounded-full text-[10px] ${
-                              domain.is_published
-                                ? "bg-green-500/20 text-black"
-                                : " text-black"
-                            }`}
+                            className={`px-2 py-0.5 rounded-full text-[10px] ${domain.is_published
+                              ? "bg-green-500/20 text-black"
+                              : " text-black"
+                              }`}
                           >
                             {domain.is_published ? "Published" : "Unpublished"}
                           </span>
@@ -563,25 +611,166 @@ const SubadminPanel: React.FC = () => {
               <div className="p-6 space-y-6">
                 {/* Domain Info */}
                 <Card>
-                      <CardHeader className="pb-3 flex flex-row items-center justify-between">
-                        <div>
-                          <CardTitle className="text-xl flex items-center gap-2">
-                            {selectedDomain.name}
-                            {selectedDomain.is_private && (
-                              <Badge variant="destructive" className="text-xs">
-                                Private
-                              </Badge>
-                            )}
-                          </CardTitle>
-                          <CardDescription>
-                            {selectedDomain.description}
-                          </CardDescription>
-                        </div>
-                      </CardHeader>
+                  <CardHeader className="pb-3 flex flex-row items-center justify-between">
+                    <div>
+                      <CardTitle className="text-xl flex items-center gap-2">
+                        {selectedDomain.name}
+                        {selectedDomain.is_private && (
+                          <Badge variant="destructive" className="text-xs">
+                            Private
+                          </Badge>
+                        )}
+                      </CardTitle>
+                      <CardDescription>
+                        {selectedDomain.description}
+                      </CardDescription>
+                    </div>
+                  </CardHeader>
                 </Card>
 
-                {/* Access Control / Whitelist (only for private bots) */}
-                {selectedDomain.is_private && (
+                {/* Widget Code — only for reqaiaas category domains */}
+                {selectedDomain.category.name === 'reqaiaas' && (
+                  <Card>
+                    <CardHeader className="pb-3">
+                      <CardTitle className="flex items-center gap-2 text-lg">
+                        <Code className="h-4 w-4" />
+                        Embeddable Widget Code
+                      </CardTitle>
+                      <CardDescription className="text-sm">
+                        Copy and paste this code before <code className="bg-muted px-1 rounded text-xs">&lt;/body&gt;</code> in your website&apos;s HTML to embed the chatbot.
+                      </CardDescription>
+                    </CardHeader>
+                    <CardContent className="space-y-3">
+                      {!showWidgetCode ? (
+                        <Button
+                          onClick={async () => {
+                            try {
+                              setLoadingWidgetCode(true);
+                              // Fetch user's aiaas requests to find the one matching this domain
+                              const reqsRes = await axios.get(aiaasGetMyRequests, { withCredentials: true });
+                              const matchingReq = reqsRes.data.find(
+                                (r: { milbot_domain_name: string; status: string }) =>
+                                  r.milbot_domain_name === selectedDomain.name && r.status === 'approved'
+                              );
+                              if (!matchingReq) {
+                                toast({ title: 'Error', description: 'No approved AIaaS request found for this domain', variant: 'destructive' });
+                                return;
+                              }
+                              const codeRes = await axios.get(aiaasGetWidgetCode(matchingReq.id), { withCredentials: true });
+                              setWidgetCode(codeRes.data.widget_code);
+                              setShowWidgetCode(true);
+                            } catch (error) {
+                              sessionLoggedOut(error, toast, router);
+                            } finally {
+                              setLoadingWidgetCode(false);
+                            }
+                          }}
+                          disabled={loadingWidgetCode}
+                          variant="outline"
+                          className="border-army-olive text-army-olive hover:bg-army-olive/10"
+                        >
+                          {loadingWidgetCode ? <Loader2 className="animate-spin mr-2 h-4 w-4" /> : <Code className="mr-2 h-4 w-4" />}
+                          Show Widget Code
+                        </Button>
+                      ) : (
+                        <>
+                          <div className="flex justify-end gap-2">
+                            <Button
+                              size="sm"
+                              onClick={() => {
+                                if (widgetCode) {
+                                  navigator.clipboard.writeText(widgetCode);
+                                  toast({ title: 'Copied!', description: 'Widget code copied to clipboard' });
+                                }
+                              }}
+                              className="bg-army-olive text-white text-xs"
+                            >
+                              <Copy className="mr-1 h-3 w-3" /> Copy Code
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              onClick={() => setShowWidgetCode(false)}
+                              className="text-xs"
+                            >
+                              Hide
+                            </Button>
+                          </div>
+                          <pre className="bg-gray-900 text-green-400 p-4 rounded-lg text-xs max-h-[300px] overflow-y-auto font-mono whitespace-pre-wrap break-all max-w-full overflow-x-hidden">
+                            {widgetCode}
+                          </pre>
+                        </>
+                      )}
+                    </CardContent>
+                  </Card>
+                )}
+
+                {/* Publish Button — only for reqaiaas category domains */}
+                {selectedDomain.category.name === 'reqaiaas' && (
+                  <Card>
+                    <CardHeader className="pb-3">
+                      <CardTitle className="flex items-center gap-2 text-lg">
+                        <Rocket className="h-4 w-4" />
+                        Publish Bot
+                      </CardTitle>
+                      <CardDescription className="text-sm">
+                        {selectedDomain.is_published
+                          ? 'This bot is currently published and live.'
+                          : 'Publish this bot to make it available for querying via the widget.'}
+                      </CardDescription>
+                    </CardHeader>
+                    <CardContent>
+                      {selectedDomain.is_published ? (
+                        <div className="flex items-center gap-2">
+                          <Badge className="bg-green-100 text-green-800 border-green-200 border">Published</Badge>
+                          <span className="text-xs text-gray-500">Bot is live and serving queries</span>
+                        </div>
+                      ) : (
+                        <Button
+                          onClick={async () => {
+                            try {
+                              setPublishing(true);
+                              const reqsRes = await axios.get(aiaasGetMyRequests, { withCredentials: true });
+                              const matchingReq = reqsRes.data.find(
+                                (r: { milbot_domain_name: string; status: string; approved_features: string[] | null }) =>
+                                  r.milbot_domain_name === selectedDomain.name && r.status === 'approved' && r.approved_features?.includes('chatbot')
+                              );
+                              if (!matchingReq) {
+                                toast({ title: 'Error', description: 'No approved AIaaS chatbot request found for this domain', variant: 'destructive' });
+                                setPublishing(false);
+                                return;
+                              }
+                              const pubRes = await axios.post(aiaasPublishChatbot(matchingReq.id), {}, { withCredentials: true });
+                              const jobId = pubRes.data?.job_id;
+                              toast({ title: 'Publishing Started', description: `${selectedDomain.name} is being published. This may take a moment.` });
+                              if (jobId) {
+                                pollPublishStatus(jobId);
+                              }
+                            } catch (error) {
+                              if (axios.isAxiosError(error) && error.response?.status === 409) {
+                                toast({ title: 'Publishing In Progress', description: 'This domain is already being published.', variant: 'destructive' });
+                              } else {
+                                sessionLoggedOut(error, toast, router);
+                              }
+                              setPublishing(false);
+                            }
+                          }}
+                          disabled={publishing || selectedDomain.files.length === 0}
+                          className="army-gradient-primary text-white font-bold"
+                        >
+                          {publishing ? <Loader2 className="animate-spin mr-2 h-4 w-4" /> : <Rocket className="mr-2 h-4 w-4" />}
+                          {publishing ? 'Publishing...' : 'Publish Bot'}
+                        </Button>
+                      )}
+                      {selectedDomain.files.length === 0 && !selectedDomain.is_published && (
+                        <p className="text-xs text-amber-600 mt-2">Upload at least one file before publishing.</p>
+                      )}
+                    </CardContent>
+                  </Card>
+                )}
+
+                {/* Access Control / Whitelist (only for private bots, excluding chatbot-feature bots) */}
+                {selectedDomain.is_private && selectedDomain.category.name !== 'reqaiaas' && (
                   <Card>
                     <CardHeader className="pb-3">
                       <CardTitle className="flex items-center gap-2 text-lg">
@@ -670,8 +859,8 @@ const SubadminPanel: React.FC = () => {
                               const query = whitelistSearchQuery.toLowerCase().trim();
                               const filtered = query
                                 ? availableUsers.filter((u) =>
-                                    u.id.toLowerCase().includes(query)
-                                  )
+                                  u.id.toLowerCase().includes(query)
+                                )
                                 : availableUsers;
 
                               if (filtered.length === 0) {
@@ -688,16 +877,15 @@ const SubadminPanel: React.FC = () => {
                                   <div
                                     key={user.id}
                                     onClick={() => handleToggleWhitelistUser(user.id)}
-                                    className={`flex items-center gap-2 p-2.5 cursor-pointer transition-colors border-b last:border-b-0 ${
-                                      isSelected
-                                        ? "bg-primary/10 hover:bg-primary/15"
-                                        : "hover:bg-muted/50"
-                                    }`}
+                                    className={`flex items-center gap-2 p-2.5 cursor-pointer transition-colors border-b last:border-b-0 ${isSelected
+                                      ? "bg-primary/10 hover:bg-primary/15"
+                                      : "hover:bg-muted/50"
+                                      }`}
                                   >
                                     <input
                                       type="checkbox"
                                       checked={isSelected}
-                                      onChange={() => {}}
+                                      onChange={() => { }}
                                       className="rounded border-gray-300 text-primary focus:ring-primary"
                                     />
                                     <span className="text-sm flex-1 truncate">{user.id}</span>

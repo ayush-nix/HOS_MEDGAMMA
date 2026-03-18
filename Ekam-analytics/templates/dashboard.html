@@ -1,0 +1,358 @@
+{% extends "base.html" %}
+{% block title %}{{ dataset.original_name }} — Ekam{% endblock %}
+
+{% block content %}
+<div class="page-dashboard" data-dataset-id="{{ dataset.id }}">
+
+    <!-- ── Dashboard Header ──────────────────────────────── -->
+    <div class="dash-header">
+        <div class="dash-title">
+            <h1><span class="icon">📊</span> {{ dataset.original_name }}</h1>
+            <div class="dash-meta">
+                <span class="meta-badge">{{ dataset.rows|default(0) }} rows</span>
+                <span class="meta-badge">{{ dataset.cols|default(0) }} columns</span>
+                <span class="meta-badge status-ready">● Ready</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- ── KPI Row — Auto-populated by JS ────────────────── -->
+    <div class="kpi-row" id="kpiRow"></div>
+
+    <!-- ── Tab Navigation ────────────────────────────────── -->
+    <div class="tab-nav">
+        <button class="tab-btn active" data-tab="overview">Overview</button>
+        <button class="tab-btn" data-tab="statistics">Statistics</button>
+        <button class="tab-btn" data-tab="correlations">Correlations</button>
+        <button class="tab-btn" data-tab="charts">Chart Builder</button>
+        <button class="tab-btn" data-tab="gallery">Auto Charts</button>
+        <button class="tab-btn" data-tab="forecast">Forecast</button>
+        <button class="tab-btn tab-btn-accent" data-tab="intel">🎖️ Intel Brief</button>
+        <button class="tab-btn tab-btn-accent" data-tab="dashboard">📋 Dashboard</button>
+    </div>
+
+    <!-- ═══════════════════════════════════════════════════════
+         TAB: OVERVIEW — Dynamic summary + quality + charts
+         ═══════════════════════════════════════════════════════ -->
+    <div class="tab-pane active" id="tab-overview">
+        <!-- Auto-generated text summary -->
+        <div class="card card-highlight" id="autoSummaryCard">
+            <h3><span class="icon">💡</span> Dataset Summary</h3>
+            <div class="summary-text" id="autoSummary">Loading summary...</div>
+        </div>
+
+        <div class="grid-auto">
+            <!-- Quality Gauge -->
+            <div class="card">
+                <h3><span class="icon">🎯</span> Data Quality</h3>
+                <div class="quality-gauge" id="qualityGauge"></div>
+                <div id="qualityBreakdownMini"></div>
+            </div>
+
+            <!-- Column Types -->
+            <div class="card chart-card">
+                <h3><span class="icon">📋</span> Column Types</h3>
+                <div class="chart-container chart-container-sm">
+                    <canvas id="typeChart"></canvas>
+                </div>
+                <div id="typeChartSummary" style="padding:0.5rem 1rem 0.8rem"></div>
+            </div>
+
+            <!-- Missing Data -->
+            <div class="card chart-card">
+                <h3><span class="icon">🔍</span> Missing Data</h3>
+                <div class="chart-container chart-container-sm">
+                    <canvas id="nullChart"></canvas>
+                </div>
+                <div id="nullChartSummary" style="padding:0.5rem 1rem 0.8rem"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ═══════════════════════════════════════════════════════
+         TAB: STATISTICS
+         ═══════════════════════════════════════════════════════ -->
+    <div class="tab-pane" id="tab-statistics">
+        <div class="section-title"><span class="icon">🔢</span> Numeric Columns</div>
+        <div id="numericStatCards"></div>
+
+        <hr class="section-divider">
+
+        <div class="section-title"><span class="icon">🏷️</span> Categorical Columns</div>
+        <div id="categoricalStatCards"></div>
+
+        <hr class="section-divider">
+
+        <div class="section-title"><span class="icon">📅</span> Date / Time Columns</div>
+        <div id="datetimeStatCards" class="grid-auto"></div>
+    </div>
+
+    <!-- ═══════════════════════════════════════════════════════
+         TAB: CORRELATIONS
+         ═══════════════════════════════════════════════════════ -->
+    <div class="tab-pane" id="tab-correlations">
+        <!-- Correlation Overview (full width) -->
+        <div class="card chart-card">
+            <h3><span class="icon">📊</span> Correlation Overview
+                <button class="export-btn" onclick="Proto.exportCSV('corrHeatmap')"
+                    title="Export correlation matrix as CSV">📥 CSV</button>
+            </h3>
+            <div class="chart-container chart-container-lg">
+                <canvas id="corrDivergentBar"></canvas>
+            </div>
+        </div>
+
+        <!-- Three-column categorized correlations -->
+        <div class="grid-3">
+            <div class="card">
+                <h3 class="corr-section-title corr-strongest"><span class="icon">🔗</span> Strongest Links</h3>
+                <div id="corrStrongestList"></div>
+            </div>
+            <div class="card">
+                <h3 class="corr-section-title corr-inverse"><span class="icon">↔️</span> Opposite Trends</h3>
+                <div id="corrInverseList"></div>
+            </div>
+            <div class="card">
+                <h3 class="corr-section-title corr-independent"><span class="icon">🔓</span> Independent (No Relation)
+                </h3>
+                <div id="corrIndependentList"></div>
+            </div>
+        </div>
+
+        <hr class="section-divider">
+
+        <div class="grid-2">
+            <div class="card">
+                <h3><span class="icon">🔠</span> Categorical Associations (Cramér's V)</h3>
+                <div id="cramersVList"></div>
+            </div>
+            <div class="card">
+                <h3><span class="icon">❓</span> Missing Data Patterns</h3>
+                <div id="missingnessInfo"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ═══════════════════════════════════════════════════════
+         TAB: CHART BUILDER
+         ═══════════════════════════════════════════════════════ -->
+    <div class="tab-pane" id="tab-charts">
+        <div class="chart-controls">
+            <div class="control-group">
+                <label>X Axis</label>
+                <select id="xSelect">
+                    <option value="">— select —</option>
+                </select>
+            </div>
+            <div class="control-group">
+                <label>Y Axis (optional)</label>
+                <select id="ySelect">
+                    <option value="">None (count)</option>
+                </select>
+            </div>
+            <div class="control-group">
+                <label>Aggregation</label>
+                <select id="aggSelect">
+                    <option value="count">Count</option>
+                    <option value="sum">Sum</option>
+                    <option value="mean" selected>Mean</option>
+                    <option value="median">Median</option>
+                    <option value="min">Min</option>
+                    <option value="max">Max</option>
+                    <option value="std">Std Dev</option>
+                </select>
+            </div>
+            <div class="control-group">
+                <label>Chart Type</label>
+                <select id="chartTypeSelect">
+                    <option value="bar">Bar</option>
+                    <option value="line">Line</option>
+                    <option value="pie">Pie</option>
+                    <option value="doughnut">Doughnut</option>
+                    <option value="polarArea">Polar Area</option>
+                </select>
+            </div>
+            <div class="control-group">
+                <label>Max Groups</label>
+                <input type="number" id="topKInput" value="20" min="3" max="200">
+            </div>
+            <button class="btn-primary" id="runChartBtn">Generate →</button>
+        </div>
+        <div class="chart-warnings" id="chartWarnings"></div>
+        <div class="card chart-card">
+            <div class="chart-container chart-container-lg">
+                <canvas id="mainChart"></canvas>
+            </div>
+            <div class="chart-meta" id="chartMeta"></div>
+        </div>
+    </div>
+
+    <!-- ═══════════════════════════════════════════════════════
+         TAB: AUTO CHARTS GALLERY
+         ═══════════════════════════════════════════════════════ -->
+    <div class="tab-pane" id="tab-gallery">
+        <div class="section-title">
+            <span class="icon">⭐</span> Showcase Charts
+            <span class="badge" id="showcaseCount">0</span>
+        </div>
+        <div class="gallery-grid" id="showcaseGallery"></div>
+
+        <hr class="section-divider">
+
+        <div class="section-title">
+            <span class="icon">👍</span> Recommended Charts
+            <span class="badge" id="recommendedCount">0</span>
+        </div>
+        <div class="gallery-grid" id="recommendedGallery"></div>
+    </div>
+
+    <!-- ═══════════════════════════════════════════════════════
+         TAB: FORECAST
+         ═══════════════════════════════════════════════════════ -->
+    <div class="tab-pane" id="tab-forecast">
+        <div id="forecastNotAvailable" style="display:none;">
+            <div class="card">
+                <div class="empty-state">
+                    <p style="font-size:2rem;margin-bottom:0.5rem">📉</p>
+                    <p><strong>Forecasting Not Available</strong></p>
+                    <p id="forecastReason" style="color:var(--text-muted);margin-top:0.3rem;"></p>
+                </div>
+            </div>
+        </div>
+        <div id="forecastAvailable" style="display:none;">
+            <!-- Tier info badge -->
+            <div class="card" id="forecastTierInfo" style="margin-bottom:1rem;"></div>
+
+            <div class="chart-controls">
+                <div class="control-group">
+                    <label>Date Column</label>
+                    <select id="forecastDtCol"></select>
+                </div>
+                <div class="control-group">
+                    <label>Value Column</label>
+                    <select id="forecastValCol"></select>
+                </div>
+                <div class="control-group">
+                    <label>Frequency</label>
+                    <select id="forecastFrequency">
+                        <option value="auto" selected>Auto-detect</option>
+                        <option value="daily">Daily</option>
+                        <option value="weekly">Weekly</option>
+                        <option value="monthly">Monthly</option>
+                        <option value="quarterly">Quarterly</option>
+                        <option value="annually">Annually</option>
+                    </select>
+                </div>
+                <div class="control-group">
+                    <label>Periods Ahead</label>
+                    <input type="number" id="forecastPeriods" value="30" min="5" max="365">
+                </div>
+                <button class="btn-primary" id="runForecastBtn">Run Forecast →</button>
+                <button class="btn-primary" id="runTrendBtn"
+                    style="background:var(--accent-amber);margin-left:0.5rem;">📈 Trend Analysis</button>
+            </div>
+            <div class="card chart-card">
+                <div class="chart-container chart-container-lg">
+                    <canvas id="forecastChart"></canvas>
+                </div>
+            </div>
+            <!-- Trend line info -->
+            <div id="forecastTrendInfo" style="display:none;" class="card" style="margin-top:0.5rem;"></div>
+            <!-- Residual chart -->
+            <div id="forecastResidualWrap" style="display:none;" class="card chart-card" style="margin-top:0.5rem;">
+                <h3><span class="icon">📉</span> Forecast Residuals (Errors)</h3>
+                <div class="chart-container chart-container-sm">
+                    <canvas id="forecastResidualChart"></canvas>
+                </div>
+            </div>
+            <div id="forecastMetrics"></div>
+            <!-- Trend analysis section -->
+            <div id="trendAnalysisSection" style="display:none;">
+                <div class="card" id="trendAnalysisContent" style="margin-top:1rem;"></div>
+            </div>
+
+            <!-- Global Trend Summary (from Intel Brief) -->
+            <div id="intelTrends" class="card" style="display:none;margin-top:1rem">
+                <h3><span class="icon">📈</span> Overall Data Trends</h3>
+                <div id="trendContent"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ═══════════════════════════════════════════════════════
+         TAB: INTELLIGENCE BRIEF
+         ═══════════════════════════════════════════════════════ -->
+    <div class="tab-pane" id="tab-intel">
+        <!-- Loading state -->
+        <div id="intelLoading" class="card" style="text-align:center;padding:3rem">
+            <div class="loading-shimmer" style="height:24px;width:60%;margin:0 auto 1rem"></div>
+            <p style="color:var(--text-secondary)">Generating intelligence brief...</p>
+        </div>
+
+        <!-- BLUF -->
+        <div id="intelBLUF" class="card card-highlight" style="display:none">
+            <h3><span class="icon">🎖️</span> BLUF — Bottom Line Up Front</h3>
+            <div class="summary-text" id="blufText"></div>
+        </div>
+
+        <!-- Key Metrics -->
+        <div class="kpi-row" id="intelMetrics" style="display:none;margin-top:1rem"></div>
+
+        <!-- Data Readiness -->
+        <div id="intelReadiness" class="card" style="display:none;margin-top:1rem">
+            <h3><span class="icon">✅</span> Data Readiness Assessment</h3>
+            <div id="readinessGauge"></div>
+            <div id="readinessChecks"></div>
+        </div>
+
+        <div class="grid-2">
+            <!-- Anomaly Flags -->
+            <div id="intelAnomalies" class="card" style="display:none;margin-top:1rem">
+                <h3><span class="icon">🚨</span> Anomaly Detection — Red Flag Report</h3>
+                <div id="anomalyVerdict"></div>
+                <div id="anomalyFindings"></div>
+            </div>
+
+            <!-- Top Insights -->
+            <div id="intelInsights" class="card" style="display:none;margin-top:1rem">
+                <h3><span class="icon">�</span> Auto-Generated Insights</h3>
+                <div id="intelInsightsList"></div>
+            </div>
+        </div>
+
+        <!-- Key Drivers -->
+        <div id="intelDrivers" class="card" style="display:none;margin-top:1rem">
+            <h3><span class="icon">�</span> Key Driver Analysis — What Influences What</h3>
+            <div id="driversContent"></div>
+        </div>
+
+        <!-- Subgroup Comparison -->
+        <div id="intelSubgroups" class="card" style="display:none;margin-top:1rem">
+            <h3><span class="icon">�</span> Subgroup Comparison</h3>
+            <div id="subgroupSummary"></div>
+            <div id="subgroupTable"></div>
+        </div>
+
+    </div>
+
+
+
+    <!-- ═══════════════════════════════════════════════════════
+         TAB: PROFESSIONAL DASHBOARD (Auto-Generated)
+         ═══════════════════════════════════════════════════════ -->
+    <div class="tab-pane" id="tab-dashboard">
+        <div class="pdf-dash-loading">
+            <div class="pdf-dash-spinner"></div>
+            <p>Loading dashboard...</p>
+        </div>
+    </div>
+
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/js/chart.min.js"></script>
+<script src="/static/js/utils.js?v=4.0"></script>
+<script src="/static/js/charts.js?v=4.0"></script>
+<script src="/static/js/app.js?v=4.0"></script>
+{% endblock %}
