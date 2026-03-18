@@ -69,7 +69,8 @@ export const generateDocumentApi = async ({
     } else {
       onComplete?.(response.data);
     }
-  } catch (error) {
+  } catch (err: unknown) {
+    console.error('Document generation failed', err);
   } finally {
     setIsGenerating(false);
   }

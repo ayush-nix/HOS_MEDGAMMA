@@ -1,8 +1,8 @@
-'use client';
+"use client";
 
-import React, { useState, useEffect, useRef } from 'react';
-import { Card, CardContent, CardHeader, CardTitle } from '@/Components/UI/Card';
-import { Button } from '@/Components/UI/Button';
+import React, { useState, useEffect, useRef } from "react";
+import { Card, CardContent, CardHeader, CardTitle } from "@/Components/UI/Card";
+import { Button } from "@/Components/UI/Button";
 import {
   FileText,
   MessageSquare,
@@ -14,44 +14,55 @@ import {
   Edit2,
   Check,
   X,
-} from 'lucide-react';
-import { useToast } from '@/Hooks/useToast';
-import DashboardLayout from '@/Components/Layout/DashboardLayout';
-import DocumentUploadZone from '@/Components/UI/Doc-query/DocumentUploadZone';
-import QuestionInterface from '@/Components/UI/QuestionInterface';
-import ChatHistory from '@/Components/UI/ChatHistory';
-import UploadedFilesList from '@/Components/UI/Doc-query/UploadedFilesList';
-import QueryHistory from '@/Components/UI/QueryHistory';
-import UploadOverlay from '@/Components/UI/UploadOverlay';
-import axios from 'axios';
-import { createChat, URL } from '@/lib/constants';
-import { useRouter } from 'next/navigation';
-import { sessionLoggedOut } from '@/lib/utils';
-import { isSynopsisQuery } from '@/lib/chatUtils';
-import { useDocQueryStore, ChatMessage, UploadedFile } from '@/lib/stores/docQueryStore';
-import dynamic from 'next/dynamic';
-import ChatDownload from '@/Components/UI/ChatDownload';
+} from "lucide-react";
+import { useToast } from "@/Hooks/useToast";
+import DashboardLayout from "@/Components/Layout/DashboardLayout";
+import DocumentUploadZone from "@/Components/UI/Doc-query/DocumentUploadZone";
+import QuestionInterface from "@/Components/UI/QuestionInterface";
+import ChatHistory from "@/Components/UI/ChatHistory";
+import UploadedFilesList from "@/Components/UI/Doc-query/UploadedFilesList";
+import QueryHistory from "@/Components/UI/QueryHistory";
+import UploadOverlay from "@/Components/UI/UploadOverlay";
+import axios from "axios";
+import { createChat, URL } from "@/lib/constants";
+import { useRouter } from "next/navigation";
+import { sessionLoggedOut } from "@/lib/utils";
+import { isSynopsisQuery } from "@/lib/chatUtils";
+import {
+  useDocQueryStore,
+  ChatMessage,
+  UploadedFile,
+} from "@/lib/stores/docQueryStore";
+import dynamic from "next/dynamic";
+import ChatDownload from "@/Components/UI/ChatDownload";
 
-const DocumentPreview = dynamic(() => import('@/Components/UI/Doc-query/DocumentPreview'), {
-  ssr: false,
-});
+const DocumentPreview = dynamic(
+  () => import("@/Components/UI/Doc-query/DocumentPreview"),
+  {
+    ssr: false,
+  },
+);
 
-const generateSimulatedAnswer = (answer: string, files: UploadedFile[]): string[] => {
-  const fileNames = files.map((f) => f.file.name).join(', ');
+const generateSimulatedAnswer = (
+  answer: string,
+  files: UploadedFile[],
+): string[] => {
+  const fileNames = files.map((f) => f.file.name).join(", ");
   const preamble = `Based on the analysis of ${fileNames}, here are the findings:\n`;
   return [preamble, answer];
 };
 
 const DocumentQuery = () => {
   const { toast } = useToast();
-  const [currentQuestion, setCurrentQuestion] = useState('');
-  const [isDocumentPanelCollapsed, setIsDocumentPanelCollapsed] = useState<boolean>(false);
+  const [currentQuestion, setCurrentQuestion] = useState("");
+  const [isDocumentPanelCollapsed, setIsDocumentPanelCollapsed] =
+    useState<boolean>(false);
   const [isEditingChatName, setIsEditingChatName] = useState(false);
-  const [tempChatName, setTempChatName] = useState('');
+  const [tempChatName, setTempChatName] = useState("");
   const [uploadProgress, setUploadProgress] = useState({
     isUploading: false,
     currentStep: 1,
-    fileName: '',
+    fileName: "",
   });
   const isInitialLoad = useRef(true);
 
@@ -80,11 +91,12 @@ const DocumentQuery = () => {
 
   const router = useRouter();
 
-  const handleLoadChatSession = (chatSession: any) => {  // eslint-disable-line @typescript-eslint/no-explicit-any
+  const handleLoadChatSession = (chatSession: any) => { // eslint-disable-line @typescript-eslint/no-explicit-any
     loadChatSession(chatSession);
     toast({
-      title: 'Conversation loaded',
-      description: 'You can now continue your conversation from where you left off',
+      title: "Conversation loaded",
+      description:
+        "You can now continue your conversation from where you left off",
     });
   };
 
@@ -92,38 +104,41 @@ const DocumentQuery = () => {
     if (isInitialLoad.current) {
       // Auto-start a new chat if arriving after login or session timeout
       try {
-        const entrySource = sessionStorage.getItem('entrySource');
-        if (entrySource === 'login' || entrySource === 'sessionLoggedOut') {
-          sessionStorage.removeItem('entrySource');
+        const entrySource = sessionStorage.getItem("entrySource");
+        if (entrySource === "login" || entrySource === "sessionLoggedOut") {
+          sessionStorage.removeItem("entrySource");
           startNewChat();
           isInitialLoad.current = false;
           return; // Skip the normal onboarding toasts
         }
-      } catch { }
+      } catch {}
 
       const store = useDocQueryStore.getState();
 
       // If there are existing files/chat, allow user to continue
-      const hasExistingData = store.chatHistory.length > 0 || store.uploadedFiles.length > 0;
+      const hasExistingData =
+        store.chatHistory.length > 0 || store.uploadedFiles.length > 0;
 
       if (hasExistingData && store.hasStartedNewChat) {
         // User has existing content and was in a session, welcome them back
         toast({
-          title: 'Welcome back!',
-          description: 'You can continue with your existing session or start a new one',
+          title: "Welcome back!",
+          description:
+            "You can continue with your existing session or start a new one",
         });
       } else if (hasExistingData && !store.hasStartedNewChat) {
         // User has saved content but wasn't in an active session
         setHasStartedNewChat(true);
         toast({
-          title: 'Previous session found',
-          description: 'You can continue with your documents or start fresh',
+          title: "Previous session found",
+          description: "You can continue with your documents or start fresh",
         });
       } else {
         setHasStartedNewChat(false);
         toast({
           title: 'Please click "New Chat" to start',
-          description: 'You can then upload documents and start asking questions',
+          description:
+            "You can then upload documents and start asking questions",
         });
       }
 
@@ -135,17 +150,17 @@ const DocumentQuery = () => {
   const handleFileUpload = async (files: File[]) => {
     if (!hasStartedNewChat) {
       toast({
-        title: 'Start a new chat first',
+        title: "Start a new chat first",
         description: 'Please click "New Chat" button before uploading files',
-        variant: 'destructive',
+        variant: "destructive",
       });
       return;
     }
 
     if (!chatId) {
       toast({
-        title: 'No active chat',
-        description: 'Please start a new chat before uploading files',
+        title: "No active chat",
+        description: "Please start a new chat before uploading files",
       });
       return;
     }
@@ -161,36 +176,56 @@ const DocumentQuery = () => {
       addUploadedFile(newFile);
 
       // Show upload overlay
-      setUploadProgress({ isUploading: true, currentStep: 1, fileName: file.name });
+      setUploadProgress({
+        isUploading: true,
+        currentStep: 1,
+        fileName: file.name,
+      });
 
       const formData = new FormData();
-      formData.append('files', file);
+      formData.append("files", file);
 
       try {
         // Step 1: Uploading
-        setUploadProgress({ isUploading: true, currentStep: 1, fileName: file.name });
-
-        const response = await axios.post(`${URL}/api/backend/${currentChatId}/upload-and-add-file`, formData, {
-          withCredentials: true,
+        setUploadProgress({
+          isUploading: true,
+          currentStep: 1,
+          fileName: file.name,
         });
 
+        await axios.post(
+          `${URL}/api/backend/${currentChatId}/upload-and-add-file`,
+          formData,
+          {
+            withCredentials: true,
+          },
+        );
+
         // Step 2: Processing
-        setUploadProgress({ isUploading: true, currentStep: 2, fileName: file.name });
+        setUploadProgress({
+          isUploading: true,
+          currentStep: 2,
+          fileName: file.name,
+        });
 
         // Simulate processing time
         await new Promise((resolve) => setTimeout(resolve, 1500));
 
         // Step 3: Generating Synopsis
-        setUploadProgress({ isUploading: true, currentStep: 3, fileName: file.name });
+        setUploadProgress({
+          isUploading: true,
+          currentStep: 3,
+          fileName: file.name,
+        });
 
         // Get synopsis immediately after upload
         try {
           const synopsisResponse = await axios.post(
             `${URL}/api/backend/${currentChatId}/query-and-add`,
             {
-              query: 'give me the synopsis',
+              query: "give me the synopsis",
             },
-            { withCredentials: true }
+            { withCredentials: true },
           );
 
           const answer = synopsisResponse.data?.result?.answer;
@@ -206,46 +241,49 @@ const DocumentQuery = () => {
             const sourceChunks =
               synopsisResponse.data?.result?.context
                 ?.map((item: ContextItem) => {
-                  const source = item.metadata?.source || '';
+                  const source = item.metadata?.source || "";
                   const pageNum = item.metadata?.page;
                   const page =
-                    pageNum !== undefined && pageNum > 0 ? ` (page ${pageNum})` : '';
-                  return source.split('/').pop() + page;
+                    pageNum !== undefined && pageNum > 0
+                      ? ` (page ${pageNum})`
+                      : "";
+                  return source.split("/").pop() + page;
                 })
                 .filter((source: string) => Boolean(source)) || [];
 
             // Add synopsis as the first message in chat history
             const synopsisMessage: ChatMessage = {
               id: Date.now().toString(),
-              type: 'answer',
+              type: "answer",
               content: generateSimulatedAnswer(answer, [newFile]),
               timestamp: new Date(),
               sourceChunks: sourceChunks,
             };
             addChatMessage(synopsisMessage);
           }
-        } catch (synopsisError) {
-          // If synopsis fails, just log it but don't break the upload flow
+        } catch (err: unknown) {
+          // If synopsis fails, log but don't break the upload flow
+          console.error("Failed to generate synopsis", err);
         }
 
         // Complete the process
         updateUploadedFile(newFile.id, { isProcessing: false });
-        setUploadProgress({ isUploading: false, currentStep: 1, fileName: '' });
+        setUploadProgress({ isUploading: false, currentStep: 1, fileName: "" });
 
         // Show success message
         toast({
-          title: 'Document ready',
+          title: "Document ready",
           description: `${file.name} uploaded and synopsis generated!`,
         });
       } catch (error) {
         // Hide overlay on error
-        setUploadProgress({ isUploading: false, currentStep: 1, fileName: '' });
+        setUploadProgress({ isUploading: false, currentStep: 1, fileName: "" });
 
         // Show error toast
         toast({
-          title: 'Upload failed',
+          title: "Upload failed",
           description: `Could not process ${file.name}. Please try again.`,
-          variant: 'destructive',
+          variant: "destructive",
         });
 
         removeUploadedFile(newFile.id);
@@ -260,8 +298,8 @@ const DocumentQuery = () => {
       setSelectedFile(null);
     }
     toast({
-      title: 'Document removed',
-      description: 'File has been removed from the session',
+      title: "Document removed",
+      description: "File has been removed from the session",
     });
   };
 
@@ -270,18 +308,27 @@ const DocumentQuery = () => {
 
     // Auto-rename chat on first non-synopsis user question if name is still default
     const currentName = useDocQueryStore.getState().chatName;
-    if (currentName === 'New Chat' && question.trim().toLowerCase() !== 'give me the synopsis') {
+    if (
+      currentName === "New Chat" &&
+      question.trim().toLowerCase() !== "give me the synopsis"
+    ) {
       const autoName = question.trim().slice(0, 50);
       setChatName(autoName);
       // Persist to backend
       if (chatId) {
-        axios.patch(`${URL}/api/backend/${chatId}/rename`, { name: autoName }, { withCredentials: true }).catch(() => { });
+        axios
+          .patch(
+            `${URL}/api/backend/${chatId}/rename`,
+            { name: autoName },
+            { withCredentials: true },
+          )
+          .catch(() => {});
       }
     }
 
     const questionMessage: ChatMessage = {
       id: Date.now().toString(),
-      type: 'question',
+      type: "question",
       content: question,
       timestamp: new Date(),
     };
@@ -292,8 +339,8 @@ const DocumentQuery = () => {
 
     const loadingMessage: ChatMessage = {
       id: (Date.now() + 0.5).toString(),
-      type: 'answer',
-      content: '',
+      type: "answer",
+      content: "",
       timestamp: new Date(),
       loading: true,
     };
@@ -305,11 +352,11 @@ const DocumentQuery = () => {
         {
           query: questionMessage.content,
         },
-        { withCredentials: true }
+        { withCredentials: true },
       );
 
       const answer = response.data?.result?.answer;
-      setCurrentQuestion('');
+      setCurrentQuestion("");
 
       // Remove the loading message before adding the real answer
       removeChatMessage(loadingMessage.id);
@@ -325,17 +372,17 @@ const DocumentQuery = () => {
       const sourceChunks =
         response.data?.result?.context
           ?.map((item: ContextItem) => {
-            const source = item.metadata?.source || '';
+            const source = item.metadata?.source || "";
             const pageNum = item.metadata?.page;
             const page =
-              pageNum !== undefined && pageNum > 0 ? ` (page ${pageNum})` : '';
-            return source.split('/').pop() + page;
+              pageNum !== undefined && pageNum > 0 ? ` (page ${pageNum})` : "";
+            return source.split("/").pop() + page;
           })
           .filter((source: string) => Boolean(source)) || [];
 
       const answerMessage: ChatMessage = {
         id: (Date.now() + 1).toString(),
-        type: 'answer',
+        type: "answer",
         content: generateSimulatedAnswer(answer, uploadedFiles),
         timestamp: new Date(),
         sourceChunks: sourceChunks,
@@ -349,16 +396,16 @@ const DocumentQuery = () => {
       if (axios.isAxiosError(error) && error.response?.status === 500) {
         const errorMessage: ChatMessage = {
           id: (Date.now() + 2).toString(),
-          type: 'answer',
+          type: "answer",
           content:
-            'I apologize, but our AI model is currently experiencing technical difficulties. Please try again in a few moments.',
+            "I apologize, but our AI model is currently experiencing technical difficulties. Please try again in a few moments.",
           timestamp: new Date(),
         };
         addChatMessage(errorMessage);
         toast({
-          title: 'Model Error',
-          description: 'AI service temporarily unavailable. Please try again.',
-          variant: 'destructive',
+          title: "Model Error",
+          description: "AI service temporarily unavailable. Please try again.",
+          variant: "destructive",
         });
       } else {
         clearSession();
@@ -369,10 +416,10 @@ const DocumentQuery = () => {
 
   const clearAllDocuments = () => {
     clearSession();
-    setCurrentQuestion('');
+    setCurrentQuestion("");
     toast({
-      title: 'All documents cleared',
-      description: 'You can upload new documents',
+      title: "All documents cleared",
+      description: "You can upload new documents",
     });
   };
 
@@ -380,9 +427,9 @@ const DocumentQuery = () => {
     try {
       const formData = new FormData();
       if (chatId) {
-        formData.append('chat_id', chatId.toString());
+        formData.append("chat_id", chatId.toString());
       } else {
-        formData.append('chat_id', '');
+        formData.append("chat_id", "");
       }
       const res = await axios.post(`${createChat}`, formData, {
         withCredentials: true,
@@ -391,20 +438,20 @@ const DocumentQuery = () => {
       setChatId(newChatId);
 
       startNewChatStore(); // This sets hasStartedNewChat to true
-      setCurrentQuestion('');
+      setCurrentQuestion("");
       toast({
-        title: 'New chat started',
-        description: 'You can now upload documents and start asking questions!',
+        title: "New chat started",
+        description: "You can now upload documents and start asking questions!",
       });
     } catch (error) {
       if (axios.isAxiosError(error) && error.response?.status === 400) {
-        setRightPanelView('history');
+        setRightPanelView("history");
         toast({
-          title: 'Cannot create new chat',
+          title: "Cannot create new chat",
           description:
             error.response?.data?.detail ||
-            'Chat limit reached. Please delete one old session before creating a new chat.',
-          variant: 'destructive',
+            "Chat limit reached. Please delete one old session before creating a new chat.",
+          variant: "destructive",
         });
         return;
       }
@@ -414,7 +461,7 @@ const DocumentQuery = () => {
 
   const handleFileSelect = (file: UploadedFile) => {
     setSelectedFile(file);
-    setRightPanelView('preview');
+    setRightPanelView("preview");
   };
 
   const handleSourceClick = (chunk: string) => {
@@ -425,20 +472,20 @@ const DocumentQuery = () => {
     const file = uploadedFiles.find((f) => f.file.name === fileNameFromChunk);
     if (file) {
       setSelectedFile(file);
-      setRightPanelView('preview');
+      setRightPanelView("preview");
       // Broadcast desired page via a custom event so DocumentPreview can react
       if (pageFromChunk) {
         window.dispatchEvent(
-          new CustomEvent('doc-preview:navigate', {
+          new CustomEvent("doc-preview:navigate", {
             detail: { fileId: file.id, page: pageFromChunk },
-          })
+          }),
         );
       }
     }
   };
 
   const handleEditChatName = () => {
-    setTempChatName(chatName === 'New Chat' ? '' : chatName);
+    setTempChatName(chatName === "New Chat" ? "" : chatName);
     setIsEditingChatName(true);
   };
 
@@ -450,26 +497,31 @@ const DocumentQuery = () => {
       // Persist to backend
       if (chatId) {
         try {
-          await axios.patch(`${URL}/api/backend/${chatId}/rename`, { name: trimmed }, { withCredentials: true });
-        } catch (error) {
+          await axios.patch(
+            `${URL}/api/backend/${chatId}/rename`,
+            { name: trimmed },
+            { withCredentials: true },
+          );
+        } catch (err: unknown) {
+          console.error("Failed to rename chat", err);
         }
       }
       toast({
-        title: 'Chat name updated',
+        title: "Chat name updated",
         description: `Chat renamed to "${trimmed}"`,
       });
     }
   };
 
   const handleCancelEditChatName = () => {
-    setTempChatName('');
+    setTempChatName("");
     setIsEditingChatName(false);
   };
 
   const handleChatNameKeyPress = (e: React.KeyboardEvent) => {
-    if (e.key === 'Enter') {
+    if (e.key === "Enter") {
       handleSaveChatName();
-    } else if (e.key === 'Escape') {
+    } else if (e.key === "Escape") {
       handleCancelEditChatName();
     }
   };
@@ -499,7 +551,11 @@ const DocumentQuery = () => {
                   </CardTitle>
                   {uploadedFiles.length > 0 && (
                     <div className="flex justify-center">
-                      <Button variant="ghost" size="sm" onClick={clearAllDocuments}>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={clearAllDocuments}
+                      >
                         Clear All
                       </Button>
                     </div>
@@ -507,7 +563,10 @@ const DocumentQuery = () => {
                 </div>
               </CardHeader>
               <CardContent className="flex-1 flex flex-col pt-0 space-y-3">
-                <DocumentUploadZone onFileUpload={handleFileUpload} disabled={!hasStartedNewChat} />
+                <DocumentUploadZone
+                  onFileUpload={handleFileUpload}
+                  disabled={!hasStartedNewChat}
+                />
 
                 {uploadedFiles.length > 0 && (
                   <div className="flex-1 overflow-hidden">
@@ -528,7 +587,7 @@ const DocumentQuery = () => {
         )}
 
         <div
-          className={`flex flex-col ${isDocumentPanelCollapsed ? 'lg:col-span-4' : 'lg:col-span-3'}`}
+          className={`flex flex-col ${isDocumentPanelCollapsed ? "lg:col-span-4" : "lg:col-span-3"}`}
         >
           <Card className="flex-1 flex flex-col max-h-[95vh]">
             <CardHeader className="pb-3">
@@ -537,7 +596,9 @@ const DocumentQuery = () => {
                   <Button
                     variant="ghost"
                     size="sm"
-                    onClick={() => setIsDocumentPanelCollapsed(!isDocumentPanelCollapsed)}
+                    onClick={() =>
+                      setIsDocumentPanelCollapsed(!isDocumentPanelCollapsed)
+                    }
                     className="p-2"
                   >
                     {isDocumentPanelCollapsed ? (
@@ -579,8 +640,16 @@ const DocumentQuery = () => {
                         </div>
                       ) : (
                         <div className="flex items-center gap-2">
-                          <span className={chatName === 'New Chat' ? 'text-muted-foreground italic' : ''}>
-                            {chatName === 'New Chat' ? 'Enter Chat Name' : chatName}
+                          <span
+                            className={
+                              chatName === "New Chat"
+                                ? "text-muted-foreground italic"
+                                : ""
+                            }
+                          >
+                            {chatName === "New Chat"
+                              ? "Enter Chat Name"
+                              : chatName}
                           </span>
                           <Button
                             variant="ghost"
@@ -655,7 +724,8 @@ const DocumentQuery = () => {
                     <div className="text-center max-w-md mx-auto">
                       <MessageSquare className="h-12 w-12 mx-auto mb-4 opacity-50" />
                       <p className="mb-6">
-                        No conversation yet. Upload documents and start asking questions!
+                        No conversation yet. Upload documents and start asking
+                        questions!
                       </p>
                     </div>
                   </div>
@@ -681,9 +751,9 @@ const DocumentQuery = () => {
         <div className="lg:col-span-2 max-h-[95vh]">
           <div className="flex gap-2 mb-3">
             <Button
-              variant={rightPanelView === 'preview' ? 'default' : 'outline'}
+              variant={rightPanelView === "preview" ? "default" : "outline"}
               size="sm"
-              onClick={() => setRightPanelView('preview')}
+              onClick={() => setRightPanelView("preview")}
               className="flex-1"
               disabled={!hasStartedNewChat}
             >
@@ -691,9 +761,9 @@ const DocumentQuery = () => {
               Preview
             </Button>
             <Button
-              variant={rightPanelView === 'history' ? 'default' : 'outline'}
+              variant={rightPanelView === "history" ? "default" : "outline"}
               size="sm"
-              onClick={() => setRightPanelView('history')}
+              onClick={() => setRightPanelView("history")}
               className="flex-1"
             >
               <History className="h-4 w-4 mr-2" />
@@ -702,15 +772,15 @@ const DocumentQuery = () => {
           </div>
 
           <div className="max-h-[90vh] overflow-hidden">
-            {rightPanelView === 'preview' ? (
+            {rightPanelView === "preview" ? (
               <DocumentPreview
                 selectedFile={selectedFile}
                 onClose={() => setSelectedFile(null)}
-                chatId={chatId?.toString() || ''}
+                chatId={chatId?.toString() || ""}
               />
             ) : (
               <QueryHistory
-                onClose={() => setRightPanelView('preview')}
+                onClose={() => setRightPanelView("preview")}
                 onLoadSession={handleLoadChatSession}
               />
             )}

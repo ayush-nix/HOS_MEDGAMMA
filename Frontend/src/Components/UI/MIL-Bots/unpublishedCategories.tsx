@@ -458,7 +458,7 @@ const UnpublishedCategories: React.FC<UnpublishedCategoriesProps> = ({ handleDow
       const response = await axios.get(getAllUsers, { withCredentials: true });
       const users = response.data.filter((user: User) => user.role === 'user' && user.is_active);
       setAvailableUsers(users);
-    } catch (error) {
+    } catch {
       toast({
         title: 'Warning',
         description: 'Could not load users for subadmin assignment.',
@@ -567,7 +567,7 @@ const UnpublishedCategories: React.FC<UnpublishedCategoriesProps> = ({ handleDow
         ...prev,
         [botName]: response.data,
       }));
-    } catch (error) {
+    } catch {
       // Silently fail - pending changes may not exist for all domains
     } finally {
       setLoadingPendingChanges(null);

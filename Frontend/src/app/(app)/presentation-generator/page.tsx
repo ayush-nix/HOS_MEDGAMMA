@@ -231,6 +231,7 @@ const PresentationGenerator = () => {
       return url;
     } catch (error) {
       if (axios.isAxiosError(error)) {
+        console.error('Axios error details:', {
           status: error.response?.status,
           statusText: error.response?.statusText,
           data: error.response?.data,

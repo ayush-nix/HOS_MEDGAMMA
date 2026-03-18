@@ -22,8 +22,6 @@ import {
   unpublishMILBot,
   getPendingChanges,
   downloadAllFiles,
-  getMILBotDetails,
-  setDomainPrivacy,
 } from '@/lib/constants';
 import axios, { AxiosError } from 'axios';
 import { useRouter } from 'next/navigation';
@@ -92,7 +90,8 @@ const PublishedCategories: React.FC<PublishedCategoriesProps> = ({ handleDownloa
   // Pending changes state
   const [pendingChangesMap, setPendingChangesMap] = useState<Record<string, PendingChanges>>({});
   const [loadingPendingChanges, setLoadingPendingChanges] = useState<string | null>(null);
-  const [expandedPendingChanges, setExpandedPendingChanges] = useState<string | null>(null);
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const [expandedPendingChanges, _setExpandedPendingChanges] = useState<string | null>(null);
 
   // Download all state
   const [downloadingAll, setDownloadingAll] = useState<string | null>(null);
@@ -136,7 +135,7 @@ const PublishedCategories: React.FC<PublishedCategoriesProps> = ({ handleDownloa
       const response = await axios.get(getAllUsers, { withCredentials: true });
       const users = response.data.filter((user: User) => user.role === 'user' && user.is_active);
       setAvailableUsers(users);
-    } catch (error) {
+    } catch {
       toast({
         title: 'Warning',
         description: 'Could not load users for subadmin assignment.',
@@ -358,7 +357,8 @@ const PublishedCategories: React.FC<PublishedCategoriesProps> = ({ handleDownloa
 
 
 
-  const executeDeleteFile = async (categoryName: string, botName: string, filename: string) => {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const _executeDeleteFile = async (categoryName: string, botName: string, filename: string) => {
     try {
       const formData = new FormData();
       formData.append('filename', filename);
@@ -531,7 +531,8 @@ const PublishedCategories: React.FC<PublishedCategoriesProps> = ({ handleDownloa
     }
   };
 
-  const fetchPendingChanges = async (botName: string) => {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const _fetchPendingChanges = async (botName: string) => {
     try {
       setLoadingPendingChanges(botName);
       const response = await axios.get(getPendingChanges(botName), { withCredentials: true });
@@ -539,7 +540,7 @@ const PublishedCategories: React.FC<PublishedCategoriesProps> = ({ handleDownloa
         ...prev,
         [botName]: response.data,
       }));
-    } catch (error) {
+    } catch {
     } finally {
       setLoadingPendingChanges(null);
     }

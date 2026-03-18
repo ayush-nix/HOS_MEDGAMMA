@@ -267,7 +267,6 @@ export function useAuth() {
     };
 
     fetchData();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [_hasHydrated, setUser, clearUser, role, pathname, router, toast]);
 
   useEffect(() => {

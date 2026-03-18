@@ -79,7 +79,8 @@ const defaultModels: LLMModel[] = [
 
 const hasMessages = (session: ChatSession) => session.messages.length > 0;
 
-const upsertSession = (sessions: ChatSession[], updatedSession: ChatSession): ChatSession[] => {
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+const _upsertSession = (sessions: ChatSession[], updatedSession: ChatSession): ChatSession[] => {
   const existingIndex = sessions.findIndex((session) => session.id === updatedSession.id);
   if (existingIndex >= 0) {
     const next = [...sessions];

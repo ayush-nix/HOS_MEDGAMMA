@@ -17,6 +17,7 @@ const TextToVoice = () => {
   const [textFile, setTextFile] = useState<File | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   const inputRef = useRef<HTMLInputElement>(null);
   const textFileInputRef = useRef<HTMLInputElement>(null);
@@ -71,7 +72,8 @@ const TextToVoice = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    
+    setError(null); // Clear any previous errors
+
     // Validate input based on method
     if (inputMethod === 'text' && !text) {
       alert('Please enter text to convert');
@@ -117,7 +119,10 @@ const TextToVoice = () => {
       const audioBlob = new Blob([response.data], { type: 'audio/mpeg' });
       const url = URL.createObjectURL(audioBlob);
       setAudioUrl(url);
-    } catch (error) {
+    } catch (err: unknown) {
+      console.error('Text-to-voice conversion failed', err);
+      const errorMessage = err instanceof Error ? err.message : 'Unknown error occurred';
+      setError(`Failed to convert text to voice. Please try again. ${errorMessage ? `(${errorMessage})` : ''}`);
     } finally {
       setIsProcessing(false);
     }
@@ -296,6 +301,12 @@ const TextToVoice = () => {
                 )}
               </div>
             </div>
+
+            {error && (
+              <div className="mb-4 p-3 bg-destructive/10 border border-destructive/20 rounded-lg">
+                <p className="text-destructive text-sm font-medium">{error}</p>
+              </div>
+            )}
 
             <div className="flex justify-between items-center">
               <div className="text-sm text-muted-foreground">

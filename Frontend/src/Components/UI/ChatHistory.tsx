@@ -47,7 +47,7 @@ const ChatHistory: React.FC<ChatHistoryProps> = ({
       setTimeout(() => {
         setCopiedMessageId(null);
       }, 1000);
-    } catch (error) {
+    } catch {
       toast({
         title: 'Failed to copy',
         description: 'Could not copy to clipboard',

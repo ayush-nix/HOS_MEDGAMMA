@@ -105,7 +105,7 @@ const SubadminPanel: React.FC = () => {
           (user: User) => user.role === "user" && user.is_active
         );
         setAvailableUsers(users);
-      } catch (error) {
+      } catch {
         toast({
           title: "Warning",
           description: "Could not load users for whitelist management.",

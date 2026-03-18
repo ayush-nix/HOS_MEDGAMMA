@@ -49,7 +49,8 @@ const VoiceToText = () => {
         withCredentials: true,
       });
       setTranscribedText(response?.data?.data?.text);
-    } catch (error) {
+    } catch (err: unknown) {
+      console.error('Voice-to-text transcription failed', err);
     } finally {
       setIsProcessing(false);
     }

@@ -98,7 +98,8 @@ const QueryHistory: React.FC<QueryHistoryProps> = ({ onClose, onLoadSession }) =
     }
     try {
       await axios.patch(`${URL}/api/backend/${chatId}/rename`, { name: trimmed }, { withCredentials: true });
-    } catch (error) {
+    } catch (err: unknown) {
+      console.error('Failed to rename chat', err);
     }
   };
 
@@ -107,7 +108,8 @@ const QueryHistory: React.FC<QueryHistoryProps> = ({ onClose, onLoadSession }) =
       try {
         const res = await axios.get(`${URL}/api/backend/chats`, { withCredentials: true });
         setChatSessions(res.data);
-      } catch (error) {
+      } catch (err: unknown) {
+        console.error('Failed to fetch chat sessions', err);
       }
     };
     fetchData();
@@ -159,7 +161,7 @@ const QueryHistory: React.FC<QueryHistoryProps> = ({ onClose, onLoadSession }) =
         title: 'Chat deleted',
         description: 'The selected session was deleted successfully.',
       });
-    } catch (error) {
+    } catch {
       toast({
         title: 'Delete failed',
         description: 'Could not delete this chat session. Please try again.',

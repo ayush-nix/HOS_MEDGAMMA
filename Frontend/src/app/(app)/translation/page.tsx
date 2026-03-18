@@ -50,7 +50,8 @@ const Translation = () => {
         const pdfjs = await import("pdfjs-dist");
         pdfjs.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.mjs";
         setPdfjsLib(pdfjs);
-      } catch (error) {
+      } catch (err: unknown) {
+        console.error('Failed to initialize PDF.js', err);
       }
     };
     initPdfJs();
@@ -76,7 +77,7 @@ const Translation = () => {
         formData.append("text", sourceText);
         await sendToBackend(`${mltText}`, formData);
       }
-    } catch (err) {
+    } catch {
       setTranslatedText("Translation failed. Please try again.");
     } finally {
       setIsTranslating(false);
@@ -95,7 +96,7 @@ const Translation = () => {
       }
       const data = await res.json();
       setTranslatedText(data?.data?.translated_text || "No translation found.");
-    } catch (e) {
+    } catch {
       setTranslatedText("Translation failed. Please try again.");
     }
   };
@@ -142,7 +143,7 @@ const Translation = () => {
       }
 
       return fullText.trim();
-    } catch (error) {
+    } catch {
       throw new Error("Failed to extract text from PDF");
     }
   };
@@ -188,7 +189,7 @@ const Translation = () => {
         } else {
           setSourceText(`Translating from ${selectedFile.name}`);
         }
-      } catch (error) {
+      } catch {
         setSourceText(`Translating from ${selectedFile.name}`);
       } finally {
         setIsExtractingText(false);

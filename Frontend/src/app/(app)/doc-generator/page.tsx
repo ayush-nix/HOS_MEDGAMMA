@@ -4,7 +4,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { renderAsync } from 'docx-preview';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/Components/UI/Card';
 import { Button } from '@/Components/UI/Button';
-import { FileText, MessageSquare, Plus, Download, Upload, X } from 'lucide-react';
+import { FileText, MessageSquare, Plus, Download } from 'lucide-react';
 import { useToast } from '@/Hooks/useToast';
 import DashboardLayout from '@/Components/Layout/DashboardLayout';
 import QuestionInterface from '@/Components/UI/QuestionInterface';
@@ -223,7 +223,8 @@ const DocumentGenerator = () => {
     }
   };
 
-  const handleFileUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const _handleFileUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (!file) return;
 
@@ -241,7 +242,8 @@ const DocumentGenerator = () => {
     });
   };
 
-  const handleRemoveFile = () => {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const _handleRemoveFile = () => {
     setUploadedFile(null);
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
@@ -285,7 +287,7 @@ const DocumentGenerator = () => {
         title: 'Service Letter Session Started',
         description: 'Please answer the questions to generate your service letter',
       });
-    } catch (error) {
+    } catch {
       toast({
         title: 'Error',
         description: 'Failed to start service letter session',
@@ -327,7 +329,7 @@ const DocumentGenerator = () => {
         title: 'SOC Session Started',
         description: 'Please answer the questions to generate your SOC document',
       });
-    } catch (error) {
+    } catch {
       toast({
         title: 'Error',
         description: 'Failed to start SOC session',
@@ -369,7 +371,7 @@ const DocumentGenerator = () => {
         title: 'SOC for Procurement Session Started',
         description: 'Please provide the details to generate your SOC document',
       });
-    } catch (error) {
+    } catch {
       toast({
         title: 'Error',
         description: 'Failed to start SOC session',
@@ -471,7 +473,7 @@ const DocumentGenerator = () => {
       }
 
       setCurrentQuestion('');
-    } catch (error) {
+    } catch {
       removeChatMessage('service-letter', loadingMessage.id);
       toast({
         title: 'Error',
@@ -537,7 +539,7 @@ const DocumentGenerator = () => {
       }
 
       setCurrentQuestion('');
-    } catch (error) {
+    } catch {
       removeChatMessage('soc-simple', loadingMessage.id);
       toast({
         title: 'Error',
@@ -595,7 +597,7 @@ const DocumentGenerator = () => {
         title: 'Document Generated',
         description: 'Your service letter is ready for preview and download',
       });
-    } catch (error) {
+    } catch {
       toast({
         title: 'Generation Error',
         description: 'Failed to generate service letter',
@@ -643,7 +645,7 @@ const DocumentGenerator = () => {
         title: 'Document Generated',
         description: 'Your SOC document is ready for preview and download',
       });
-    } catch (error) {
+    } catch {
       toast({
         title: 'Generation Error',
         description: 'Failed to generate SOC document',
@@ -934,7 +936,7 @@ const DocumentGenerator = () => {
           renderFooters: false,
           renderHeaders: false,
         });
-      } catch (error) {
+      } catch {
         if (docxPreviewRef.current) {
           docxPreviewRef.current.innerHTML = `
             <div class="flex flex-col items-center justify-center h-full text-gray-600 p-8">

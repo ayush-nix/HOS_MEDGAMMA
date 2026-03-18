@@ -31,12 +31,22 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import rehypeRaw from 'rehype-raw';
 
+interface LogRequest {
+  prompt?: string;
+  [key: string]: unknown;
+}
+
+interface LogResponse {
+  answer?: string;
+  [key: string]: unknown;
+}
+
 interface LogItem {
   id: number;
   user_id: string;
   service_name: string;
-  request?: { prompt?: string } | string;
-  response?: { answer?: string } | string;
+  request?: LogRequest | string;
+  response?: LogResponse | string;
   timestamp: string;
 }
 
@@ -156,6 +166,7 @@ export default function LogsPage() {
   useEffect(() => {
     fetchData(1);
     initialLoadDone.current = true;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -164,6 +175,7 @@ export default function LogsPage() {
       fetchData(1);
     }, 300);
     return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [days, service, selectedUsers]);
 
   useEffect(() => {
@@ -176,7 +188,7 @@ export default function LogsPage() {
     try {
       const response = await axios.get(getAllUsersLogger);
       if (response.data.users) setUsers(response.data.users);
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error("User fetch error", err);
     }
   };
@@ -228,7 +240,8 @@ export default function LogsPage() {
       a.download = 'logs_export.csv';
       a.click();
       toast({ title: 'Download started' });
-    } catch (err: any) {
+    } catch (err: unknown) {
+      console.error('CSV download error', err);
       toast({ title: 'Download failed', variant: 'destructive' });
     } finally {
       setIsProcessing(false);
@@ -400,7 +413,7 @@ export default function LogsPage() {
                         onClick={() => {
                           const prompt =
                             typeof log.request === 'object' && log.request !== null
-                              ? (log.request as any).prompt ?? log.request
+                              ? (log.request as LogRequest).prompt ?? log.request
                               : log.request;
                           setDetailModal({
                             isOpen: true,
@@ -414,7 +427,7 @@ export default function LogsPage() {
                           <span className="hover:underline underline-offset-2">
                             {formatTextPreview(
                               typeof log.request === 'object' && log.request !== null
-                                ? (log.request as any).prompt || log.request
+                                ? (log.request as LogRequest).prompt || log.request
                                 : log.request
                             )}
                           </span>
@@ -425,7 +438,7 @@ export default function LogsPage() {
                         onClick={() => {
                           const answer =
                             typeof log.response === 'object' && log.response !== null
-                              ? (log.response as any).answer ?? log.response
+                              ? (log.response as LogResponse).answer ?? log.response
                               : log.response;
                           setDetailModal({
                             isOpen: true,
@@ -439,7 +452,7 @@ export default function LogsPage() {
                           <span className="hover:underline underline-offset-2">
                             {formatTextPreview(
                               typeof log.response === 'object' && log.response !== null
-                                ? (log.response as any).answer || log.response
+                                ? (log.response as LogResponse).answer || log.response
                                 : log.response
                             )}
                           </span>

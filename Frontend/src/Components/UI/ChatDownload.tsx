@@ -59,7 +59,7 @@ const ChatDownload: React.FC<ChatDownloadProps> = ({
       try {
         const resolvedIp = await getClientIp();
         setIp(resolvedIp);
-      } catch (error) {
+      } catch {
       }
     };
     void loadIp();
@@ -147,7 +147,7 @@ const ChatDownload: React.FC<ChatDownloadProps> = ({
         title: "Downloaded Successfully",
         description: "Chat exported as text file",
       });
-    } catch (error) {
+    } catch {
       toast({
         title: "Download Failed",
         description: "Could not export chat as text",
@@ -174,7 +174,7 @@ const ChatDownload: React.FC<ChatDownloadProps> = ({
         title: "Downloaded Successfully",
         description: "Chat exported as PDF file",
       });
-    } catch (error) {
+    } catch {
       toast({
         title: "Download Failed",
         description: "Could not export chat as PDF",

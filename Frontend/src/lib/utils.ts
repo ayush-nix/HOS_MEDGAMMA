@@ -32,7 +32,8 @@ export const clearAllLocalStorage = () => {
       }
     });
     
-  } catch (error) {
+  } catch (err: unknown) {
+    console.error('Failed to clear localStorage', err);
   }
 };
 

@@ -128,7 +128,7 @@ const MILBotCreator: React.FC<MILBotCreatorProps> = ({
           ...new Set([...publishedCategories, ...unpublishedCategories]),
         ];
         setCategoryOptions(allCategories.sort());
-      } catch (error) {
+      } catch {
         toast({
           title: "Warning",
           description:
@@ -151,7 +151,7 @@ const MILBotCreator: React.FC<MILBotCreatorProps> = ({
           (user: User) => user.role === "user" && user.is_active
         );
         setAvailableUsers(users);
-      } catch (error) {
+      } catch {
         toast({
           title: "Warning",
           description: "Could not load users for subadmin assignment.",
@@ -303,7 +303,7 @@ const MILBotCreator: React.FC<MILBotCreatorProps> = ({
         uploadedFiles.forEach((uploadedFile) => {
           formData.append("files", uploadedFile.file);
         });
-        const response = await axios.post(createMILBot, formData, {
+        await axios.post(createMILBot, formData, {
           withCredentials: true,
         });
 
@@ -336,7 +336,7 @@ const MILBotCreator: React.FC<MILBotCreatorProps> = ({
             title: "Subadmins Assigned",
             description: `${selectedSubadmins.length} subadmin(s) assigned to ${milBotName}`,
           });
-        } catch (subadminError) {
+        } catch {
           toast({
             title: "Warning",
             description:

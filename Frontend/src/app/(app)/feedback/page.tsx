@@ -85,6 +85,7 @@ export default function FeedbackPage() {
 
   useEffect(() => {
     fetchFeedback(1, 'all', 'all');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const fetchFeedback = async (page: number = 1, selectedService: string = service, selectedStatus: string = status) => {

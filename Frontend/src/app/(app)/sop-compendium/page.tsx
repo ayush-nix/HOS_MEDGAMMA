@@ -686,7 +686,7 @@ const Compendium = () => {
           description: 'Thanks for the feedback. We\'ll work on improving!',
         });
       }
-    } catch (error) {
+    } catch {
       toast({
         title: 'Error',
         description: 'Failed to submit feedback',

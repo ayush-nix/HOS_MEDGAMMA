@@ -209,7 +209,7 @@ const NativeAppsPage = () => {
       a.click();
       window.URL.revokeObjectURL(url);
       document.body.removeChild(a);
-    } catch (error) {
+    } catch {
       alert(`Failed to download ${appName}. Please try again.`);
     } finally {
       setIsDownloading(false);

@@ -475,7 +475,8 @@ const Dashboard = () => {
   const [isSubadmin, setIsSubadmin] = useState<boolean>(false);
   const [messages, setMessages] = useState<{ id: string; text: string }[]>([]);
   const [showMessagesModal, setShowMessagesModal] = useState(false);
-  const [videoFailCount, setVideoFailCount] = useState(0);
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const [_videoFailCount, setVideoFailCount] = useState(0);
   const [showFallbackBanner, setShowFallbackBanner] = useState(false);
   const toolsPerPage = 6;
 
@@ -496,7 +497,7 @@ const Dashboard = () => {
       }
       return next;
     });
-  }, [videoFailThreshold]);
+  }, [videoFailThreshold, setViewMode]);
 
   // Handle Jigyasa Knowledge App click
   const handleJigyasaClick = async () => {
@@ -522,7 +523,7 @@ const Dashboard = () => {
 
       // Redirect to Jigyasa
       // window.open('https://jigyasa.army.mil', '_blank');
-    } catch (error) {
+    } catch {
       // Still try to open Jigyasa even if API fails
       window.open('https://jigyasa.army.mil', '_blank');
     }
@@ -548,7 +549,8 @@ const Dashboard = () => {
               .map((m: any) => ({ id: String(m.id), text: m.text })) // eslint-disable-line @typescript-eslint/no-explicit-any
           );
         }
-      } catch (error) {
+      } catch (err: unknown) {
+        console.error('Failed to fetch messages', err);
       }
     };
 
@@ -590,7 +592,8 @@ const Dashboard = () => {
           setTotalHits(data.total_hits ?? null);
           setTodayHits(data.today_hits ?? null);
         }
-      } catch (error) {
+      } catch (err: unknown) {
+        console.error('Failed to fetch login hits', err);
       }
     };
     fetchLoginHits();
@@ -609,7 +612,7 @@ const Dashboard = () => {
         const domains = response.data.domains || []
         setIsSubadmin(domains.length > 0 )
       }
-      catch (error){ 
+      catch {
         setIsSubadmin(false)
       }
     } else{

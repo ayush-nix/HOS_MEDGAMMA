@@ -55,11 +55,13 @@ export function connectLogoutWebSocket(userId: string, onredirect: (url: string)
           redirectCallback(iamUrl)
         }
       }
-    } catch (error) {
+    } catch (err: unknown) {
+      console.error('Failed to parse logout WebSocket message', err);
     }
   };
 
-  ws.onerror = (error) => {
+  ws.onerror = (err) => {
+    console.error('Logout WebSocket error', err);
   };
 
   ws.onclose = () => {

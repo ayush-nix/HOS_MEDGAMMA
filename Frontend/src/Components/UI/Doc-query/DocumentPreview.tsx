@@ -120,7 +120,7 @@ const DocumentPreview: React.FC<DocumentPreviewProps> = ({ selectedFile, onClose
       try {
         const text = await file.text();
         setFileContent(text);
-      } catch (error) {
+      } catch {
         setFileContent('Error reading file content');
       } finally {
         setIsLoading(false);

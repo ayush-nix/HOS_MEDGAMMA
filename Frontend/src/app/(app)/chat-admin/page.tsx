@@ -137,7 +137,7 @@ const ChatAdmin = () => {
       selectedFiles.forEach((file) => {
         formData.append("files", file);
       });
-      const response = await axios.post(chatAdminUpload, formData, {
+      await axios.post(chatAdminUpload, formData, {
         withCredentials: true,
       });
       setUploadSuccess(true);

@@ -63,11 +63,11 @@ const UploadedFilesList: React.FC<UploadedFilesListProps> = ({
       const formData = new FormData();
       formData.append('filename', name);
 
-      const response = await axios.post(`${URL}/api/backend/${chatId}/delete-file`, formData, {
+      await axios.post(`${URL}/api/backend/${chatId}/delete-file`, formData, {
         withCredentials: true,
       });
-
-    } catch (error) {
+    } catch (err: unknown) {
+      console.error('Failed to delete file from backend', err);
     }
   };
 
