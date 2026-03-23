@@ -33,6 +33,7 @@ import {
   Settings,
   LucideIcon,
   Users,
+  BarChart3,
   MessageCircle,
   Bot,
 } from "lucide-react";
@@ -64,6 +65,7 @@ const iconMap: Record<string, LucideIcon> = {
   Settings,
   MessageCircle,
   Bot,
+  BarChart3,
 };
 
 // Video load timeout (seconds) before reporting failure
@@ -400,19 +402,19 @@ const createTools = (userRole: string | null, isSubadmin: boolean = false) => [
   ...(userRole !== "admin"
     ? [
       {
-        iconName: "MessageCircle",
-        title: "My Feedback",
+        iconName: "BarChart3",
+        title: "Analysis Reports",
         description:
-          "View your submitted feedback and continue conversations with admins.",
+          "Upload data and view AI-powered analysis reports for your portals.",
         features: [
-          "View your feedback",
-          "Track status updates",
-          "Continue conversations",
-          "Download attachments",
+          "Upload data for AI analysis",
+          "View analysis reports",
+          "Track report status",
+          "Download reports",
         ],
-        path: "/my-feedback",
-        color: "army-card border-army-olive/30",
-        tags: ["feedback", "messages", "conversation", "support", "help"],
+        path: "/aiaas-reports",
+        color: "army-card border-army-copper/30",
+        tags: ["analysis", "reports", "data", "ai", "insights"],
         videoSrc: "/videos/tools-cards/LLM-chat.mp4",
       },
       {
@@ -818,7 +820,7 @@ const Dashboard = () => {
             <div className="w-full flex justify-center relative" ref={bannerRef}>
               <div
                 className="max-w-3xl w-full overflow-hidden relative border-2 border-army-olive dark:border-army-arcade-yellow bg-gradient-to-r from-army-olive/20 via-army-olive/15 to-army-olive/20 dark:from-army-arcade-yellow/30 dark:via-army-gold/20 dark:to-army-arcade-yellow/30 rounded-lg px-4 py-3 dash-fade-in shadow-lg dark:shadow-army-arcade-yellow/20 cursor-pointer"
-        
+
               >
                 <div className="flex items-center gap-4 overflow-hidden">
                   <div className="flex items-center gap-4 animate-scroll-continuous whitespace-nowrap">

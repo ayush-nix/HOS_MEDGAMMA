@@ -19,11 +19,10 @@ import {
     aiaasDownloadReport,
 } from '@/lib/constants';
 import { sessionLoggedOut } from '@/lib/utils';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useRouter } from 'next/navigation';
 
 interface Report {
     id: number;
-    request_id: number;
     original_filename: string;
     file_type: string;
     status: 'processing' | 'completed' | 'failed' | 'expired';
@@ -34,8 +33,6 @@ interface Report {
 }
 
 export default function AIaaSReports() {
-    const searchParams = useSearchParams();
-    const requestId = searchParams.get('requestId');
     const router = useRouter();
     const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -48,8 +45,7 @@ export default function AIaaSReports() {
     const fetchReports = useCallback(async () => {
         try {
             setLoading(true);
-            const params = requestId ? `?request_id=${requestId}` : '';
-            const res = await axios.get(`${aiaasGetReports}${params}`, { withCredentials: true });
+            const res = await axios.get(aiaasGetReports, { withCredentials: true });
             setReports(res.data);
 
             // Start polling for processing reports
@@ -63,7 +59,7 @@ export default function AIaaSReports() {
         } finally {
             setLoading(false);
         }
-    }, [requestId, router]);
+    }, [router]);
 
     useEffect(() => {
         fetchReports();
@@ -99,11 +95,6 @@ export default function AIaaSReports() {
     };
 
     const handleUpload = async (file: File) => {
-        if (!requestId) {
-            toast({ title: 'Error', description: 'No request ID specified', variant: 'destructive' });
-            return;
-        }
-
         const allowedExtensions = ['csv', 'json', 'parquet', 'xlsx', 'xls'];
         const ext = file.name.split('.').pop()?.toLowerCase() || '';
         if (!allowedExtensions.includes(ext)) {
@@ -121,7 +112,6 @@ export default function AIaaSReports() {
         }
 
         const formData = new FormData();
-        formData.append('request_id', requestId);
         formData.append('file', file);
 
         try {
@@ -133,7 +123,6 @@ export default function AIaaSReports() {
             toast({ title: 'Uploaded', description: 'Report generation started. This may take a moment.' });
             const newReport: Report = {
                 id: res.data.report_id,
-                request_id: parseInt(requestId),
                 original_filename: file.name,
                 file_type: ext === 'xlsx' || ext === 'xls' ? 'excel' : ext,
                 status: 'processing',

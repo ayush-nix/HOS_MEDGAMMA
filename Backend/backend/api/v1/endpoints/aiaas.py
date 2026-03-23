@@ -88,11 +88,11 @@ os.makedirs(AIAAS_REPORTS_DIR, exist_ok=True)
 class AIaaSRequestCreate(BaseModel):
     website_name: str
     purpose: str | None = None
-    requested_features: List[str]  # ["chatbot"] / ["analysis"] / ["chatbot","analysis"]
+    requested_features: List[str]  # ["chatbot"]
 
 
 class AIaaSApproveRequest(BaseModel):
-    approved_features: List[str]  # admin picks which features to approve
+    approved_features: List[str]  # ["chatbot"]
     admin_notes: str | None = None
 
 
@@ -144,37 +144,24 @@ async def submit_request(
     current_user: User = Depends(get_current_active_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Submit a new AIaaS request. One per user."""
+    """Submit a new AIaaS chatbot request."""
     logger.info("AIaaS request submitted", extra={"user": str(current_user.id), "website": data.website_name})
 
-    # Validate features
-    valid_features = {"chatbot", "analysis"}
+    # Only chatbot requires a request — analysis is publicly available
+    valid_features = {"chatbot"}
     if not set(data.requested_features).issubset(valid_features):
         raise HTTPException(status_code=400, detail=f"Invalid features. Must be subset of {valid_features}")
-
-    if len(data.requested_features) > 1:
-        raise HTTPException(status_code=400, detail="You can request only one service at a time.")
-
-    # Auto-approve if the only requested feature is "analysis"
-    auto_approve = set(data.requested_features) == {"analysis"}
 
     new_req = AIaaSRequest(
         requester_user_id=str(current_user.id),
         website_name=data.website_name,
         purpose=data.purpose,
         requested_features=data.requested_features,
-        status="approved" if auto_approve else "pending",
-        approved_features=data.requested_features if auto_approve else None,
+        status="pending",
     )
     db.add(new_req)
     await db.commit()
     await db.refresh(new_req)
-
-    if auto_approve:
-        logger.info("AIaaS analysis-only request auto-approved", extra={
-            "request_id": new_req.id, "user": str(current_user.id),
-        })
-        return {"message": "Request auto-approved", "request_id": new_req.id, "status": "approved"}
 
     return {"message": "Request submitted", "request_id": new_req.id, "status": "pending"}
 
@@ -263,7 +250,7 @@ async def approve_request(
     if req.status != "pending":
         raise HTTPException(status_code=400, detail=f"Request is already {req.status}")
 
-    valid_features = {"chatbot", "analysis"}
+    valid_features = {"chatbot"}
     if not set(data.approved_features).issubset(valid_features):
         raise HTTPException(status_code=400, detail=f"Invalid features. Must be subset of {valid_features}")
 
@@ -684,23 +671,11 @@ async def widget_query(
 
 @router.post("/reports/upload")
 async def upload_report_file(
-    request_id: int = Form(...),
     file: UploadFile = File(...),
     current_user: User = Depends(get_current_active_user),
     db: AsyncSession = Depends(get_db),
 ):
     """Upload a data file for analysis. Dispatches a background job."""
-    # Validate the AIaaS request
-    stmt = select(AIaaSRequest).where(AIaaSRequest.id == request_id)
-    result = await db.execute(stmt)
-    req = result.scalar_one_or_none()
-    if not req:
-        raise HTTPException(status_code=404, detail="Request not found")
-    if req.requester_user_id != str(current_user.id):
-        raise HTTPException(status_code=403, detail="Not authorized")
-    if "analysis" not in (req.approved_features or []):
-        raise HTTPException(status_code=400, detail="Analysis feature not approved")
-
     # Validate file type
     filename = file.filename or "unknown"
     ext = filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
@@ -729,7 +704,6 @@ async def upload_report_file(
 
     # Create report record
     report = AIaaSReport(
-        request_id=request_id,
         user_id=str(current_user.id),
         original_filename=filename,
         file_type=file_type,
@@ -754,24 +728,20 @@ async def upload_report_file(
 
 @router.get("/reports")
 async def list_reports(
-    request_id: int | None = None,
     current_user: User = Depends(get_current_active_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """List user's analysis reports, optionally filtered by request_id."""
+    """List user's analysis reports."""
     stmt = (
         select(AIaaSReport)
         .where(AIaaSReport.user_id == str(current_user.id))
         .order_by(AIaaSReport.created_at.desc())
     )
-    if request_id:
-        stmt = stmt.where(AIaaSReport.request_id == request_id)
     result = await db.execute(stmt)
     rows = result.scalars().all()
     return [
         {
             "id": r.id,
-            "request_id": r.request_id,
             "original_filename": r.original_filename,
             "file_type": r.file_type,
             "status": r.status,

@@ -11,9 +11,9 @@ class AIaaSRequest(Base):
     requester_user_id = Column(String, nullable=False, index=True)
     website_name = Column(String, nullable=False)
     purpose = Column(Text, nullable=True)
-    requested_features = Column(JSON, nullable=True)  # ["chatbot"], ["analysis"], or ["chatbot","analysis"]
+    requested_features = Column(JSON, nullable=True)  # ["chatbot"]
     status = Column(String, nullable=False, default="pending", index=True)  # pending / approved / rejected / revoked
-    approved_features = Column(JSON, nullable=True)  # ["chatbot"], ["analysis"], or ["chatbot","analysis"]
+    approved_features = Column(JSON, nullable=True)  # ["chatbot"]
     admin_notes = Column(Text, nullable=True)
     widget_token = Column(String, nullable=True, unique=True, index=True)  # UUID for widget auth
     milbot_domain_name = Column(String, nullable=True)
@@ -22,11 +22,10 @@ class AIaaSRequest(Base):
 
 
 class AIaaSReport(Base):
-    """Tracks analysis reports uploaded and generated for AIaaS users."""
+    """Tracks analysis reports uploaded and generated for users."""
     __tablename__ = "aiaas_reports"
 
     id = Column(Integer, primary_key=True, index=True, autoincrement=True)
-    request_id = Column(Integer, nullable=False, index=True)
     user_id = Column(String, nullable=False, index=True)
     original_filename = Column(String, nullable=False)
     file_type = Column(String, nullable=False)  # csv / json / parquet / excel

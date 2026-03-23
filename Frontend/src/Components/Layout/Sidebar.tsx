@@ -19,6 +19,7 @@ import {
   Wrench,
   Bot,
   Settings,
+  BarChart3,
 } from "lucide-react";
 import { useSidebar } from "@/contexts/SidebarContext";
 import { motion, AnimatePresence } from "framer-motion";
@@ -104,9 +105,9 @@ const Sidebar = () => {
       role: "all",
     },
     {
-      label: "My Feedback",
-      href: "/my-feedback",
-      icon: MessageSquare,
+      label: "Analysis Reports",
+      href: "/aiaas-reports",
+      icon: BarChart3,
       role: "user",
     },
     {

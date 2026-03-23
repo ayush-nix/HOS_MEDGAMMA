@@ -7,7 +7,7 @@ import { Button } from '@/Components/UI/Button';
 import { Input } from '@/Components/UI/Input';
 import { Label } from '@/Components/UI/Label';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Bot, BarChart3, Clock, CheckCircle2, XCircle, Send, Loader2, ChevronDown, ShieldOff } from 'lucide-react';
+import { Bot, BarChart3, Clock, CheckCircle2, XCircle, Send, Loader2, ChevronDown, ShieldOff, ServerCog } from 'lucide-react';
 import { Badge } from '@/Components/UI/Badge';
 import { toast } from '@/Hooks/useToast';
 import axios from 'axios';
@@ -93,8 +93,6 @@ export default function RequestAIaaS() {
     // Derive approved features across all approved requests
     const approvedRequests = requests.filter((r) => r.status === 'approved');
     const hasChatbotApproved = approvedRequests.some((r) => r.approved_features?.includes('chatbot'));
-    const hasAnalysisApproved = approvedRequests.some((r) => r.approved_features?.includes('analysis'));
-    const firstAnalysisRequest = approvedRequests.find((r) => r.approved_features?.includes('analysis'));
 
     return (
         <DashboardLayout title="Request AIaaS">
@@ -143,31 +141,33 @@ export default function RequestAIaaS() {
                                         </Label>
                                         <p className="text-xs text-gray-400">You can request only one service at a time.</p>
                                         <div className="flex gap-3">
-                                            {[{ key: 'chatbot', label: 'Chatbot', icon: Bot, desc: 'AI chatbot widget' },
-                                              { key: 'analysis', label: 'Analysis Report', icon: BarChart3, desc: 'Upload data for AI analysis' }].map(feat => {
+                                            {[{ key: 'chatbot', label: 'Chatbot', icon: Bot, desc: 'AI chatbot widget', disabled: false },
+                                            { key: 'request_service', label: 'Request Service', icon: ServerCog, desc: 'Coming Soon...', disabled: true }].map(feat => {
                                                 const isSelected = selectedFeatures.includes(feat.key);
                                                 const FeatureIcon = feat.icon;
                                                 return (
                                                     <button
                                                         key={feat.key}
                                                         type="button"
-                                                        onClick={() => setSelectedFeatures(
+                                                        disabled={feat.disabled}
+                                                        onClick={() => !feat.disabled && setSelectedFeatures(
                                                             isSelected ? [] : [feat.key]
                                                         )}
-                                                        className={`flex-1 flex items-center gap-2 p-3 rounded-lg border-2 transition-all text-left ${
-                                                            isSelected
-                                                                ? 'border-army-olive bg-army-olive/10 shadow-sm'
-                                                                : 'border-gray-200 hover:border-army-olive/40 hover:bg-gray-50'
-                                                        }`}
+                                                        className={`flex-1 flex items-center gap-2 p-3 rounded-lg border-2 transition-all text-left ${feat.disabled
+                                                                ? 'border-gray-200 bg-gray-50 opacity-60 cursor-not-allowed'
+                                                                : isSelected
+                                                                    ? 'border-army-olive bg-army-olive/10 shadow-sm'
+                                                                    : 'border-gray-200 hover:border-army-olive/40 hover:bg-gray-50'
+                                                            }`}
                                                     >
-                                                        <div className={`p-1.5 rounded-full ${isSelected ? 'bg-army-olive text-white' : 'bg-gray-100 text-gray-500'}`}>
+                                                        <div className={`p-1.5 rounded-full ${feat.disabled ? 'bg-gray-200 text-gray-400' : isSelected ? 'bg-army-olive text-white' : 'bg-gray-100 text-gray-500'}`}>
                                                             <FeatureIcon size={16} />
                                                         </div>
                                                         <div className="min-w-0">
-                                                            <p className={`font-semibold text-sm ${isSelected ? 'text-army-forest' : 'text-gray-700'}`}>{feat.label}</p>
-                                                            <p className="text-xs text-gray-400 truncate">{feat.desc}</p>
+                                                            <p className={`font-semibold text-sm ${feat.disabled ? 'text-gray-400' : isSelected ? 'text-army-forest' : 'text-gray-700'}`}>{feat.label}</p>
+                                                            <p className={`text-xs truncate ${feat.disabled ? 'text-gray-400 italic' : 'text-gray-400'}`}>{feat.desc}</p>
                                                         </div>
-                                                        {isSelected && <CheckCircle2 size={14} className="ml-auto flex-shrink-0 text-army-olive" />}
+                                                        {isSelected && !feat.disabled && <CheckCircle2 size={14} className="ml-auto flex-shrink-0 text-army-olive" />}
                                                     </button>
                                                 );
                                             })}
@@ -183,7 +183,7 @@ export default function RequestAIaaS() {
                         </Card>
                     </motion.div>
 
-                    {(hasChatbotApproved || hasAnalysisApproved) && (
+                    {hasChatbotApproved && (
                         <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.15, duration: 0.5 }}>
                             <Card className="bg-white/95 border border-green-200 shadow-lg backdrop-blur-sm">
                                 <CardHeader className="pb-2">
@@ -193,24 +193,13 @@ export default function RequestAIaaS() {
                                 </CardHeader>
                                 <CardContent className="pt-0">
                                     <div className="flex flex-wrap gap-2">
-                                        {hasChatbotApproved && (
-                                            <Button
-                                                size="sm"
-                                                onClick={() => router.push('/subadmin-panel')}
-                                                className="bg-army-olive text-white hover:bg-army-forest"
-                                            >
-                                                <Bot size={14} className="mr-1.5" /> Manage Chatbot
-                                            </Button>
-                                        )}
-                                        {hasAnalysisApproved && firstAnalysisRequest && (
-                                            <Button
-                                                size="sm"
-                                                onClick={() => router.push(`/aiaas-reports?requestId=${firstAnalysisRequest.id}`)}
-                                                className="bg-army-copper text-white hover:bg-army-copper/80"
-                                            >
-                                                <BarChart3 size={14} className="mr-1.5" /> Analysis Reports
-                                            </Button>
-                                        )}
+                                        <Button
+                                            size="sm"
+                                            onClick={() => router.push('/subadmin-panel')}
+                                            className="bg-army-olive text-white hover:bg-army-forest"
+                                        >
+                                            <Bot size={14} className="mr-1.5" /> Manage Chatbot
+                                        </Button>
                                     </div>
                                 </CardContent>
                             </Card>
@@ -235,7 +224,7 @@ export default function RequestAIaaS() {
                                     <Loader2 className="animate-spin text-army-olive" size={32} />
                                 </div>
                             ) : requests.length === 0 ? (
-                                <p className="text-gray-500 text-center py-8">No requests yet. Submit your first request above.</p>
+                                <p className="text-gray-500 text-center py-8">No requests yet.</p>
                             ) : (
                                 <div className="space-y-3">
                                     <AnimatePresence>

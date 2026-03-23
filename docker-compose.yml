@@ -344,10 +344,10 @@ services:
 
 
   frontend:
-    image: frontendprod:1803
-    # build:
-    #   context: ./Frontend
-    #   dockerfile: Dockerfile.dev
+    image: frontendprod:2303
+    build:
+      context: ./Frontend
+      dockerfile: Dockerfile
     container_name: frontend
     expose:
       - "3000"
@@ -436,19 +436,6 @@ services:
     networks:
       - ai-network
 
-  pgbouncer:
-    image: edoburu/pgbouncer:latest
-    container_name: pgbouncer
-    restart: always
-    volumes:
-      - ./pgbouncer-config/pgbouncer.ini:/etc/pgbouncer/pgbouncer.ini:ro
-      - ./pgbouncer-config/userlist.txt:/etc/pgbouncer/userlist.txt:ro
-    expose:
-      - "6432"
-    depends_on:
-      - postgres
-    networks:
-      - ai-network
 
 networks:
   ai-network:
