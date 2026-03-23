@@ -96,6 +96,11 @@ export const generateServiceLetter = "/api/service-letter/generate-letter";
 export const saveSenderInfo = "/api/service-letter/sender-info"
 export const getLatestSenderInfo = "/api/service-letter/sender-info/latest"
 
+// reply-letter (routed via Nginx → service_letter)
+export const uploadReplyLetter = "/api/service-letter/reply-letter/upload";
+export const uploadAdditionalReplyLetter = "/api/service-letter/reply-letter/upload-additional";
+export const replyLetterChat = "/api/service-letter/reply-letter/chat";
+export const generateReplyLetter = "/api/service-letter/reply-letter/generate";
 
 // soc-simple (routed via Nginx)
 export const startSocSimpleSession = "/api/soc-simple/start-session";

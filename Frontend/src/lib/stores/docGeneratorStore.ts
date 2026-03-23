@@ -27,7 +27,7 @@ export interface SessionResponse {
   file_name?: string;
 }
 
-type DocumentType = 'soc' | 'service-letter' | 'soc-simple';
+type DocumentType = 'soc' | 'service-letter' | 'soc-simple' | 'reply-letter';
 
 interface DocGeneratorState {
   // Separate chat histories for each document type
@@ -35,13 +35,15 @@ interface DocGeneratorState {
     soc: ChatMessage[];
     'service-letter': ChatMessage[];
     'soc-simple': ChatMessage[];
+    'reply-letter': ChatMessage[];
   };
-  
+
   // Separate session IDs for each document type
   sessions: {
     soc: string | null;
     'service-letter': string | null;
     'soc-simple': string | null;
+    'reply-letter': string | null;
   };
 
   // Actions
@@ -50,7 +52,7 @@ interface DocGeneratorState {
   updateChatMessage: (type: DocumentType, messageId: string, updates: Partial<ChatMessage>) => void;
   removeChatMessage: (type: DocumentType, messageId: string) => void;
   clearChatHistory: (type: DocumentType) => void;
-  
+
   setSession: (type: DocumentType, sessionId: string | null) => void;
   getChatHistory: (type: DocumentType) => ChatMessage[];
   getSession: (type: DocumentType) => string | null;
@@ -64,11 +66,13 @@ export const useDocGeneratorStore = create<DocGeneratorState>()(
         soc: [],
         'service-letter': [],
         'soc-simple': [],
+        'reply-letter': [],
       },
       sessions: {
         soc: null,
         'service-letter': null,
         'soc-simple': null,
+        'reply-letter': null,
       },
 
       // Chat history actions
@@ -148,14 +152,20 @@ export const useDocGeneratorStore = create<DocGeneratorState>()(
             ...msg,
             timestamp: msg.timestamp instanceof Date ? msg.timestamp.toISOString() : msg.timestamp,
           })),
+          'reply-letter': (state.chatHistories['reply-letter'] || []).map((msg) => ({
+            ...msg,
+            timestamp: msg.timestamp instanceof Date ? msg.timestamp.toISOString() : msg.timestamp,
+          })),
         },
         sessions: state.sessions,
       }),
-      // Custom deserialization to restore Date objects
+      // Custom deserialization to restore Date objects and clear reply-letter session (backend does not persist it)
       onRehydrateStorage: () => (state) => {
         if (state) {
+          state.sessions['reply-letter'] = null;
+          state.chatHistories['reply-letter'] = [];
           // Convert ISO strings back to Date objects
-          (['soc', 'service-letter', 'soc-simple'] as DocumentType[]).forEach((docType) => {
+          (['soc', 'service-letter', 'soc-simple', 'reply-letter'] as DocumentType[]).forEach((docType) => {
             if (state.chatHistories[docType]) {
               state.chatHistories[docType] = state.chatHistories[docType].map((msg: ChatMessage & { timestamp?: string | Date }) => ({
                 ...msg,
