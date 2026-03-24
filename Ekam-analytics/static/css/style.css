@@ -481,18 +481,18 @@
     /* Backgrounds */
     --bg-base: #070b14;
     --bg-surface: #0c1222;
-    --bg-card: rgba(15, 23, 42, 0.8);
-    --bg-card-solid: #0f172a;
+    --bg-card: rgba(18, 27, 48, 0.85);
+    --bg-card-solid: #121d33;
     --bg-card-hover: rgba(20, 30, 55, 0.9);
     --bg-elevated: rgba(22, 33, 62, 0.6);
     --bg-input: rgba(8, 13, 25, 0.9);
     --bg-overlay: rgba(7, 11, 20, 0.85);
 
     /* Text */
-    --text-primary: #f1f5f9;
-    --text-secondary: #94a3b8;
-    --text-muted: #64748b;
-    --text-dim: #475569;
+    --text-primary: #f8fafc;
+    --text-secondary: #b0bdd0;
+    --text-muted: #8899ad;
+    --text-dim: #6b7f96;
 
     /* Accent Palette */
     --accent-primary: #6366f1;
@@ -519,8 +519,8 @@
     --grad-glass: linear-gradient(135deg, rgba(255, 255, 255, 0.03) 0%, rgba(255, 255, 255, 0.01) 100%);
 
     /* Borders */
-    --border: rgba(148, 163, 184, 0.08);
-    --border-light: rgba(148, 163, 184, 0.12);
+    --border: rgba(148, 163, 184, 0.12);
+    --border-light: rgba(148, 163, 184, 0.18);
     --border-accent: rgba(99, 102, 241, 0.3);
     --border-glow: rgba(99, 102, 241, 0.15);
 
@@ -571,7 +571,7 @@ html {
 }
 
 html {
-    font-size: 14.5px;
+    font-size: 15.5px;
     scroll-behavior: smooth;
 }
 
@@ -580,7 +580,7 @@ body {
     background: var(--bg-base);
     color: var(--text-primary);
     min-height: 100vh;
-    line-height: 1.65;
+    line-height: 1.7;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     overflow-x: hidden;
@@ -870,7 +870,7 @@ a:hover {
 }
 
 .kpi-label {
-    font-size: 0.68rem;
+    font-size: 0.75rem;
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.08em;
@@ -895,12 +895,12 @@ a:hover {
     margin-top: 0.25rem;
 }
 
-.kpi-icon {
+.kpi-icon { display: none;
     position: absolute;
     top: 1rem;
     right: 1.2rem;
     font-size: 1.6rem;
-    opacity: 0.15;
+    opacity: 0.5;
 }
 
 /* ═══════════════════════════════════════════════════════════════
@@ -1301,7 +1301,7 @@ th {
     color: var(--text-muted);
     font-weight: 700;
     text-transform: uppercase;
-    font-size: 0.68rem;
+    font-size: 0.75rem;
     letter-spacing: 0.07em;
     border-bottom: 1px solid var(--border-light);
     position: sticky;
@@ -1344,7 +1344,7 @@ tbody tr:last-child td {
 }
 
 .control-group label {
-    font-size: 0.68rem;
+    font-size: 0.75rem;
     color: var(--text-muted);
     font-weight: 700;
     text-transform: uppercase;
@@ -1789,7 +1789,7 @@ input:focus {
 }
 
 .gallery-score {
-    font-size: 0.68rem;
+    font-size: 0.75rem;
     color: var(--text-dim);
     background: rgba(99, 102, 241, 0.06);
     padding: 0.15rem 0.5rem;
@@ -2756,7 +2756,7 @@ input:focus {
 }
 
 .pdf-kpi-label {
-    font-size: 0.68rem;
+    font-size: 0.75rem;
     color: #64748b;
     text-transform: uppercase;
     letter-spacing: 0.04em;
@@ -2880,7 +2880,7 @@ input:focus {
     background: #f8fafc;
     padding: 0.6rem 0.7rem;
     text-align: left;
-    font-size: 0.68rem;
+    font-size: 0.75rem;
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.05em;
@@ -3056,7 +3056,7 @@ input:focus {
 }
 
 .pdf-stat-meta {
-    font-size: 0.68rem;
+    font-size: 0.75rem;
     color: #94a3b8;
 }
 
@@ -3634,3 +3634,126 @@ input:focus {
     cursor: not-allowed;
     transform: none;
 }
+/* -----------------------------------------------------------
+   DUAL-ANSWER CHAT SYSTEM � Inference + Factual tabs
+   ----------------------------------------------------------- */
+
+/* Wrapper that contains tabs + panels */
+.dual-answer-wrap {
+    width: 100%;
+    max-width: 100%;
+}
+
+/* Tab row */
+.dual-tabs {
+    display: flex;
+    gap: 0.4rem;
+    margin-bottom: 0.5rem;
+    flex-wrap: wrap;
+}
+
+.dual-tab {
+    display: flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.35rem 0.85rem;
+    border: 1px solid rgba(99,102,241,0.25);
+    border-radius: 20px;
+    background: rgba(99,102,241,0.06);
+    color: var(--text-secondary, #94a3b8);
+    font-size: 0.8rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.18s ease;
+    white-space: nowrap;
+}
+
+.dual-tab:hover {
+    background: rgba(99,102,241,0.14);
+    border-color: rgba(99,102,241,0.5);
+    color: var(--text-primary, #e2e8f0);
+}
+
+.dual-tab.active {
+    background: rgba(99,102,241,0.2);
+    border-color: rgba(99,102,241,0.7);
+    color: #a5b4fc;
+    box-shadow: 0 0 0 1px rgba(99,102,241,0.3);
+}
+
+.dual-tab-hint {
+    font-size: 0.75rem;
+    font-weight: 400;
+    color: var(--text-muted, #64748b);
+    opacity: 0.8;
+}
+
+/* Answer panels */
+.dual-panel {
+    display: none;
+    animation: fadeInPanel 0.18s ease;
+}
+
+.dual-panel.active {
+    display: block;
+}
+
+@keyframes fadeInPanel {
+    from { opacity: 0; transform: translateY(3px); }
+    to   { opacity: 1; transform: translateY(0);   }
+}
+
+/* Source tag beneath each answer */
+.chat-source-tag {
+    margin-top: 0.45rem;
+    font-size: 0.72rem;
+    opacity: 0.75;
+    font-style: italic;
+    padding: 0.2rem 0.5rem;
+    border-radius: 8px;
+    display: inline-block;
+    background: rgba(99,102,241,0.08);
+    color: var(--text-muted, #64748b);
+}
+
+/* Verified badge � green */
+.tag-verified {
+    background: rgba(16,185,129,0.1) !important;
+    color: #34d399 !important;
+    opacity: 1 !important;
+    font-style: normal !important;
+    font-weight: 600;
+}
+
+/* Warning badge � amber */
+.tag-warning {
+    background: rgba(245,158,11,0.1) !important;
+    color: #fbbf24 !important;
+    opacity: 1 !important;
+    font-style: normal !important;
+    font-weight: 600;
+}
+
+/* Trust badges (inline in source tags) */
+.trust-badge {
+    display: inline-block;
+    padding: 0.1rem 0.45rem;
+    border-radius: 10px;
+    font-size: 0.75rem;
+    font-weight: 700;
+    font-style: normal;
+    margin-left: 0.3rem;
+    vertical-align: middle;
+}
+
+.trust-high   { background: rgba(16,185,129,0.18); color: #34d399; }
+.trust-medium { background: rgba(245,158,11,0.15); color: #fbbf24; }
+.trust-low    { background: rgba(239,68,68,0.15);  color: #f87171; }
+
+
+/* Premium AI Typography */
+.dual-panel { font-family: system-ui, -apple-system, sans-serif !important; font-size: 0.95rem; line-height: 1.7; padding: 1.25rem 1.5rem; }
+.dual-panel p { margin-bottom: 1rem; }
+.dual-panel strong { color: #fff; font-weight: 600; background-color: rgba(255, 255, 255, 0.05); padding: 0.1rem 0.3rem; border-radius: 4px; }
+.dual-panel ul { margin: 0.75rem 0 1rem 1.5rem; }
+.dual-panel li { margin-bottom: 0.5rem; }

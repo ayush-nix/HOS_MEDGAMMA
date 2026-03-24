@@ -1,274 +1,429 @@
 """
-Ekam Analyst LLM — Natural language Q&A grounded in pre-computed analysis.
+Ekam Analyst LLM — Dual-Mode Industry-Grade Engine
+====================================================
 
-Architecture:
-  User Question → Classify Intent → Build Context → LLM (Ollama) → Validate → Response
+Two fundamentally different modes, each optimized for its strength:
 
-Anti-hallucination:
-  1. LLM never does math — all numbers come from our analysis (pandas, scipy, statsmodels)
-  2. Structured prompt — LLM receives ONLY verified data + question
-  3. Guardrails — blocks out-of-scope questions (politics, recipes, etc.)
-  4. Validation — checks numbers in response exist in source data
-  5. Template fallback — if no LLM available, uses pattern-matching responses
+  MODE 1 (METADATA NARRATOR):
+    For: summaries, anomalies, correlations, quality, explain, stats
+    How: Feeds pre-computed analysis as rich context → LLM narrates in human language
+    Accuracy: Very high (data already computed, LLM just explains)
+    Latency: ~10-30s (single LLM call)
 
-100% offline. Works with Ollama + any local model.
+  MODE 2 (DATA ENGINE + LLM PRESENTER):
+    For: NLP filter/compare/compute questions
+    How: 3-Layer Data Engine produces exact number → LLM presents it
+    Accuracy: Very high (math done by Pandas, not LLM)
+    Latency: ~15-60s (Data Engine + presenter call)
+
+Anti-hallucination (5 layers):
+  1. Pre-computed data used as ground truth
+  2. Data Engine does all math (Pandas, not LLM)
+  3. Temperature 0.0–0.1 for deterministic output
+  4. Fuzzy column name correction prevents wrong-column bugs
+  5. Validation layer strips placeholders and AI refusals
+
+100% offline. Air-gapped. Mistral 7B via Ollama.
 """
 import logging
 import re
 import json
+import hashlib
 import urllib.request
 import urllib.error
+from typing import Optional, Dict, Any, Tuple
+
+from processing.data_engine import execute_pandas_query
 
 logger = logging.getLogger('ekam.analyst_llm')
 
-# ─── GUARDRAIL: Scope Filter ─────────────────────────────────────────────────
-# Only allow questions about the dataset. Block everything else.
-OUT_OF_SCOPE_PATTERNS = [
-    r'\b(who is|prime minister|president|capital of|recipe|how to make|bomb|'
-    r'hack|password|kill|weapon|drug|sex|politic|election|religion|god|'
-    r'movie|song|game|sport|weather|news|stock price|bitcoin|crypto|'
-    r'write.*(code|poem|essay|story)|translate|convert.*currency|'
-    r'what year|who won|history of|biography)\b',
-]
-OUT_OF_SCOPE_RE = re.compile('|'.join(OUT_OF_SCOPE_PATTERNS), re.IGNORECASE)
+# ─── CONFIGURATION ───────────────────────────────────────────────────────────
+OLLAMA_URL = 'http://172.17.0.1:11434'
+MODEL_NAME = 'mistral'
+LLM_TIMEOUT = 300          # 5 minutes — Mistral on CPU needs time
+MAX_TOKENS_NARRATOR = 700  # Mode 1: rich context explanation
+MAX_TOKENS_PRESENTER = 400 # Mode 2: concise factual presentation
 
-DATASET_SIGNAL_WORDS = [
+# ─── RESULT CACHE ─────────────────────────────────────────────────────────────
+_ANSWER_CACHE: Dict[str, Dict] = {}
+MAX_CACHE_SIZE = 50
+_RESOLVED_MODEL: Optional[str] = None  # Cached resolved model name from Ollama
+
+
+# ═══════════════════════════════════════════════════════════════
+# GUARDRAIL: Scope Filter
+# ═══════════════════════════════════════════════════════════════
+
+_OUT_OF_SCOPE_RE = re.compile(
+    r'\b(prime minister|president|capital of|recipe|how to make|bomb|'
+    r'hack|password|kill|weapon|drug|sex|politic|election|religion|god|'
+    r'movie|song|game|sport|weather forecast|news|stock price|bitcoin|crypto|'
+    r'write.*(code|poem|essay|story)|translate|convert.*currency|'
+    r'biography)\b',
+    re.IGNORECASE
+)
+
+_DATASET_SIGNAL_WORDS = [
     'data', 'column', 'row', 'mean', 'average', 'median', 'outlier',
     'anomal', 'correlat', 'distribut', 'trend', 'forecast', 'predict',
     'missing', 'null', 'quality', 'score', 'value', 'count', 'percent',
-    'chart', 'graph', 'visual', 'summary', 'stat', 'standard deviation',
+    'chart', 'graph', 'summary', 'stat', 'standard deviation',
     'std', 'range', 'min', 'max', 'skew', 'categorical', 'numeric',
     'field', 'variable', 'record', 'dataset', 'analysis', 'compare',
-    'group', 'difference', 'significant', 'pattern', 'insight', 'explain',
-    'what does', 'tell me about', 'show me', 'describe', 'how many',
-    'which column', 'top', 'bottom', 'highest', 'lowest', 'biggest',
-    'smallest', 'most common', 'least common',
+    'group', 'difference', 'pattern', 'insight', 'explain',
+    'how many', 'which', 'top', 'bottom', 'highest', 'lowest',
+    'most common', 'least common', 'unique', 'member', 'distinct',
+    'category', 'type', 'list', 'name', 'entries', 'describe',
+    'summarize', 'summarise', 'overview', 'tell me', 'show me',
+    'who', 'what', 'where', 'when', 'why', 'how',
+    'student', 'filter', 'find', 'more than', 'less than',
+    'greater', 'lower', 'high', 'low', 'above', 'below',
+    'and', 'or', 'between', 'productivity', 'sleep', 'study',
 ]
 
 
-def is_in_scope(question):
-    """Check if the question is about data analysis (not general knowledge)."""
+def is_in_scope(question: str) -> Tuple[bool, Optional[str]]:
+    """Multi-layer guardrail. Returns (in_scope, rejection_message)."""
     q_lower = question.lower().strip()
 
-    # Block explicit out-of-scope patterns
-    if OUT_OF_SCOPE_RE.search(q_lower):
+    if _OUT_OF_SCOPE_RE.search(q_lower):
         return False, (
-            "I can only answer questions about your uploaded dataset and its "
-            "analysis. I can't help with general knowledge, current events, "
-            "or topics outside your data. Try asking something like:\n"
-            "• \"What are the main anomalies in this data?\"\n"
-            "• \"Which columns are most correlated?\"\n"
-            "• \"What does the quality score mean?\"\n"
+            "I can only answer questions about your uploaded dataset. "
+            "Try questions like:\n"
+            "• \"What are the unique values in column X?\"\n"
+            "• \"What is the average of column Y?\"\n"
             "• \"Summarize the key findings.\""
         )
 
-    # Check for data signal words
-    has_signal = any(w in q_lower for w in DATASET_SIGNAL_WORDS)
-
-    # Very short questions with no signal words are ambiguous — allow but warn
-    if len(q_lower.split()) <= 2 and not has_signal:
-        return True, None  # Allow but context will guide the LLM
+    has_signal = any(s in q_lower for s in _DATASET_SIGNAL_WORDS)
+    if not has_signal and len(q_lower) > 50:
+        return False, (
+            "That question doesn't appear to be about your dataset. "
+            "I can only answer data-related questions."
+        )
 
     return True, None
 
 
-# ─── INTENT CLASSIFICATION (rule-based, no LLM needed) ──────────────────────
-INTENT_PATTERNS = {
-    'data_overview': ['how many', 'rows', 'columns', 'dataset', 'describe',
-                      'overview', 'summary', 'tell me about', 'what is this'],
+# ═══════════════════════════════════════════════════════════════
+# INTENT CLASSIFICATION
+# ═══════════════════════════════════════════════════════════════
+
+_INTENT_PATTERNS = {
+    'data_overview': ['summary', 'summarize', 'summarise', 'overview', 'describe',
+                      'tell me about', 'what is this', 'what kind', 'structure',
+                      'about the data', 'about this data'],
     'quality':       ['quality', 'missing', 'null', 'clean', 'complete',
-                      'completeness', 'grade', 'health', 'score'],
+                      'completeness', 'grade', 'health', 'score', 'bad data'],
     'statistics':    ['mean', 'average', 'median', 'distribution', 'std',
-                      'standard deviation', 'range', 'min', 'max', 'skew',
+                      'standard deviation', 'range', 'spread',
                       'variance', 'percentile', 'quartile'],
     'anomalies':     ['outlier', 'anomal', 'unusual', 'suspicious', 'weird',
-                      'strange', 'extreme', 'flag', 'issue', 'problem'],
+                      'strange', 'extreme', 'flag', 'red flag', 'concern'],
     'correlations':  ['correlat', 'relationship', 'related', 'connected',
-                      'association', 'depend', 'influence', 'driver'],
-    'forecast':      ['forecast', 'predict', 'future', 'trend', 'next',
-                      'projection', 'growth', 'decline'],
+                      'association', 'depend', 'influence', 'driver', 'linked'],
     'comparison':    ['compare', 'difference', 'versus', 'vs', 'between',
-                      'group', 'subgroup', 'segment', 'category'],
+                      'group', 'subgroup', 'segment', 'breakdown'],
+    'column_detail': ['unique', 'most common', 'least common', 'top values',
+                      'category', 'categories', 'members', 'member',
+                      'distinct', 'possible values', 'all values', 'types',
+                      'values in', 'list all', 'show all'],
     'explain':       ['what does', 'what is', 'explain', 'mean by',
-                      'understand', 'definition', 'why'],
+                      'definition', 'why', 'how does'],
+    'data_query':    ['filter', 'find', 'who', 'where', 'students',
+                      'people', 'more than', 'less than', 'greater',
+                      'lower', 'highest', 'lowest', '>', '<', '=',
+                      'and', 'above', 'below', 'top', 'bottom',
+                      'count', 'how many', 'higher', 'do ',
+                       'have', 'than those'],
 }
 
 
-def classify_intent(question):
-    """Classify user question into an intent using keyword matching."""
+def classify_intent(question: str) -> str:
+    """Classify question intent via keyword scoring."""
     q_lower = question.lower()
     scores = {}
-    for intent, keywords in INTENT_PATTERNS.items():
+    for intent, keywords in _INTENT_PATTERNS.items():
         score = sum(1 for kw in keywords if kw in q_lower)
         if score > 0:
             scores[intent] = score
-
     if not scores:
         return 'general'
+    return max(scores, key=lambda k: scores[k])
 
-    return max(scores, key=scores.get)
+
+def _route_to_mode(intent: str, question: str, analysis_data: Dict) -> int:
+    """
+    Decide: Mode 1 (narrator) or Mode 2 (data engine).
+    
+    Mode 1: Questions answerable from pre-computed metadata.
+    Mode 2: Questions requiring dynamic computation (filters, groupby, conditions).
+    """
+    # Mode 1 intents — we have the answers already
+    mode1_intents = {'data_overview', 'quality', 'anomalies', 'correlations', 'explain'}
+    if intent in mode1_intents:
+        return 1
+    
+    # Check for operators/conditions that need dynamic computation
+    q_lower = question.lower()
+    has_condition = any(op in q_lower for op in [
+        '>', '<', '=', 'more than', 'less than', 'greater', 'lower',
+        'above', 'below', 'between', 'who have', 'who has',
+        'students who', 'people who', 'records where', 'rows where',
+        'filter', 'yet have', 'but have', 'but low', 'but high',
+        'higher than', 'lower than', 'do students', 'do people',
+        'have higher', 'have lower', 'show higher', 'show lower',
+    ])
+    has_groupby = any(kw in q_lower for kw in [
+        'which day', 'which month', 'which year', 'which group',
+        'per day', 'per month', 'by day', 'by month', 'group by',
+        'each day', 'each month', 'for each', 'highest average',
+        'lowest average', 'which.*has the highest', 'which.*has the lowest',
+    ])
+    
+    if has_condition or has_groupby or intent == 'data_query':
+        return 2
+    
+    # Statistics & column_detail: try direct lookup first (Mode 2 Layer 1),
+    # but they also benefit from narrator context
+    if intent in ('statistics', 'column_detail', 'comparison'):
+        return 2
+    
+    # Default: Mode 1 (narrator can handle general questions)
+    return 1
 
 
-# ─── CONTEXT BUILDER ─────────────────────────────────────────────────────────
-def build_context(intent, analysis):
-    """Select relevant analysis data based on intent. Keeps context small."""
-    ctx = {}
+# ═══════════════════════════════════════════════════════════════
+# CONTEXT BUILDERS
+# ═══════════════════════════════════════════════════════════════
 
+def _get_all_columns(analysis: Dict) -> list:
+    """Extract all column names from the analysis data."""
+    cols = []
+    # From overview/separated
+    overview = analysis.get('overview', {})
+    separated = overview.get('separated', {})
+    for type_list in separated.values():
+        if isinstance(type_list, list):
+            cols.extend(type_list)
+    
+    # Fallback: from stats keys directly (no descriptive wrapper)
+    if not cols:
+        stats = analysis.get('stats', {})
+        cols = list(stats.get('numeric', {}).keys()) + list(stats.get('categorical', {}).keys())
+    
+    return cols
+
+
+def _build_narrator_context(analysis: Dict) -> str:
+    """
+    Build rich context for Mode 1 (Metadata Narrator).
+    Includes: dimensions, all numeric stats, all categorical stats,
+    correlations, anomalies, quality, intel brief.
+    """
+    lines = []
+    
+    # ── Dataset shape ──
     overview = analysis.get('overview', {})
     ov = overview.get('overview', {})
-    ctx['dataset'] = {
-        'rows': ov.get('rows', '?'),
-        'cols': ov.get('cols', '?'),
-    }
-
-    if intent in ('data_overview', 'general'):
-        ctx['separated'] = overview.get('separated', {})
-        ctx['quality_score'] = analysis.get('quality', {}).get('score', '?')
-        ctx['quality_grade'] = analysis.get('quality', {}).get('grade', '?')
-
-    if intent in ('quality', 'general'):
-        q = analysis.get('quality', {})
-        ctx['quality'] = {
-            'score': q.get('score', '?'),
-            'grade': q.get('grade', '?'),
-            'breakdown': q.get('breakdown', {}),
-        }
-
-    if intent in ('statistics', 'general'):
-        stats = analysis.get('stats', {})
-        # Only top 5 numeric column stats to keep context small
-        num_stats = stats.get('numeric', {})
-        ctx['numeric_stats'] = {}
-        for i, (col, s) in enumerate(num_stats.items()):
-            if i >= 5:
-                break
-            ctx['numeric_stats'][col] = {
-                'mean': s.get('mean'),
-                'median': s.get('median'),
-                'std': s.get('std'),
-                'min': s.get('min'),
-                'max': s.get('max'),
-            }
-
-    if intent in ('anomalies', 'general'):
-        ib = analysis.get('intel_brief', {})
-        anom = ib.get('anomaly_summary', {})
-        ctx['anomalies'] = {
-            'verdict': anom.get('verdict', ''),
-            'total_flags': anom.get('total_flags', 0),
-            'severity': anom.get('severity', 'clean'),
-            'top_findings': anom.get('top_findings', [])[:5],
-        }
-
-    if intent in ('correlations', 'general'):
-        corr = analysis.get('correlations', {})
-        ctx['correlations'] = {
-            'top_pairs': corr.get('top_pairs', [])[:5],
-        }
-
-    if intent in ('forecast', 'general'):
-        ib = analysis.get('intel_brief', {})
-        ctx['trends'] = ib.get('trend_summary', {})
-
-    if intent in ('comparison', 'general'):
-        ib = analysis.get('intel_brief', {})
-        ctx['subgroups'] = ib.get('subgroup_comparison', {})
-
-    if intent == 'explain':
-        # Provide everything for explanatory questions
-        ctx['quality_score'] = analysis.get('quality', {}).get('score', '?')
-        ib = analysis.get('intel_brief', {})
-        ctx['anomalies'] = {
-            'top_findings': ib.get('anomaly_summary', {}).get('top_findings', [])[:3],
-        }
-        ctx['correlations'] = {
-            'top_pairs': analysis.get('correlations', {}).get('top_pairs', [])[:3],
-        }
-
-    return ctx
-
-
-# ─── STATISTICAL CONCEPT EXPLANATIONS ────────────────────────────────────────
-STAT_EXPLANATIONS = {
-    'outlier': (
-        'An outlier is a value that is significantly different from most other '
-        'values in a column. Think of it as a data point that "stands out" — '
-        'for example, if most salaries are between $40K-$80K but one is $500K.'
-    ),
-    'mean': (
-        'The mean (average) is calculated by adding up all the values and '
-        'dividing by the number of values. It gives you the "typical" value, '
-        'but can be pulled higher or lower by outliers.'
-    ),
-    'median': (
-        'The median is the middle value when all values are sorted in order. '
-        'Unlike the mean, it is not affected by extreme values, making it a '
-        'more reliable measure of "typical" when outliers are present.'
-    ),
-    'correlation': (
-        'Correlation measures how two columns move together. A value close to '
-        '+1 means they increase together, close to -1 means one goes up while '
-        'the other goes down, and close to 0 means they are not related.'
-    ),
-    'standard deviation': (
-        'Standard deviation measures how spread out the values are from the '
-        'average. A small std means values cluster tightly around the mean; '
-        'a large std means they are widely spread out.'
-    ),
-    'z-score': (
-        'A z-score tells you how many standard deviations a value is from the '
-        'mean. A z-score of 0 means "exactly average", |z| > 2 is unusual, '
-        'and |z| > 3 is extremely rare (less than 0.3% of values).'
-    ),
-    'skewness': (
-        'Skewness measures whether a distribution leans to one side. '
-        'Positive skew means a long tail to the right (most values are low), '
-        'negative skew means a long tail to the left (most values are high).'
-    ),
-    'iqr': (
-        'The IQR (Interquartile Range) is the range of the middle 50% of '
-        'values. It is often used to detect outliers — values below Q1-1.5*IQR '
-        'or above Q3+1.5*IQR are considered outliers.'
-    ),
-    'p-value': (
-        'A p-value tells you the probability that the pattern you see in the '
-        'data could have happened by pure chance. A p-value below 0.05 is '
-        'generally considered "statistically significant" — meaning the '
-        'pattern is likely real, not coincidental.'
-    ),
-}
+    lines.append(f"## Dataset Dimensions")
+    lines.append(f"- Rows: {ov.get('rows', 'Unknown')}")
+    lines.append(f"- Columns: {ov.get('cols', 'Unknown')}")
+    
+    separated = overview.get('separated', {})
+    if separated:
+        type_parts = [f"{len(v)} {k}" for k, v in separated.items() if v and k not in ('excluded', 'constant')]
+        if type_parts:
+            lines.append(f"- Types: {', '.join(type_parts)}")
+    
+    # ── All column names ──
+    all_cols = _get_all_columns(analysis)
+    if all_cols:
+        lines.append(f"- Column names: {', '.join(all_cols)}")
+    
+    # ── Numeric stats ──
+    stats = analysis.get('stats', {})
+    num_stats = stats.get('numeric', {})
+    if num_stats:
+        lines.append("\n## Numeric Column Statistics")
+        for col, s in num_stats.items():
+            if s and not s.get('error'):
+                lines.append(
+                    f"- **{col}**: mean={s.get('mean', '?')}, "
+                    f"median={s.get('median', '?')}, "
+                    f"min={s.get('min', '?')}, max={s.get('max', '?')}, "
+                    f"std={s.get('std', '?')}, nulls={s.get('null_count', 0)}, "
+                    f"outliers={s.get('outlier_count', 0)}"
+                )
+    
+    # ── Categorical stats ──
+    cat_stats = stats.get('categorical', {})
+    if cat_stats:
+        lines.append("\n## Categorical Column Statistics")
+        for col, s in cat_stats.items():
+            if s and not s.get('error'):
+                uc = s.get('unique_count', '?')
+                mode = s.get('mode', '?')
+                freq = s.get('mode_frequency', s.get('mode_count', '?'))
+                lines.append(f"\n**{col}**: {uc} unique values. Most common: '{mode}' ({freq} occurrences).")
+                
+                top_values = s.get('top_values', [])
+                if isinstance(top_values, list) and top_values:
+                    vals = []
+                    for item in top_values[:20]:
+                        if isinstance(item, dict):
+                            vals.append(f"'{item.get('value', '?')}' ({item.get('count', '?')})")
+                    if vals:
+                        lines.append(f"  All values: {', '.join(vals)}")
+    
+    # ── Data quality ──
+    quality = analysis.get('quality', {})
+    if quality:
+        lines.append(f"\n## Data Quality")
+        lines.append(f"- Score: {quality.get('score', '?')}/100 (Grade {quality.get('grade', '?')})")
+        lines.append(f"- Issues: {quality.get('total_flags', 0)} flags")
+    
+    # ── Correlations ──
+    corr = analysis.get('correlations', {})
+    top_pairs = corr.get('top_pairs', [])
+    if top_pairs:
+        lines.append("\n## Top Correlations")
+        for p in top_pairs[:10]:
+            r = p.get('pearson', 0)
+            if r is not None:
+                r = round(r, 3)
+                strength = 'strong' if abs(r) > 0.7 else 'moderate' if abs(r) > 0.4 else 'weak'
+                direction = 'positive' if r > 0 else 'negative'
+                lines.append(f"- **{p.get('col_a')}** ↔ **{p.get('col_b')}**: r={r} ({strength} {direction})")
+    
+    # ── Anomalies (from intel_brief) ──
+    ib = analysis.get('intel_brief', {})
+    anom = ib.get('anomaly_summary', {})
+    findings = anom.get('top_findings', [])
+    if findings:
+        lines.append("\n## Key Anomalies & Red Flags")
+        verdict = anom.get('verdict', '')
+        if verdict:
+            lines.append(f"- Verdict: {verdict}")
+        for f in findings[:8]:
+            lines.append(f"- **{f.get('column', '?')}** ({f.get('type', '?')}): {f.get('explanation', '')}")
+    
+    # ── Trends ──
+    trends = ib.get('trend_summary', {})
+    if trends and trends.get('available'):
+        lines.append(f"\n## Trend Summary")
+        lines.append(f"- {trends.get('summary', 'No trend data.')}")
+    
+    ctx = "\n".join(lines)
+    return ctx[:8000]
 
 
-# ─── OLLAMA CLIENT ───────────────────────────────────────────────────────────
-OLLAMA_URL = 'http://localhost:11434'
-DEFAULT_MODEL = 'phi3:mini'
+# ═══════════════════════════════════════════════════════════════
+# PROMPTS
+# ═══════════════════════════════════════════════════════════════
+
+_NARRATOR_PROMPT = """[INST] You are an expert data analyst presenting pre-computed analysis results.
+Your job is to explain the data clearly to a non-technical user.
+
+RULES:
+1. Use ONLY the numbers and facts given in the context below. Do NOT invent any values.
+2. Start with a BLUF (Bottom Line Up Front) — the key takeaway in 1-2 sentences.
+3. Then provide bullet points of key findings.
+4. **Bold** all numbers and column names. Keep it highly scannable.
+5. If asked about anomalies, correlations, or quality — focus on those sections of the context.
+6. Maximum 200 words unless explicitly asked for detail.
+7. NEVER use placeholders like [value] or [number]. If data is missing, say so directly.
+8. Be direct. No fluffy introductions. No "In this analysis..." or "Let me explain...".[/INST]
+
+[CONTEXT]
+{context}
+[/CONTEXT]
+
+{history_block}USER QUESTION: {question}
+
+ANALYST ANSWER:"""
 
 
-def _check_ollama():
-    """Check if Ollama is running and the model is available."""
+_PRESENTER_PROMPT = """[INST] You are presenting a computed data result to the user.
+The backend data engine computed the exact answer below.
+
+RULES:
+1. State the answer clearly using the EXACT computed value. Do NOT change or round it.
+2. Add 1-2 sentences of context explaining what this means.
+3. **Bold** the key numbers and column names.
+4. If the computed result is Yes/No, explain the supporting data.
+5. NEVER use placeholders. NEVER invent numbers. Use only what is given.
+6. Be direct and concise. Maximum 3-4 sentences.[/INST]
+
+USER QUESTION: {question}
+
+COMPUTED RESULT FROM DATA ENGINE:
+{engine_result}
+
+{context_block}ANALYST ANSWER:"""
+
+
+_FALLBACK_INFERENCE_PROMPT = """[INST] You are an expert data analyst. Answer the question using ONLY the data context below.
+
+RULES:
+1. Use ONLY the numbers in the context. Do NOT invent any values.
+2. Be direct and concise. Maximum 100 words.
+3. **Bold** key numbers. If data is insufficient, say so.
+4. NEVER use placeholders like [value].[/INST]
+
+[CONTEXT]
+{context}
+[/CONTEXT]
+
+USER QUESTION: {question}
+
+ANALYST ANSWER:"""
+
+
+# ═══════════════════════════════════════════════════════════════
+# OLLAMA CLIENT
+# ═══════════════════════════════════════════════════════════════
+
+def _check_ollama() -> Tuple[bool, str, list]:
+    """Check if Ollama is running. Returns (running, model_name, all_models)."""
+    global _RESOLVED_MODEL
     try:
         req = urllib.request.Request(f'{OLLAMA_URL}/api/tags', method='GET')
-        with urllib.request.urlopen(req, timeout=3) as resp:
+        with urllib.request.urlopen(req, timeout=5) as resp:
             data = json.loads(resp.read())
             models = [m.get('name', '') for m in data.get('models', [])]
-            has_model = any(DEFAULT_MODEL.split(':')[0] in m for m in models)
-            return True, has_model, models
-    except Exception:
-        return False, False, []
+            # Find mistral
+            for m in models:
+                if 'mistral' in m.lower():
+                    _RESOLVED_MODEL = m
+                    return True, m, models
+            # Fallback to first available
+            if models:
+                _RESOLVED_MODEL = models[0]
+                return True, models[0], models
+            return True, MODEL_NAME, models
+    except Exception as e:
+        logger.warning(f'Ollama connectivity check failed: {e}')
+        return False, MODEL_NAME, []
 
 
-def _call_ollama(prompt, model=None):
-    """Call Ollama's generate API. Returns the response text or None."""
-    model = model or DEFAULT_MODEL
+def _call_ollama(prompt: str, temperature: float = 0.1, max_tokens: int = 600) -> Optional[str]:
+    """Call Mistral via Ollama. Returns response text or None."""
+    # Use the resolved model name (e.g. 'mistral:7b') instead of bare 'mistral'
+    model = _RESOLVED_MODEL or MODEL_NAME
+    logger.info(f'Calling Ollama model: {model}')
     try:
         payload = json.dumps({
             'model': model,
             'prompt': prompt,
             'stream': False,
             'options': {
-                'temperature': 0.1,      # Low temp = factual, less creative
-                'top_p': 0.9,
-                'num_predict': 300,       # Cap response length
+                'temperature': temperature,
+                'top_p': 0.9 if temperature > 0 else 1.0,
+                'top_k': 40 if temperature > 0 else 1,
+                'num_predict': max_tokens,
+                'repeat_penalty': 1.1,
+                'stop': ['USER QUESTION:', 'User:', 'Human:', '<|im_end|>', '<|end|>', '[INST]'],
             }
         }).encode('utf-8')
 
@@ -278,7 +433,7 @@ def _call_ollama(prompt, model=None):
             headers={'Content-Type': 'application/json'},
             method='POST'
         )
-        with urllib.request.urlopen(req, timeout=30) as resp:
+        with urllib.request.urlopen(req, timeout=LLM_TIMEOUT) as resp:
             result = json.loads(resp.read())
             return result.get('response', '').strip()
     except Exception as e:
@@ -286,168 +441,210 @@ def _call_ollama(prompt, model=None):
         return None
 
 
-# ─── STRUCTURED PROMPT ───────────────────────────────────────────────────────
-SYSTEM_PROMPT = """You are a data analyst assistant for the Ekam Analytics platform.
-You MUST answer ONLY based on the data provided below.
-If the data does not contain the answer, say "I don't have enough information to answer that from the current analysis."
-NEVER make up numbers. ONLY use numbers from the context below.
-Be concise (2-4 sentences). Reference specific numbers when available.
-Speak in simple language that a non-technical person can understand.
-Do NOT discuss topics unrelated to the dataset."""
-
-def _build_prompt(question, context):
-    """Build the structured prompt for the LLM."""
-    ctx_json = json.dumps(context, indent=2, default=str)
-    return f"""{SYSTEM_PROMPT}
-
-## Dataset Analysis Context
-{ctx_json}
-
-## User Question
-{question}
-
-## Answer (be concise, use data from context, say if you don't know):"""
+def get_llm_status() -> dict:
+    """Check LLM availability. Used by /api/.../ask/status endpoint."""
+    running, model, models = _check_ollama()
+    return {
+        'running': running,
+        'model': model,
+        'available_models': models,
+    }
 
 
-# ─── TEMPLATE FALLBACK (no LLM needed) ──────────────────────────────────────
-def _template_response(intent, context, question):
-    """Generate a response using templates when no LLM is available."""
-    q_lower = question.lower()
-
-    # Check if asking about a statistical concept
-    for concept, explanation in STAT_EXPLANATIONS.items():
-        if concept in q_lower:
-            return explanation
-
-    if intent == 'data_overview':
-        ds = context.get('dataset', {})
-        sep = context.get('separated', {})
-        qs = context.get('quality_score', '?')
-        qg = context.get('quality_grade', '?')
-        type_parts = []
-        for t, cols in sep.items():
-            if cols:
-                type_parts.append(f'{len(cols)} {t}')
-        types_str = ', '.join(type_parts) if type_parts else 'various types'
-        return (
-            f"Your dataset contains **{ds.get('rows', '?')} rows** and "
-            f"**{ds.get('cols', '?')} columns** ({types_str}). "
-            f"Data quality is Grade **{qg}** ({qs}/100)."
+def warmup_model() -> dict:
+    """Pre-load Mistral into VRAM. Used by /api/.../ask/warmup endpoint."""
+    running, model, _ = _check_ollama()
+    if not running:
+        return {'status': 'unavailable', 'model': None}
+    try:
+        model = _RESOLVED_MODEL or MODEL_NAME
+        payload = json.dumps({
+            'model': model,
+            'prompt': 'ping',
+            'stream': False,
+            'options': {'num_predict': 1, 'temperature': 0.0}
+        }).encode('utf-8')
+        req = urllib.request.Request(
+            f'{OLLAMA_URL}/api/generate',
+            data=payload,
+            headers={'Content-Type': 'application/json'},
+            method='POST'
         )
-
-    if intent == 'quality':
-        q = context.get('quality', {})
-        return (
-            f"Data quality score: **{q.get('score', '?')}/100** "
-            f"(Grade {q.get('grade', '?')}). "
-            f"This score is based on completeness, consistency, and anomaly levels."
-        )
-
-    if intent == 'statistics':
-        ns = context.get('numeric_stats', {})
-        if not ns:
-            return "No numeric statistics available for this dataset."
-        parts = []
-        for col, s in list(ns.items())[:3]:
-            parts.append(
-                f"**{col}**: mean={s.get('mean', '?')}, "
-                f"median={s.get('median', '?')}, "
-                f"range={s.get('min', '?')}–{s.get('max', '?')}"
-            )
-        return "Key numeric stats:\n" + "\n".join(f"• {p}" for p in parts)
-
-    if intent == 'anomalies':
-        anom = context.get('anomalies', {})
-        verdict = anom.get('verdict', 'No anomaly information available.')
-        findings = anom.get('top_findings', [])
-        resp = f"**{verdict}**"
-        if findings:
-            resp += "\n\nTop findings:"
-            for f in findings[:3]:
-                resp += f"\n• **{f.get('column', '?')}** ({f.get('type', '?').replace('_', ' ')}): {f.get('explanation', '')}"
-        return resp
-
-    if intent == 'correlations':
-        corr = context.get('correlations', {})
-        pairs = corr.get('top_pairs', [])
-        if not pairs:
-            return "No significant correlations found in this dataset."
-        parts = []
-        for p in pairs[:3]:
-            r = p.get('pearson', 0)
-            strength = 'strongly' if abs(r) > 0.7 else 'moderately' if abs(r) > 0.4 else 'weakly'
-            direction = 'positively' if r > 0 else 'negatively'
-            parts.append(
-                f"**{p.get('col_a', '?')}** and **{p.get('col_b', '?')}** "
-                f"are {strength} {direction} correlated (r={r:.3f})"
-            )
-        return "Top correlations:\n" + "\n".join(f"• {p}" for p in parts)
-
-    if intent == 'forecast':
-        trends = context.get('trends', {})
-        summary = trends.get('summary', '')
-        trend_list = trends.get('trends', [])
-        if not trend_list:
-            return summary or "No trend data available."
-        parts = [summary]
-        for t in trend_list[:3]:
-            parts.append(f"• {t.get('detail', '')}")
-        return "\n".join(parts)
-
-    if intent == 'comparison':
-        sg = context.get('subgroups', {})
-        return sg.get('summary', 'No subgroup comparison data available.')
-
-    return (
-        "I can help you understand your data! Try asking about:\n"
-        "• **Overview**: \"How many rows and columns?\"\n"
-        "• **Quality**: \"What is the data quality score?\"\n"
-        "• **Anomalies**: \"What are the main issues?\"\n"
-        "• **Correlations**: \"Which columns are related?\"\n"
-        "• **Trends**: \"Are there any trends in the data?\"\n"
-        "• **Statistics**: \"What is the average of [column]?\""
-    )
+        with urllib.request.urlopen(req, timeout=60) as resp:
+            json.loads(resp.read())
+            return {'status': 'ready', 'model': model}
+    except Exception as e:
+        logger.warning(f'Warmup failed: {e}')
+        return {'status': 'loading', 'model': model}
 
 
-# ─── RESPONSE VALIDATION ────────────────────────────────────────────────────
-def _validate_response(response, context):
-    """Validate LLM response. Returns (is_valid, cleaned_response)."""
-    if not response:
+
+# ═══════════════════════════════════════════════════════════════
+# RESPONSE VALIDATION
+# ═══════════════════════════════════════════════════════════════
+
+def _validate_response(response: str) -> Tuple[bool, str]:
+    """
+    Validate LLM response. Returns (is_valid, cleaned_text).
+    Rejects: empty, AI refusals, placeholder-filled responses.
+    """
+    if not response or len(response.strip()) < 5:
         return False, ''
 
-    # Check the response isn't too long (hallucination sign)
-    if len(response) > 1500:
-        return False, response[:1200] + '...'
+    text = response.strip()
 
-    # Check for common hallucination patterns
-    hallucination_patterns = [
-        r'as an AI',
-        r'I cannot access',
-        r'I don\'t have access to the internet',
+    # Trim overly long responses at sentence boundary
+    if len(text) > 2000:
+        truncated = text[:1800]
+        last_period = max(truncated.rfind('.'), truncated.rfind('!'), truncated.rfind('?'))
+        text = truncated[:last_period + 1] if last_period > 1200 else truncated + '...'
+
+    # Block AI self-referential refusals
+    refusal_patterns = [
+        r'as an (AI|language model|artificial)',
+        r"I cannot access",
+        r"I don't have access",
         r'let me search',
         r'according to (Google|Wikipedia|the internet)',
     ]
-    for pattern in hallucination_patterns:
-        if re.search(pattern, response, re.IGNORECASE):
+    for pattern in refusal_patterns:
+        if re.search(pattern, text, re.IGNORECASE):
             return False, ''
 
-    return True, response
+    # Block placeholder-filled responses
+    placeholder_count = len(re.findall(r'\[(?:value|number|score|result|data|column|name)\]', text, re.IGNORECASE))
+    if placeholder_count >= 2:
+        return False, ''
+
+    return True, text
 
 
-# ─── MAIN ENTRY POINT ───────────────────────────────────────────────────────
-def ask_analyst(question, analysis_data, conversation_history=None):
+# ═══════════════════════════════════════════════════════════════
+# TEMPLATE FALLBACK (no LLM needed)
+# ═══════════════════════════════════════════════════════════════
+
+# Statistical concept explanations
+_STAT_EXPLANATIONS = {
+    'outlier': (
+        'An **outlier** is a value significantly different from most others in a column. '
+        'Outliers are detected using the IQR method (values beyond 1.5×IQR from Q1/Q3).'
+    ),
+    'mean': (
+        'The **mean (average)** adds all values and divides by the count. '
+        'Compare with the **median** to detect skewness.'
+    ),
+    'median': (
+        'The **median** is the middle value when sorted. '
+        'Unlike the mean, it is not affected by extreme values.'
+    ),
+    'correlation': (
+        'A **correlation** measures how two columns move together. '
+        '+1 = move together, -1 = move opposite, 0 = no relationship.'
+    ),
+    'standard deviation': (
+        '**Standard deviation (std)** measures value spread from the mean. '
+        'Small std = tight cluster, large std = wide spread.'
+    ),
+    'skewness': (
+        '**Skewness** measures distribution asymmetry. '
+        'Positive skew = tail to right, negative skew = tail to left.'
+    ),
+}
+
+
+def _template_response(intent: str, analysis: Dict, question: str) -> str:
+    """Deterministic response from pre-computed data. Zero LLM."""
+    q_lower = question.lower()
+
+    # Concept explanations
+    for concept, explanation in _STAT_EXPLANATIONS.items():
+        if concept in q_lower:
+            return explanation
+
+    overview = analysis.get('overview', {})
+    ov = overview.get('overview', {})
+    stats = analysis.get('stats', {})
+    num_stats = stats.get('numeric', {})
+    cat_stats = stats.get('categorical', {})
+
+    if intent in ('data_overview', 'general'):
+        rows = ov.get('rows', '?')
+        cols = ov.get('cols', '?')
+        quality = analysis.get('quality', {})
+        
+        parts = [f"**{rows} rows × {cols} columns**"]
+        if quality.get('score'):
+            parts.append(f"Quality: **{quality.get('grade', '?')}** ({quality.get('score')}/100)")
+        
+        highlights = []
+        for col, s in list(num_stats.items())[:3]:
+            highlights.append(f"**{col}**: mean={s.get('mean', '?')}, range [{s.get('min', '?')}–{s.get('max', '?')}]")
+        for col, s in list(cat_stats.items())[:3]:
+            highlights.append(f"**{col}**: {s.get('unique_count', '?')} categories, mode='{s.get('mode', '?')}'")
+        
+        resp = f"Dataset: {', '.join(parts)}."
+        if highlights:
+            resp += "\n\n" + "\n".join(f"• {h}" for h in highlights)
+        return resp
+
+    if intent == 'quality':
+        quality = analysis.get('quality', {})
+        return f"Quality score: **{quality.get('score', '?')}/100** (Grade {quality.get('grade', '?')})."
+
+    if intent == 'anomalies':
+        ib = analysis.get('intel_brief', {})
+        anom = ib.get('anomaly_summary', {})
+        verdict = anom.get('verdict', 'No anomaly data available.')
+        findings = anom.get('top_findings', [])
+        resp = f"**{verdict}**"
+        for f in findings[:4]:
+            resp += f"\n• **{f.get('column', '?')}**: {f.get('explanation', '')}"
+        return resp
+
+    if intent == 'correlations':
+        corr = analysis.get('correlations', {})
+        pairs = corr.get('top_pairs', [])
+        if not pairs:
+            return "No significant correlations found."
+        parts = []
+        for p in pairs[:5]:
+            r = round(p.get('pearson', 0), 3)
+            strength = 'strongly' if abs(r) > 0.7 else 'moderately' if abs(r) > 0.4 else 'weakly'
+            parts.append(f"• **{p.get('col_a')}** ↔ **{p.get('col_b')}**: r={r} ({strength} correlated)")
+        return "Top correlations:\n" + "\n".join(parts)
+
+    if intent == 'statistics':
+        parts = []
+        for col, s in list(num_stats.items())[:6]:
+            if s and not s.get('error'):
+                parts.append(f"• **{col}**: mean={s.get('mean')}, median={s.get('median')}, range=[{s.get('min')}, {s.get('max')}]")
+        return "Numeric statistics:\n" + "\n".join(parts) if parts else "No numeric statistics available."
+
+    # General fallback
+    rows = ov.get('rows', '?')
+    col_list = list(num_stats.keys())[:4] + list(cat_stats.keys())[:4]
+    col_str = ", ".join(f"**{c}**" for c in col_list) if col_list else "various columns"
+    return f"Dataset has **{rows} rows** with columns: {col_str}. Ask about specific columns, stats, anomalies, or correlations."
+
+
+# ═══════════════════════════════════════════════════════════════
+# MAIN ENTRY POINT
+# ═══════════════════════════════════════════════════════════════
+
+def ask_analyst_unified(question: str, analysis_data: Dict[str, Any],
+                        conversation_history: Optional[list] = None) -> Dict[str, Any]:
     """
-    Full pipeline: guardrail → classify → context → LLM → validate → response.
-
-    Args:
-        question: User's natural language question
-        analysis_data: Dict with keys: overview, stats, quality, correlations, intel_brief
-        conversation_history: Optional list of previous Q&A pairs
-
+    Full pipeline: guardrail → classify → route → execute → respond.
+    
     Returns:
-        Dict with: answer, source ('llm' or 'template'), intent, in_scope
+    {
+        'answer': str,
+        'source': str,         # 'computed' | 'mistral_narrator' | 'mistral_presenter' | 'ai_inference' | 'template'
+        'intent': str,
+        'in_scope': bool
+    }
     """
-    # Step 1: Guardrail check
+    # ── Step 1: Guardrail ──
     in_scope, rejection_msg = is_in_scope(question)
     if not in_scope:
         return {
@@ -457,50 +654,142 @@ def ask_analyst(question, analysis_data, conversation_history=None):
             'in_scope': False,
         }
 
-    # Step 2: Classify intent
+    # ── Step 2: Classify intent ──
     intent = classify_intent(question)
+    logger.info(f'Intent: {intent} | Question: {question[:60]}')
 
-    # Step 3: Build context
-    context = build_context(intent, analysis_data)
+    # ── Step 3: Route to mode ──
+    mode = _route_to_mode(intent, question, analysis_data)
+    logger.info(f'Routed to Mode {mode}')
 
-    # Add conversation history for continuity (last 3 exchanges)
-    if conversation_history:
-        context['previous_conversation'] = conversation_history[-3:]
+    # ── Step 4: Check cache ──
+    cache_key_data = json.dumps({
+        'ov': analysis_data.get('overview', {}).get('overview', {}),
+    }, sort_keys=True, default=str)
+    cache_key = hashlib.md5(f"{question.strip().lower()}|{cache_key_data}".encode()).hexdigest()
+    if cache_key in _ANSWER_CACHE:
+        logger.info(f'Cache HIT: {question[:40]}')
+        return _ANSWER_CACHE[cache_key]
 
-    # Step 4: Try LLM (Ollama)
-    ollama_running, has_model, _ = _check_ollama()
+    # ── Step 5: Check Ollama ──
+    ollama_running, model, _ = _check_ollama()
+    logger.info(f'Ollama: running={ollama_running}, model={model}')
 
-    if ollama_running and has_model:
-        prompt = _build_prompt(question, context)
-        llm_response = _call_ollama(prompt)
+    result = {}
 
-        if llm_response:
-            is_valid, cleaned = _validate_response(llm_response, context)
-            if is_valid and cleaned:
-                return {
-                    'answer': cleaned,
-                    'source': 'llm',
+    # ═══════════════════════════════════════
+    # MODE 2: DATA ENGINE + LLM PRESENTER
+    # ═══════════════════════════════════════
+    if mode == 2:
+        # Call the 3-layer Data Engine
+        engine_result = execute_pandas_query(question, analysis_data)
+        
+        if engine_result:
+            logger.info(f'Data Engine produced: {engine_result[:80]}')
+            
+            # If the Data Engine gave a complete sentence (Layer 1 direct lookup),
+            # we can use it directly without LLM
+            if len(engine_result) > 30 and any(engine_result.startswith(w) for w in ['The ', '**']):
+                result = {
+                    'answer': engine_result,
+                    'source': 'computed',
                     'intent': intent,
                     'in_scope': True,
                 }
+            elif ollama_running:
+                # Use LLM to present the raw computed value
+                context_block = ""
+                narrator_ctx = _build_narrator_context(analysis_data)
+                if narrator_ctx:
+                    context_block = f"\n[SUPPORTING CONTEXT]\n{narrator_ctx[:3000]}\n[/SUPPORTING CONTEXT]\n\n"
+                
+                presenter_prompt = _PRESENTER_PROMPT.format(
+                    question=question,
+                    engine_result=engine_result,
+                    context_block=context_block,
+                )
+                
+                logger.info('Mode 2: LLM presenting computed result...')
+                raw = _call_ollama(presenter_prompt, temperature=0.0, max_tokens=MAX_TOKENS_PRESENTER)
+                
+                if raw:
+                    ok, cleaned = _validate_response(raw)
+                    if ok:
+                        result = {
+                            'answer': cleaned,
+                            'source': 'computed',
+                            'intent': intent,
+                            'in_scope': True,
+                        }
+            
+            # If LLM presentation failed, use the raw engine result directly
+            if not result:
+                result = {
+                    'answer': f"**Computed Result:** {engine_result}",
+                    'source': 'computed',
+                    'intent': intent,
+                    'in_scope': True,
+                }
+        
+        # Data Engine returned nothing — fall through to Mode 1 as backup
+        if not result:
+            logger.info('Data Engine returned empty — falling back to Mode 1 (narrator)')
+            mode = 1
 
-    # Step 5: Template fallback
-    template_resp = _template_response(intent, context, question)
-    return {
-        'answer': template_resp,
-        'source': 'template',
-        'intent': intent,
-        'in_scope': True,
-    }
+    # ═══════════════════════════════════════
+    # MODE 1: METADATA NARRATOR
+    # ═══════════════════════════════════════
+    if mode == 1 and not result:
+        if ollama_running:
+            narrator_ctx = _build_narrator_context(analysis_data)
+            
+            # Build conversation history block
+            history_block = ""
+            if conversation_history:
+                history_block = "[CONVERSATION HISTORY]\n"
+                recent = conversation_history[-3:] if len(conversation_history) > 3 else conversation_history
+                for msg in recent:
+                    role = "User" if msg.get("role") == "user" else "Analyst"
+                    history_block += f"{role}: {msg.get('content', '')}\n"
+                history_block += "[/CONVERSATION HISTORY]\n\n"
+            
+            narrator_prompt = _NARRATOR_PROMPT.format(
+                context=narrator_ctx,
+                history_block=history_block,
+                question=question,
+            )
+            
+            logger.info('Mode 1: LLM narrating from metadata...')
+            raw = _call_ollama(narrator_prompt, temperature=0.1, max_tokens=MAX_TOKENS_NARRATOR)
+            
+            if raw:
+                ok, cleaned = _validate_response(raw)
+                if ok:
+                    result = {
+                        'answer': cleaned,
+                        'source': 'mistral_narrator',
+                        'intent': intent,
+                        'in_scope': True,
+                    }
+
+    # ═══════════════════════════════════════
+    # TEMPLATE FALLBACK (no LLM available)
+    # ═══════════════════════════════════════
+    if not result:
+        template_ans = _template_response(intent, analysis_data, question)
+        result = {
+            'answer': template_ans,
+            'source': 'template',
+            'intent': intent,
+            'in_scope': True,
+        }
+
+    # ── Cache the result ──
+    if len(_ANSWER_CACHE) < MAX_CACHE_SIZE:
+        _ANSWER_CACHE[cache_key] = result
+
+    return result
 
 
-def get_llm_status():
-    """Check LLM availability status for the UI."""
-    ollama_running, has_model, models = _check_ollama()
-    return {
-        'ollama_running': ollama_running,
-        'model_available': has_model,
-        'model_name': DEFAULT_MODEL,
-        'available_models': models,
-        'mode': 'llm' if (ollama_running and has_model) else 'template',
-    }
+# Backward-compatible alias (must be after function definition)
+ask_analyst = ask_analyst_unified

@@ -155,11 +155,17 @@ C2D/
 - **Trend section**: Data trends with directional arrows and percentage change
 
 ### AI Analyst (Ask AI Tab + Floating Chat)
-- **100% offline** — uses Ollama for local LLM inference, falls back to template responses
+- **Dual-Mode Architecture**:
+  - **Mode 1 (Metadata Narrator)**: Uses pre-computed analysis (stats, anomalies, correlations, intel brief) → LLM narrates in human language. For summaries, quality, anomalies, correlations, trend questions.
+  - **Mode 2 (Data Engine + Presenter)**: For NLP-style filter/compare/compute questions. 3-layer engine:
+    - **Layer 1**: Direct metadata lookup — zero LLM, zero latency, 100% accuracy
+    - **Layer 2**: Pandas code generation via Mistral — anti-hallucination column fuzzy matcher + retry-on-failure
+    - **Layer 3**: LLM-only fallback with full context
+- **100% offline** — uses Ollama with Mistral 7B for local LLM inference
 - **Strict guardrails** — blocks off-topic questions (politics, recipes, general knowledge)
-- **Intent classification** — routes questions to the right analysis data
-- **Anti-hallucination** — LLM never does math; all numbers from pre-computed analysis
-- **Statistical explainer** — explains outliers, z-scores, correlations etc. in plain language
+- **Intent classification** — keyword-scored routing to correct analysis mode
+- **Anti-hallucination** — LLM never does math; all numbers from Pandas or pre-computed analysis
+- **Source badges** — 🔢 Computed | 🧠 AI Analysis | 📋 Template | 🛡️ Guardrail
 - **Template fallback** — works without Ollama via pre-computed pattern-matching
 - **Two interfaces**: Full-page "🧠 Ask AI" tab + floating 💬 chat panel
 
@@ -191,6 +197,7 @@ C2D/
 | `/api/dataset/<id>/intel_brief` | GET | Intelligence brief (anomalies, trends, drivers) |
 | `/api/dataset/<id>/ask` | POST | AI Q&A (body: `{question, conversation_history?}`) |
 | `/api/dataset/<id>/ask/status` | GET | LLM availability check |
+| `/api/dataset/<id>/ask/warmup` | GET | Pre-load Mistral into VRAM |
 | `/api/dataset/<id>/trend-analysis` | POST | Trend analysis |
 | `/api/dataset/<id>/clean-compare` | POST | Clean vs raw data comparison |
 | `/api/dataset/<id>/export-pdf` | GET | Export PDF (Playwright) |
@@ -244,7 +251,7 @@ curl -o report.pdf http://localhost:5000/api/v1/report/{dataset_id}
 | PDF Export | Playwright (headless Chromium) |
 | Storage | SQLite + Parquet (PyArrow) |
 | Frontend | Vanilla JS + Chart.js v4 (local) |
-| AI Q&A | Ollama (local LLM) + template fallback |
+| AI Q&A | Ollama (Mistral 7B) + 3-layer Data Engine + template fallback |
 | Styling | Custom CSS (dark theme, no framework) |
 | Templates | Jinja2 |
 | Cross-Origin | FastAPI CORSMiddleware |
@@ -264,10 +271,8 @@ The AI Analyst works in **template mode** by default (no extra setup needed). Fo
 #    Windows: winget install Ollama.Ollama
 #    Linux:   curl -fsSL https://ollama.com/install.sh | sh
 
-# 2. Pull a lightweight model (air-gapped: pre-download the model file)
-ollama pull phi3:mini         # ~2.3 GB, recommended
-# OR
-ollama pull llama3.2:1b       # ~1.3 GB, faster but less capable
+# 2. Pull Mistral 7B (recommended model)
+ollama pull mistral
 
 # 3. Restart Ekam — it auto-detects the running Ollama server
 ```
@@ -276,14 +281,30 @@ ollama pull llama3.2:1b       # ~1.3 GB, faster but less capable
 
 For fully air-gapped systems:
 1. Download the Ollama binary on an internet-connected machine
-2. Run `ollama pull phi3:mini` to download the model
+2. Run `ollama pull mistral` to download the model (~4.1 GB)
 3. Copy the Ollama binary + `~/.ollama/models/` folder to the air-gapped machine
 4. Run `ollama serve` on the air-gapped machine
-5. Ekam will auto-detect the model and switch to LLM mode
+5. Ekam will auto-detect Mistral and switch to LLM mode
+
+### AI Question Types Supported
+
+| Category | Example | Engine |
+|---|---|---|
+| Dataset summary | "Summarize the dataset" | Mode 1 (Narrator) |
+| Anomalies | "What are the main anomalies?" | Mode 1 (Narrator) |
+| Correlations | "Which columns are correlated?" | Mode 1 (Narrator) |
+| Quality | "What does quality score mean?" | Mode 1 (Narrator) |
+| Simple stats | "What is the average of column X?" | Layer 1 (Direct Lookup) |
+| Category listing | "What are the unique values in column X?" | Layer 1 (Direct Lookup) |
+| Filtered aggregation | "Average productivity where sleep > 7?" | Layer 2 (Pandas) |
+| Group comparison | "Which day has highest average productivity?" | Layer 2 (Pandas) |
+| Multi-condition filter | "Students with study > 5 AND stress < 5?" | Layer 2 (Pandas) |
+| Contradiction detection | "Students with low sleep, low study, high productivity?" | Layer 2 (Pandas) |
 
 ### Guardrails
 
 The AI Analyst strictly only answers dataset-related questions:
 - ✅ "What are the anomalies?" / "Summarize trends" / "What is an outlier?"
 - ❌ "Who is the prime minister?" / "Write a poem" / "How to make a bomb"
+
 

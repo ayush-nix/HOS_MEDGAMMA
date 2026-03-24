@@ -15,6 +15,70 @@
     let LOADED = {};
 
     /* ═══════════════════════════════════════════════════════════
+       TOAST NOTIFICATION SYSTEM
+       Allows user to switch tabs while AI is thinking.
+       When answer arrives, a toast pops up to notify them.
+       ═══════════════════════════════════════════════════════════ */
+    const _toast = (function () {
+        let container = document.getElementById('toastContainer');
+        if (!container) {
+            container = document.createElement('div');
+            container.id = 'toastContainer';
+            container.style.cssText = [
+                'position:fixed', 'bottom:24px', 'right:24px',
+                'z-index:99999', 'display:flex', 'flex-direction:column',
+                'gap:10px', 'pointer-events:none'
+            ].join(';');
+            document.body.appendChild(container);
+        }
+
+        function show(msg, type = 'info', duration = 5000, onClick = null) {
+            const t = document.createElement('div');
+            const colors = {
+                info:    { bg: 'rgba(99,102,241,0.92)',  icon: '💡' },
+                success: { bg: 'rgba(16,185,129,0.92)',  icon: '✅' },
+                warning: { bg: 'rgba(245,158,11,0.92)',  icon: '⚠️' },
+                error:   { bg: 'rgba(239,68,68,0.90)',   icon: '❌' },
+            };
+            const c = colors[type] || colors.info;
+            t.style.cssText = [
+                `background:${c.bg}`,
+                'color:#fff', 'padding:12px 18px',
+                'border-radius:12px', 'font-size:0.87rem', 'font-weight:600',
+                'box-shadow:0 4px 20px rgba(0,0,0,0.35)',
+                'pointer-events:auto', 'cursor:pointer',
+                'display:flex', 'align-items:center', 'gap:8px',
+                'max-width:320px', 'line-height:1.4',
+                'animation:toastIn 0.3s ease',
+                'backdrop-filter:blur(8px)',
+                'border:1px solid rgba(255,255,255,0.15)',
+            ].join(';');
+            t.innerHTML = `<span style="font-size:1.1rem">${c.icon}</span><span>${msg}</span>`;
+            if (onClick) { t.addEventListener('click', () => { onClick(); t.remove(); }); }
+            container.appendChild(t);
+            // Auto-dismiss
+            const timer = setTimeout(() => {
+                t.style.opacity = '0';
+                t.style.transition = 'opacity 0.4s';
+                setTimeout(() => t.remove(), 400);
+            }, duration);
+            t.addEventListener('click', () => { clearTimeout(timer); t.remove(); });
+            return t;
+        }
+
+        return { show };
+    })();
+
+    // Inject toast keyframe animation once
+    (function injectToastCSS() {
+        if (document.getElementById('toastKeyframes')) return;
+        const s = document.createElement('style');
+        s.id = 'toastKeyframes';
+        s.textContent = '@keyframes toastIn{from{opacity:0;transform:translateY(16px) scale(0.95)}to{opacity:1;transform:translateY(0) scale(1)}}';
+        document.head.appendChild(s);
+    })();
+
+    /* ═══════════════════════════════════════════════════════════
        TAB NAVIGATION
        ═══════════════════════════════════════════════════════════ */
     document.querySelectorAll('.tab-btn').forEach(btn => {
@@ -2358,105 +2422,149 @@
 
 
     // ═══════════════════════════════════════════════════════════════
-    // AI ANALYST CHAT PANEL
+    // AI ANALYST CHAT PANEL & FULL-PAGE TAB (Dual-answer implementation)
     // ═══════════════════════════════════════════════════════════════
-    (function initChat() {
-        const fab = document.getElementById('chatFab');
-        const panel = document.getElementById('chatPanel');
-        const closeBtn = document.getElementById('chatClose');
-        const input = document.getElementById('chatInput');
-        const sendBtn = document.getElementById('chatSend');
-        const messagesEl = document.getElementById('chatMessages');
-        const statusEl = document.getElementById('chatStatus');
-        const suggestionsEl = document.getElementById('chatSuggestions');
-
-        if (!fab || !panel) return;
-
+    (function initAnalyst() {
         const dsId = document.querySelector('.page-dashboard')?.dataset?.datasetId;
         if (!dsId) return;
 
         const BASE = `/api/dataset/${dsId}`;
         const conversationHistory = [];
+        let llmWarmupDone = false;
 
-        // Toggle panel
-        fab.addEventListener('click', () => {
-            const isOpen = panel.style.display !== 'none';
-            panel.style.display = isOpen ? 'none' : 'flex';
-            if (!isOpen) {
-                input.focus();
-                // Check LLM status on open
-                fetch(`${BASE}/ask/status`).then(r => r.json()).then(s => {
-                    statusEl.textContent = s.mode === 'llm' ? `${s.model_name} active` : 'template mode';
-                    statusEl.style.background = s.mode === 'llm' ? 'rgba(16,185,129,0.15)' : 'rgba(245,158,11,0.15)';
-                    statusEl.style.color = s.mode === 'llm' ? 'var(--accent-emerald)' : 'var(--accent-amber)';
-                }).catch(() => {});
-            }
-        });
+        // --- Chat Panel Elements ---
+        const chatFab = document.getElementById('chatFab');
+        const chatPanel = document.getElementById('chatPanel');
+        const chatCloseBtn = document.getElementById('chatClose');
+        const chatInput = document.getElementById('chatInput');
+        const chatSendBtn = document.getElementById('chatSend');
+        const chatMessagesEl = document.getElementById('chatMessages');
+        const chatStatusEl = document.getElementById('chatStatus');
+        const chatSuggestionsEl = document.getElementById('chatSuggestions');
 
-        closeBtn.addEventListener('click', () => { panel.style.display = 'none'; });
+        // --- Full-page Tab Elements ---
+        const analystMessagesEl = document.getElementById('analystMessages');
+        const analystInputEl = document.getElementById('analystInput');
+        const analystSendBtn = document.getElementById('analystSend');
+        const analystExamplesEl = document.getElementById('analystExamples');
+        const analystStatusTextEl = document.getElementById('analystTabStatusText');
+        const analystStatusWrap = document.getElementById('analystTabStatus');
 
-        // Suggestion chips
-        suggestionsEl?.addEventListener('click', (e) => {
-            if (e.target.classList.contains('chat-chip')) {
-                input.value = e.target.textContent;
-                sendMessage();
-            }
-        });
+        // --- Shared Elements ---
+        const tabBtns = document.querySelectorAll('.response-tab-btn');
 
-        // Send on enter
-        input.addEventListener('keydown', (e) => {
-            if (e.key === 'Enter' && !e.shiftKey) {
-                e.preventDefault();
-                sendMessage();
-            }
-        });
+        if (!chatFab || !chatPanel || !analystMessagesEl || !analystInputEl) return;
 
-        sendBtn.addEventListener('click', sendMessage);
-
-        function addMessage(text, type) {
+        // --- Utility Functions ---
+        function addMessage(targetEl, text, type, source = null, trust = null) {
             const div = document.createElement('div');
             div.className = `chat-msg chat-msg-${type}`;
             const bubble = document.createElement('div');
             bubble.className = 'chat-bubble';
-            // Basic markdown: **bold**, bullets, newlines
+
             let rendered = Proto.esc(text)
                 .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
                 .replace(/^• /gm, '<br>• ')
                 .replace(/\n/g, '<br>');
             bubble.innerHTML = rendered;
             div.appendChild(bubble);
-            messagesEl.appendChild(div);
-            messagesEl.scrollTop = messagesEl.scrollHeight;
+
+            if (source || trust) {
+                const tag = document.createElement('div');
+                tag.className = 'chat-source-tag';
+                if (source) {
+                    tag.textContent = source === 'llm' ? '🤖 AI Generated' : source === 'template' ? '📋 Pre-computed' : '🛡️ Guardrail';
+                }
+                if (trust) {
+                    tag.innerHTML += ` <span class="trust-badge trust-${trust.toLowerCase()}">${trust}</span>`;
+                }
+                bubble.appendChild(tag);
+            }
+
+            targetEl.appendChild(div);
+            targetEl.scrollTop = targetEl.scrollHeight;
             return div;
         }
 
-        function addTyping() {
+        function addTyping(targetEl, id) {
             const div = document.createElement('div');
             div.className = 'chat-msg chat-msg-bot';
-            div.id = 'chatTypingIndicator';
+            div.id = id;
             div.innerHTML = '<div class="chat-typing"><span></span><span></span><span></span></div>';
-            messagesEl.appendChild(div);
-            messagesEl.scrollTop = messagesEl.scrollHeight;
+            targetEl.appendChild(div);
+            targetEl.scrollTop = targetEl.scrollHeight;
         }
 
-        function removeTyping() {
-            document.getElementById('chatTypingIndicator')?.remove();
+        function removeTyping(id) {
+            document.getElementById(id)?.remove();
         }
 
-        async function sendMessage() {
-            const q = input.value.trim();
+        function updateStatus(mode, modelName) {
+            const statusText = mode === 'llm' ? `${modelName} active` : 'template mode';
+            const bgColor = mode === 'llm' ? 'rgba(16,185,129,0.15)' : 'rgba(245,158,11,0.15)';
+            const textColor = mode === 'llm' ? 'var(--accent-emerald)' : 'var(--accent-amber)';
+
+            if (chatStatusEl) {
+                chatStatusEl.textContent = statusText;
+                chatStatusEl.style.background = bgColor;
+                chatStatusEl.style.color = textColor;
+            }
+            if (analystStatusTextEl) analystStatusTextEl.textContent = statusText;
+            if (analystStatusWrap) {
+                analystStatusWrap.style.background = bgColor;
+                analystStatusWrap.style.color = textColor;
+            }
+        }
+
+        async function checkLlmStatus() {
+            try {
+                const r = await fetch(`${BASE}/ask/status`);
+                const s = await r.json();
+                updateStatus(s.mode, s.model_name);
+                llmWarmupDone = true;
+            } catch (e) {
+                console.error("Failed to check LLM status:", e);
+                updateStatus('error', 'N/A');
+            }
+        }
+
+        // --- Chat Panel Logic ---
+        chatFab.addEventListener('click', () => {
+            const isOpen = chatPanel.style.display !== 'none';
+            chatPanel.style.display = isOpen ? 'none' : 'flex';
+            if (!isOpen) {
+                chatInput.focus();
+                if (!llmWarmupDone) checkLlmStatus();
+            }
+        });
+
+        chatCloseBtn.addEventListener('click', () => { chatPanel.style.display = 'none'; });
+
+        chatSuggestionsEl?.addEventListener('click', (e) => {
+            if (e.target.classList.contains('chat-chip')) {
+                chatInput.value = e.target.textContent;
+                sendChatMessage();
+            }
+        });
+
+        chatInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                sendChatMessage();
+            }
+        });
+        chatSendBtn.addEventListener('click', sendChatMessage);
+
+        async function sendChatMessage() {
+            const q = chatInput.value.trim();
             if (!q) return;
 
-            // Hide suggestions after first message
-            if (suggestionsEl) suggestionsEl.style.display = 'none';
+            if (chatSuggestionsEl) chatSuggestionsEl.style.display = 'none';
 
-            // Show user message
-            addMessage(q, 'user');
-            input.value = '';
-            sendBtn.disabled = true;
-
-            // Show typing indicator
-            addTyping();
+            addMessage(chatMessagesEl, q, 'user');
+            chatInput.value = '';
+            chatSendBtn.disabled = true;
+            addTyping(chatMessagesEl, 'chatTypingIndicator');
 
             try {
                 const resp = await fetch(`${BASE}/ask`, {
@@ -2468,146 +2576,161 @@
                     }),
                 });
                 const data = await resp.json();
-                removeTyping();
+                removeTyping('chatTypingIndicator');
 
-                const botDiv = addMessage(data.answer || 'Sorry, I couldn\'t process that.', 'bot');
+                const answer = data.answer || 'Sorry, I couldn\'t process that.';
+                const source = data.source || 'unknown';
 
-                // Add source tag
-                if (data.source) {
-                    const tag = document.createElement('div');
-                    tag.className = 'chat-source-tag';
-                    tag.textContent = data.source === 'llm' ? '🤖 AI Generated' : data.source === 'template' ? '📋 Pre-computed' : '🛡️ Guardrail';
-                    botDiv.querySelector('.chat-bubble')?.appendChild(tag);
-                }
+                addMessage(chatMessagesEl, answer, 'bot', source);
 
-                // Track conversation history
                 conversationHistory.push({ role: 'user', content: q });
-                conversationHistory.push({ role: 'assistant', content: data.answer || '' });
+                conversationHistory.push({ role: 'assistant', content: answer });
 
             } catch (err) {
-                removeTyping();
-                addMessage('⚠️ Failed to get a response. Please try again.', 'bot');
+                removeTyping('chatTypingIndicator');
+                addMessage(chatMessagesEl, '⚠️ Failed to get a response. Please try again.', 'bot');
             }
 
-            sendBtn.disabled = false;
-            input.focus();
+            chatSendBtn.disabled = false;
+            chatInput.focus();
         }
-    })();
 
-    // ═══════════════════════════════════════════════════════════════
-    // AI ANALYST — Full-page Tab
-    // ═══════════════════════════════════════════════════════════════
-    (function initAnalystTab() {
-        const messagesEl = document.getElementById('analystMessages');
-        const inputEl = document.getElementById('analystInput');
-        const sendBtn = document.getElementById('analystSend');
-        const examplesEl = document.getElementById('analystExamples');
-        const statusTextEl = document.getElementById('analystTabStatusText');
-        const statusWrap = document.getElementById('analystTabStatus');
-
-        if (!messagesEl || !inputEl) return;
-
-        const dsId = document.querySelector('.page-dashboard')?.dataset?.datasetId;
-        if (!dsId) return;
-
-        const BASE = `/api/dataset/${dsId}`;
-        const history = [];
-        let statusChecked = false;
-
-        function checkStatus() {
-            if (statusChecked) return;
-            statusChecked = true;
-            fetch(`${BASE}/ask/status`).then(r => r.json()).then(s => {
-                if (statusTextEl) statusTextEl.textContent = s.mode === 'llm' ? `${s.model_name} active` : 'template mode';
-                if (statusWrap) {
-                    statusWrap.style.background = s.mode === 'llm' ? 'rgba(16,185,129,0.1)' : 'rgba(245,158,11,0.1)';
-                    statusWrap.style.color = s.mode === 'llm' ? 'var(--accent-emerald)' : 'var(--accent-amber)';
-                }
-            }).catch(() => {});
-        }
+        // --- Full-page Tab Logic ---
+        let currentAnalystResponse = null;
 
         // Check status when tab becomes visible
         document.querySelectorAll('.tab-btn').forEach(btn => {
             btn.addEventListener('click', () => {
-                if (btn.dataset.tab === 'analyst') { checkStatus(); setTimeout(() => inputEl.focus(), 100); }
+                if (btn.dataset.tab === 'analyst') {
+                    if (!llmWarmupDone) checkLlmStatus();
+                    setTimeout(() => analystInputEl.focus(), 100);
+                }
             });
         });
 
-        // Example cards
-        examplesEl?.addEventListener('click', (e) => {
+        analystExamplesEl?.addEventListener('click', (e) => {
             const card = e.target.closest('.analyst-example-card');
             if (card?.dataset?.q) {
-                inputEl.value = card.dataset.q;
-                sendQuestion();
+                analystInputEl.value = card.dataset.q;
+                sendAnalystQuestion();
             }
         });
 
-        inputEl.addEventListener('keydown', (e) => {
-            if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendQuestion(); }
+        analystInputEl.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendAnalystQuestion(); }
         });
-        sendBtn.addEventListener('click', sendQuestion);
+        analystSendBtn.addEventListener('click', sendAnalystQuestion);
 
-        function addMsg(text, type) {
+        function _renderMd(raw) {
+            return Proto.esc(raw)
+                .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+                .replace(/^• /gm, '<br>• ')
+                .replace(/\n\n/g, '<br><br>')
+                .replace(/\n/g, '<br>');
+        }
+
+        function addAnalystMsg(text, type) {
             const div = document.createElement('div');
             div.className = `chat-msg chat-msg-${type}`;
             const bubble = document.createElement('div');
             bubble.className = 'chat-bubble';
-            let rendered = Proto.esc(text)
-                .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
-                .replace(/^• /gm, '<br>• ')
-                .replace(/\n/g, '<br>');
-            bubble.innerHTML = rendered;
+            bubble.innerHTML = _renderMd(text);
             div.appendChild(bubble);
-            messagesEl.appendChild(div);
-            messagesEl.scrollTop = messagesEl.scrollHeight;
+            analystMessagesEl.appendChild(div);
+            analystMessagesEl.scrollTop = analystMessagesEl.scrollHeight;
             return div;
         }
 
-        function showTyping() {
-            const d = document.createElement('div');
-            d.className = 'chat-msg chat-msg-bot'; d.id = 'analystTyping';
-            d.innerHTML = '<div class="chat-typing"><span></span><span></span><span></span></div>';
-            messagesEl.appendChild(d);
-            messagesEl.scrollTop = messagesEl.scrollHeight;
+        function addAnalystResponse(data) {
+            const answerText = data.answer || 'No answer generated.';
+            const isGuardrail = !data.in_scope;
+            const src = data.source || 'unknown';
+
+            // Source badge logic
+            let badgeIcon = '🧠';
+            let badgeText = 'AI Analysis';
+            if (src === 'computed') { badgeIcon = '🔢'; badgeText = 'Computed'; }
+            else if (src === 'mistral_narrator') { badgeIcon = '🧠'; badgeText = 'AI Analysis'; }
+            else if (src === 'template') { badgeIcon = '📋'; badgeText = 'Template'; }
+            else if (src === 'guardrail') { badgeIcon = '🛡️'; badgeText = 'Guardrail'; }
+
+            const div = document.createElement('div');
+            div.className = 'chat-msg chat-msg-bot';
+
+            if (isGuardrail) {
+                div.innerHTML = `<div class="chat-bubble">🛡️ ${_renderMd(answerText)}</div>`;
+            } else {
+                div.innerHTML = `
+                    <div class="chat-bubble unified-bubble">
+                        ${_renderMd(answerText)}
+                    </div>
+                    <div class="chat-source-tag">${badgeIcon} ${badgeText}</div>
+                `;
+            }
+
+            analystMessagesEl.appendChild(div);
+            analystMessagesEl.scrollTop = analystMessagesEl.scrollHeight;
         }
 
-        async function sendQuestion() {
-            const q = inputEl.value.trim();
+        const analystHistory = [];
+
+        async function sendAnalystQuestion() {
+            const q = analystInputEl.value.trim();
             if (!q) return;
+            if (analystExamplesEl) analystExamplesEl.style.display = 'none';
 
-            // Hide examples after first question
-            if (examplesEl) examplesEl.style.display = 'none';
+            addAnalystMsg(q, 'user');
+            analystInputEl.value = '';
+            analystSendBtn.disabled = true;
 
-            addMsg(q, 'user');
-            inputEl.value = '';
-            sendBtn.disabled = true;
-            showTyping();
+            const typingId = 'analystTyping_' + Date.now();
+            const typingEl = document.createElement('div');
+            typingEl.className = 'chat-msg chat-msg-bot';
+            typingEl.id = typingId;
+            typingEl.innerHTML = '<div class="chat-typing"><span></span><span></span><span></span></div>';
+            analystMessagesEl.appendChild(typingEl);
+            analystMessagesEl.scrollTop = analystMessagesEl.scrollHeight;
+
+            // Track which tab is active at time of send
+            const sentFromTab = document.querySelector('.tab-btn.active')?.dataset?.tab || 'analyst';
 
             try {
                 const resp = await fetch(`${BASE}/ask`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ question: q, conversation_history: history.slice(-6) }),
+                    body: JSON.stringify({ question: q, conversation_history: analystHistory.slice(-6) }),
                 });
                 const data = await resp.json();
-                document.getElementById('analystTyping')?.remove();
+                document.getElementById(typingId)?.remove();
 
-                const botDiv = addMsg(data.answer || 'Sorry, I couldn\'t process that.', 'bot');
-                if (data.source) {
-                    const tag = document.createElement('div');
-                    tag.className = 'chat-source-tag';
-                    tag.textContent = data.source === 'llm' ? '🤖 AI Generated' : data.source === 'template' ? '📋 Pre-computed' : '🛡️ Guardrail';
-                    botDiv.querySelector('.chat-bubble')?.appendChild(tag);
+                addAnalystResponse(data);
+
+                // ── Toast notification if user switched to another tab while waiting ──
+                const currentTab = document.querySelector('.tab-btn.active')?.dataset?.tab;
+                if (currentTab && currentTab !== 'analyst') {
+                    const isError = (data.source || '').includes('error');
+                    _toast.show(
+                        isError ? 'AI answered — check the result' : 'AI Answer Ready — click to view',
+                        isError ? 'warning' : 'success',
+                        8000,
+                        () => {
+                            // Navigate back to AI tab on toast click
+                            document.querySelector('.tab-btn[data-tab="analyst"]')?.click();
+                        }
+                    );
                 }
-                history.push({ role: 'user', content: q });
-                history.push({ role: 'assistant', content: data.answer || '' });
-            } catch {
-                document.getElementById('analystTyping')?.remove();
-                addMsg('⚠️ Failed to get a response. Please try again.', 'bot');
+
+                const finalAns = data.answer || '';
+                analystHistory.push({ role: 'user', content: q });
+                analystHistory.push({ role: 'assistant', content: finalAns });
+            } catch (err) {
+                document.getElementById(typingId)?.remove();
+                addAnalystMsg('⚠️ Failed to get a response. Please try again.', 'bot');
+                _toast.show('AI request failed — please try again', 'error', 5000);
             }
 
-            sendBtn.disabled = false;
-            inputEl.focus();
+            analystSendBtn.disabled = false;
+            analystInputEl.focus();
         }
     })();
 

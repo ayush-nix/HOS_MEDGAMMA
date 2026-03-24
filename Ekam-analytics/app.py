@@ -4,6 +4,7 @@ FastAPI Application Entry Point with all API routes.
 """
 import os
 import json
+import asyncio
 import logging
 from logging.handlers import RotatingFileHandler
 
@@ -32,7 +33,7 @@ from processing.chart_scorer import score_all_charts
 from processing.forecast import detect_time_series, run_forecast, run_trend_analysis
 from processing.data_cleaner import clean_for_charting, get_cleaning_summary
 from processing.dashboard_builder import build_dashboard
-from processing.analyst_llm import ask_analyst, get_llm_status
+from processing.analyst_llm import ask_analyst_unified, get_llm_status, warmup_model
 
 # ── Logging Setup ──────────────────────────────────────────────
 log_file = os.path.join(LOG_DIR, 'c2d.log')
@@ -113,8 +114,11 @@ class ForecastRequest(BaseModel):
 
 @app.get("/", response_class=HTMLResponse)
 async def index(request: Request):
-    """Landing page / upload."""
+    """Redirect to dashboard if datasets exist, else show upload page."""
+    from fastapi.responses import RedirectResponse
     datasets = list_datasets()
+    if datasets:
+        return RedirectResponse(url=f"/dashboard/{datasets[0]['id']}", status_code=302)
     return templates.TemplateResponse("index.html", {
         "request": request,
         "datasets": datasets,
@@ -139,14 +143,79 @@ async def dashboard(request: Request, dataset_id: str):
 
 @app.post("/api/upload")
 async def upload_file(file: UploadFile = File(...)):
-    """
-    Legacy upload endpoint for direct UI uploads.
-    Disabled by configuration — use /api/v1/analyze from the backend service instead.
-    """
-    raise HTTPException(
-        status_code=403,
-        detail="Direct uploads are disabled. Use /api/v1/analyze from the backend service."
-    )
+    """Upload and process a file."""
+    try:
+        # Save uploaded file to disk (FastAPI UploadFile → disk)
+        import uuid as _uuid
+        temp_id = _uuid.uuid4().hex[:8]
+        saved_path = os.path.join(UPLOAD_DIR, f"{temp_id}_{file.filename}")
+        contents = await file.read()
+        with open(saved_path, "wb") as f:
+            f.write(contents)
+
+        file_id, parquet_path, df, warnings = process_upload(saved_path, file.filename)
+
+        # Schema inference
+        schema = infer_schema(df)
+
+        # Descriptive stats
+        stats = compute_descriptive_stats(df, schema)
+
+        # Correlations
+        corr = compute_correlations(df, schema)
+
+        # Data quality
+        quality = compute_quality_score(df, schema)
+
+        # Insights
+        insights = generate_insights(stats, corr, schema, quality)
+
+        # Chart scoring
+        chart_scores = score_all_charts(df, schema, stats, corr)
+
+        # Time series detection
+        ts_info = detect_time_series(df, schema)
+
+        # Save to DB
+        save_dataset(
+            dataset_id=file_id,
+            filename=file.filename,
+            original_name=file.filename,
+            rows=len(df),
+            cols=len(df.columns),
+            memory_bytes=int(df.memory_usage(deep=True).sum()),
+            parquet_path=parquet_path,
+            schema_info=schema,
+            stats_info={
+                'descriptive': stats,
+                'correlations': corr,
+                'quality': quality,
+                'insights': insights,
+                'chart_scores': {
+                    'showcase': chart_scores.get('showcase', []),
+                    'recommended': chart_scores.get('recommended', []),
+                    'available': chart_scores.get('available', []),
+                    'total_possible': chart_scores.get('total_possible', 0),
+                    'showcase_count': chart_scores.get('showcase_count', 0),
+                },
+                'ts_info': ts_info,
+            },
+            status='ready',
+        )
+
+        return JSONResponse({
+            'success': True,
+            'file_id': file_id,
+            'rows': len(df),
+            'cols': len(df.columns),
+            'warnings': warnings,
+        })
+
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    except Exception as e:
+        logger.exception("Upload failed")
+        raise HTTPException(500, f"Processing failed: {str(e)}")
 
 
 @app.get("/api/datasets")
@@ -297,16 +366,9 @@ class AskRequest(BaseModel):
     conversation_history: Optional[list] = None
 
 
-@app.post("/api/dataset/{dataset_id}/ask")
-async def api_ask(dataset_id: str, req: AskRequest):
-    """Natural language Q&A grounded in dataset analysis."""
-    ds = get_dataset(dataset_id)
-    if not ds:
-        raise HTTPException(404, "Dataset not found")
-
+def _build_analysis_data(ds: dict) -> dict:
+    """Build the analysis_data dict from a stored dataset record."""
     stats_json = ds.get('stats_json', {})
-
-    # Build analysis_data from cached analysis
     analysis_data = {
         'overview': {
             'overview': ds.get('schema_json', {}).get('overview', {}),
@@ -317,14 +379,70 @@ async def api_ask(dataset_id: str, req: AskRequest):
         'quality': stats_json.get('quality', {}),
         'correlations': stats_json.get('correlations', {}),
         'intel_brief': stats_json.get('intel_brief', {}).get('brief', {}),
+        'anomalies': stats_json.get('anomalies', {}),
+        'trends': stats_json.get('trends', {}),
+        'chart_scores': stats_json.get('chart_scores', {}),
     }
+    # Add sample rows — critical for member/category questions and Data Engine evaluation
+    try:
+        pq_path = ds.get('parquet_path', '')
+        analysis_data['parquet_path'] = pq_path  # Propagated to LLM for Data Engine pandas-evals
+        if pq_path and os.path.exists(pq_path):
+            df_sample = pd.read_parquet(pq_path).head(10)
+            analysis_data['sample_rows'] = df_sample.astype(str).to_dict(orient='records')
+    except Exception:
+        pass
+    return analysis_data
 
-    result = ask_analyst(
-        question=req.question,
-        analysis_data=analysis_data,
-        conversation_history=req.conversation_history,
-    )
-    return _json_safe(result)
+
+@app.post("/api/dataset/{dataset_id}/ask")
+async def api_ask(dataset_id: str, req: AskRequest):
+    """Non-blocking dual-answer Q&A. Crash-proof: any LLM failure returns graceful error."""
+    ds = get_dataset(dataset_id)
+    if not ds:
+        raise HTTPException(404, "Dataset not found")
+
+    analysis_data = _build_analysis_data(ds)
+
+    try:
+        # Run synchronous LLM call in executor so it doesn't block the event loop.
+        # asyncio.wait_for ensures the whole call is bounded — won't hang forever.
+        loop = asyncio.get_event_loop()
+        result = await asyncio.wait_for(
+            loop.run_in_executor(
+                None,
+                lambda: ask_analyst_unified(
+                    question=req.question,
+                    analysis_data=analysis_data,
+                    conversation_history=req.conversation_history,
+                )
+            ),
+            timeout=600.0  # 10-minute hard cap — allows Mistral inference on CPU
+        )
+        return _json_safe(result)
+
+    except asyncio.TimeoutError:
+        # LLM took too long — return graceful timeout message, never crash
+        fallback = {
+            'answer': '⏱️ The AI took too long to respond. This usually means the model is busy or loading. Please try again in a moment.',
+            'intent': 'general',
+            'in_scope': True,
+            'source': 'timeout_fallback'
+        }
+        return _json_safe(fallback)
+
+    except Exception as exc:
+        # Any other error (OOM, thread crash, etc.) — log it, return graceful message
+        import logging
+        logging.getLogger('ekam.app').error(f'LLM endpoint error: {exc}', exc_info=True)
+        fallback = {
+            'answer': '⚠️ The AI encountered an error. Other dashboard features are unaffected. Please try again or check the Ollama service.',
+            'intent': 'general',
+            'in_scope': True,
+            'source': 'error_fallback'
+        }
+        return _json_safe(fallback)
+
 
 
 @app.get("/api/dataset/{dataset_id}/ask/status")
@@ -334,6 +452,19 @@ async def api_ask_status(dataset_id: str):
     if not ds:
         raise HTTPException(404, "Dataset not found")
     return get_llm_status()
+
+
+@app.get("/api/dataset/{dataset_id}/ask/warmup")
+async def api_ask_warmup(dataset_id: str):
+    """
+    Pre-load the LLM model into VRAM.
+    Call this when the user first opens the AI tab (lazy loading).
+    Returns {status: 'ready'|'loading'|'unavailable', model: str|null}
+    """
+    ds = get_dataset(dataset_id)
+    if not ds:
+        raise HTTPException(404, "Dataset not found")
+    return warmup_model()
 
 
 @app.get("/api/dataset/{dataset_id}/charts")

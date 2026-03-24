@@ -1,14 +1,83 @@
 {% extends "base.html" %}
-{% block title %}Ekam Analytics{% endblock %}
+{% block title %}Ekam — Upload Dataset{% endblock %}
 
 {% block content %}
+{% if error_message %}
+<div class="result-error" style="max-width:600px;margin:1rem auto;text-align:center;">
+    <h3>⚠️ Error</h3>
+    <p>{{ error_message }}</p>
+    <a href="/" class="btn-primary"
+        style="display:inline-block;margin-top:1rem;padding:0.5rem 1.5rem;color:#fff;">Return Home</a>
+</div>
+{% endif %}
 <section class="hero-section">
-    <h1>Analytics Console</h1>
-    <p class="hero-sub">
-        Dataset uploads are disabled in this environment. Existing datasets (if any) are managed externally.
-    </p>
+    <h1>Analyze <span class="gradient-text">Any Dataset</span> Instantly</h1>
+    <p class="hero-sub">Upload your data — get statistics, correlations, forecasts, and AI-generated insights. 100%
+        offline, zero cloud dependencies.</p>
 </section>
+
+<div class="upload-dropzone" id="dropzone">
+    <div class="upload-icon">📊</div>
+    <h2>Drop your file here</h2>
+    <p>or click to browse</p>
+    <div class="upload-formats">
+        <span class="format-badge">CSV</span>
+        <span class="format-badge">XLSX</span>
+        <span class="format-badge">JSON</span>
+        <span class="format-badge">PARQUET</span>
+        <span class="format-badge">ZIP</span>
+    </div>
+    <input type="file" id="fileInput" hidden accept=".csv,.tsv,.txt,.xlsx,.xls,.json,.parquet,.pq,.zip,.tar,.gz">
+</div>
+
+<div class="upload-progress" id="uploadProgress" style="display:none;">
+    <div class="progress-bar">
+        <div class="progress-fill" id="progressFill"></div>
+    </div>
+    <p class="progress-text" id="progressText">Processing...</p>
+</div>
+
+<div class="upload-result" id="uploadResult" style="display:none;"></div>
+
+{% if datasets and datasets|length > 0 %}
+<section class="datasets-section">
+    <h2>📁 Your Datasets</h2>
+    <div class="dataset-grid">
+        {% for ds in datasets[:5] %}
+        <div class="dataset-card-wrap" id="ds-{{ ds.id }}">
+            <a href="/dashboard/{{ ds.id }}" class="dataset-card">
+                <div class="card-icon">📄</div>
+                <div class="card-info" style="flex:1">
+                    <h3>{{ ds.original_name }}</h3>
+                    <p>{{ ds.rows }} rows • {{ ds.cols }} columns</p>
+                </div>
+                <span class="card-status {{ ds.status }}">{{ ds.status }}</span>
+            </a>
+            <button class="delete-dataset-btn" onclick="deleteDataset(event, '{{ ds.id }}')"
+                title="Delete dataset">✕</button>
+        </div>
+        {% endfor %}
+    </div>
+</section>
+{% endif %}
 {% endblock %}
 
 {% block scripts %}
+<script src="/static/js/upload.js"></script>
+<script>
+    async function deleteDataset(e, id) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!confirm('Delete this dataset permanently?')) return;
+        try {
+            const r = await fetch('/api/dataset/' + id, { method: 'DELETE' });
+            if (r.ok) {
+                const el = document.getElementById('ds-' + id);
+                if (el) el.remove();
+            } else {
+                alert('Failed to delete.');
+            }
+        } catch { alert('Error deleting dataset.'); }
+    }
+</script>
 {% endblock %}

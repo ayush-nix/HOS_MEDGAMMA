@@ -418,6 +418,22 @@ const createTools = (userRole: string | null, isSubadmin: boolean = false) => [
         videoSrc: "/videos/tools-cards/LLM-chat.mp4",
       },
       {
+        iconName: "MessageCircle",
+        title: "My Feedback",
+        description:
+          "View your submitted feedback and continue conversations with admins.",
+        features: [
+          "View your feedback",
+          "Track status updates",
+          "Continue conversations",
+          "Download attachments",
+        ],
+        path: "/my-feedback",
+        color: "army-card border-army-olive/30",
+        tags: ["feedback", "messages", "conversation", "support", "help"],
+        videoSrc: "/videos/tools-cards/LLM-chat.mp4",
+      },
+      {
         iconName: "Bot",
         title: "Request AIaaS",
         description:
