@@ -6,7 +6,7 @@ import { Card, CardHeader, CardTitle, CardContent } from '@/Components/UI/Card';
 import { Button } from '@/Components/UI/Button';
 import { motion } from 'framer-motion';
 import {
-    Bot, Upload, Trash2, Code, Eye, EyeOff, Loader2, CheckCircle2,
+    Bot, Upload, Trash2, Code, EyeOff, Loader2,
     FileText, Copy, Rocket
 } from 'lucide-react';
 import { Badge } from '@/Components/UI/Badge';

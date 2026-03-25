@@ -7,7 +7,7 @@ import { Button } from '@/Components/UI/Button';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
     BarChart3, Upload, Download, FileText, Loader2, CheckCircle2,
-    XCircle, Clock, FileSpreadsheet, AlertCircle, AlertTriangle
+    XCircle, Clock, AlertCircle, AlertTriangle
 } from 'lucide-react';
 import { Badge } from '@/Components/UI/Badge';
 import { toast } from '@/Hooks/useToast';
@@ -63,8 +63,9 @@ export default function AIaaSReports() {
 
     useEffect(() => {
         fetchReports();
+        const currentPolling = pollingRef.current;
         return () => {
-            pollingRef.current.clear();
+            currentPolling.clear();
         };
     }, [fetchReports]);
 

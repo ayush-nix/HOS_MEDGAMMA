@@ -7,7 +7,7 @@ import { Button } from '@/Components/UI/Button';
 import { Input } from '@/Components/UI/Input';
 import { Label } from '@/Components/UI/Label';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Bot, BarChart3, Clock, CheckCircle2, XCircle, Send, Loader2, ChevronDown, ShieldOff, ServerCog } from 'lucide-react';
+import { Bot, Clock, CheckCircle2, XCircle, Send, Loader2, ShieldOff, ServerCog } from 'lucide-react';
 import { Badge } from '@/Components/UI/Badge';
 import { toast } from '@/Hooks/useToast';
 import axios from 'axios';
@@ -154,10 +154,10 @@ export default function RequestAIaaS() {
                                                             isSelected ? [] : [feat.key]
                                                         )}
                                                         className={`flex-1 flex items-center gap-2 p-3 rounded-lg border-2 transition-all text-left ${feat.disabled
-                                                                ? 'border-gray-200 bg-gray-50 opacity-60 cursor-not-allowed'
-                                                                : isSelected
-                                                                    ? 'border-army-olive bg-army-olive/10 shadow-sm'
-                                                                    : 'border-gray-200 hover:border-army-olive/40 hover:bg-gray-50'
+                                                            ? 'border-gray-200 bg-gray-50 opacity-60 cursor-not-allowed'
+                                                            : isSelected
+                                                                ? 'border-army-olive bg-army-olive/10 shadow-sm'
+                                                                : 'border-gray-200 hover:border-army-olive/40 hover:bg-gray-50'
                                                             }`}
                                                     >
                                                         <div className={`p-1.5 rounded-full ${feat.disabled ? 'bg-gray-200 text-gray-400' : isSelected ? 'bg-army-olive text-white' : 'bg-gray-100 text-gray-500'}`}>

@@ -399,24 +399,24 @@ const createTools = (userRole: string | null, isSubadmin: boolean = false) => [
     tags: ["pdf", "tools", "utilities", "document", "convert", "merge", "edit"],
     videoSrc: "/videos/utilities.mp4",
   },
+  {
+    iconName: "BarChart3",
+    title: "Analysis Reports",
+    description:
+      "Upload data and view AI-powered analysis reports for your portals.",
+    features: [
+      "Upload data for AI analysis",
+      "View analysis reports",
+      "Track report status",
+      "Download reports",
+    ],
+    path: "/aiaas-reports",
+    color: "army-card border-army-copper/30",
+    tags: ["analysis", "reports", "data", "ai", "insights"],
+    videoSrc: "/videos/tools-cards/LLM-chat.mp4",
+  },
   ...(userRole !== "admin"
     ? [
-      {
-        iconName: "BarChart3",
-        title: "Analysis Reports",
-        description:
-          "Upload data and view AI-powered analysis reports for your portals.",
-        features: [
-          "Upload data for AI analysis",
-          "View analysis reports",
-          "Track report status",
-          "Download reports",
-        ],
-        path: "/aiaas-reports",
-        color: "army-card border-army-copper/30",
-        tags: ["analysis", "reports", "data", "ai", "insights"],
-        videoSrc: "/videos/tools-cards/LLM-chat.mp4",
-      },
       {
         iconName: "MessageCircle",
         title: "My Feedback",

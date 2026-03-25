@@ -1689,7 +1689,8 @@ async def reply_letter_upload(
     title = extracted.get("title", "")
     if title:
         title = title.replace("**", "").replace("*", "").strip()
-    session["data"]["title"] = title
+    # Do NOT set session["data"]["title"] here — the extracted title belongs to
+    # the original letter. The chat flow will ask the user for the reply letter's topic.
 
     original_letter = {}
     file_ref = extracted.get("file_reference", "none")

@@ -108,7 +108,7 @@ const Sidebar = () => {
       label: "Analysis Reports",
       href: "/aiaas-reports",
       icon: BarChart3,
-      role: "user",
+      role: "all",
     },
     {
       label: "Request AIaaS",

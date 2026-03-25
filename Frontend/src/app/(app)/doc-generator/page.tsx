@@ -6,7 +6,7 @@ import 'react-pdf/dist/Page/TextLayer.css';
 import 'react-pdf/dist/Page/AnnotationLayer.css';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/Components/UI/Card';
 import { Button } from '@/Components/UI/Button';
-import { FileText, MessageSquare, Plus, Download, Upload, X, ZoomIn, ZoomOut } from 'lucide-react';
+import { FileText, MessageSquare, Plus, Download, Upload, ZoomIn, ZoomOut } from 'lucide-react';
 import { useToast } from '@/Hooks/useToast';
 import DashboardLayout from '@/Components/Layout/DashboardLayout';
 import QuestionInterface from '@/Components/UI/QuestionInterface';
@@ -247,7 +247,8 @@ const DocumentGenerator = () => {
     }
   };
 
-  const handleFileUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const _handleFileUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (!file) return;
 
@@ -265,7 +266,8 @@ const DocumentGenerator = () => {
     });
   };
 
-  const handleRemoveFile = () => {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const _handleRemoveFile = () => {
     setUploadedFile(null);
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
@@ -735,7 +737,6 @@ const DocumentGenerator = () => {
     }
 
     // Add uploading message
-    const fileNames = Array.from(files).map(f => f.name).join(', ');
     const uploadingMsg: ChatMessage = {
       id: Date.now().toString(),
       type: 'answer',
