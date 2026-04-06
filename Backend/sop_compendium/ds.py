@@ -242,14 +242,40 @@ def load_document(path: str) -> List[Document]:
             d.page_content = sanitize_text(d.page_content)
             d.metadata.update({"source": path, "page_number": None})
         return docs
-    elif ext == ".pptx" or ext == ".ppt":
-        _log("LoadDocument", "Loading PPTX/PPT")
+    elif ext == ".pptx":
+        _log("LoadDocument", "Loading PPTX")
         loader = UnstructuredPowerPointLoader(path)
         docs = loader.load()
         for d in docs:
             d.page_content = sanitize_text(d.page_content)
             d.metadata.update({"source": path, "page_number": None})
         return docs
+    elif ext == ".ppt":
+        # Legacy .ppt (binary) — convert to .pptx via LibreOffice first
+        _log("LoadDocument", "Converting legacy PPT to PPTX via LibreOffice...")
+        import subprocess, tempfile, shutil
+        tmp_dir = tempfile.mkdtemp()
+        try:
+            result = subprocess.run(
+                ["libreoffice", "--headless", "--convert-to", "pptx", "--outdir", tmp_dir, path],
+                capture_output=True, text=True, timeout=300
+            )
+            if result.returncode != 0:
+                raise RuntimeError(f"LibreOffice conversion failed: {result.stderr}")
+            # Find the converted file
+            converted = [f for f in os.listdir(tmp_dir) if f.endswith(".pptx")]
+            if not converted:
+                raise RuntimeError("LibreOffice produced no .pptx output")
+            converted_path = os.path.join(tmp_dir, converted[0])
+            _log("LoadDocument", f"Converted to: {converted_path}")
+            loader = UnstructuredPowerPointLoader(converted_path)
+            docs = loader.load()
+            for d in docs:
+                d.page_content = sanitize_text(d.page_content)
+                d.metadata.update({"source": path, "page_number": None})
+            return docs
+        finally:
+            shutil.rmtree(tmp_dir, ignore_errors=True)
     else:
         _log("LoadDocument", "Loading Text file")
         docs = TextLoader(path, encoding="utf-8").load()

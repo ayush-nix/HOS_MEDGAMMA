@@ -52,6 +52,32 @@ def load_document(path: str) -> List[Document]:
             logger.info(f"Loading Word document: {path}")
             loader = UnstructuredWordDocumentLoader(path)
             docs = loader.load()
+        elif ext == ".pptx":
+            logger.info(f"Loading PPTX document: {path}")
+            loader = UnstructuredPowerPointLoader(path)
+            docs = loader.load()
+        elif ext == ".ppt":
+            # Legacy .ppt (binary) — convert to .pptx via LibreOffice first
+            logger.info(f"Converting legacy PPT to PPTX via LibreOffice: {path}")
+            import subprocess, tempfile, shutil
+            tmp_dir = tempfile.mkdtemp()
+            try:
+                result = subprocess.run(
+                    ["libreoffice", "--headless", "--convert-to", "pptx", "--outdir", tmp_dir, path],
+                    capture_output=True, text=True, timeout=300
+                )
+                if result.returncode != 0:
+                    raise RuntimeError(f"LibreOffice conversion failed: {result.stderr}")
+                # Find the converted file
+                converted = [f for f in os.listdir(tmp_dir) if f.endswith(".pptx")]
+                if not converted:
+                    raise RuntimeError("LibreOffice produced no .pptx output")
+                converted_path = os.path.join(tmp_dir, converted[0])
+                logger.info(f"Converted to: {converted_path}")
+                loader = UnstructuredPowerPointLoader(converted_path)
+                docs = loader.load()
+            finally:
+                shutil.rmtree(tmp_dir, ignore_errors=True)
         else:
             logger.info(f"Loading text document: {path}")
             loader = TextLoader(path, encoding="utf-8")
