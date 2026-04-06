@@ -149,6 +149,17 @@ services:
       #   restart: always
 
 
+  qdrant:
+    image: qdrant/qdrant:latest
+    container_name: qdrant
+    restart: always
+    expose:
+      - "6333"
+    volumes:
+      - ./qdrant_storage:/qdrant/storage
+    networks:
+      - ai-network
+
   sop_compendium:
     image: sop_compendium:latest
     build:
@@ -165,6 +176,7 @@ services:
       - .env
     depends_on:
       - redis
+      - qdrant
 
   # llm_chatbot:
   #   image: llm_chatbot:latest

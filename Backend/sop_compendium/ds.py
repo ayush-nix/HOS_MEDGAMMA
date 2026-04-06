@@ -1,5 +1,6 @@
 from typing import List, Optional, Tuple
 import os
+import hashlib
 
 import requests
 import time
@@ -8,7 +9,6 @@ import fitz
 import string
 from PIL import Image
 import pytesseract
-import pypandoc
 import json
 import re
 from langchain_core.outputs import ChatGeneration, ChatResult
@@ -16,7 +16,10 @@ from langchain_community.document_loaders import TextLoader
 from langchain_community.document_loaders import PyPDFLoader, UnstructuredWordDocumentLoader, UnstructuredPowerPointLoader
 from langchain.text_splitter import RecursiveCharacterTextSplitter
 from langchain_core.documents import Document
-from langchain_chroma import Chroma
+from langchain_qdrant import QdrantVectorStore
+from qdrant_client import QdrantClient
+from qdrant_client.models import Distance, VectorParams, PointIdsList
+from qdrant_client import models
 from langchain_community.retrievers import BM25Retriever
 from langchain.retrievers import EnsembleRetriever
 from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
@@ -44,16 +47,66 @@ def _log(stage: str, msg: str):
     print(f"[DS-LOG] [{stage}] {msg}")
 
 
+# --- Qdrant helpers ---
+
+def _get_qdrant_client() -> QdrantClient:
+    """Return a Qdrant HTTP client connected to the Qdrant Docker container."""
+    return QdrantClient(url=Config.QDRANT_URL, timeout=120)
+
+
+def _make_doc_id(source: str, chunk_index: int, content: str) -> str:
+    """Build a human-readable doc_id that changes when content changes.
+
+    Format: {source}__{chunk_index}__{content_hash8}
+
+    Uses hashlib.md5 (deterministic across restarts) instead of Python's
+    built-in hash() which is randomized per process (PYTHONHASHSEED).
+    """
+    content_hash = hashlib.md5(content.encode("utf-8", errors="ignore")).hexdigest()[:8]
+    return f"{source}__{chunk_index}__{content_hash}"
+
+
+def _ensure_collection(client: QdrantClient, collection_name: str, vector_size: int = 1024):
+    """Create a Qdrant collection if it doesn't exist, with indexing enabled immediately."""
+    existing = [c.name for c in client.get_collections().collections]
+    if collection_name not in existing:
+        _log("EnsureCollection", f"Creating collection '{collection_name}' (dim={vector_size})")
+        client.create_collection(
+            collection_name=collection_name,
+            vectors_config=VectorParams(size=vector_size, distance=Distance.COSINE),
+            optimizers_config=models.OptimizersConfigDiff(indexing_threshold=0),
+        )
+
+
+def _scroll_all_points(client: QdrantClient, collection_name: str, batch_size: int = 1000) -> list:
+    """Paginate through all points in a Qdrant collection."""
+    all_points = []
+    offset = None
+    while True:
+        batch, next_offset = client.scroll(
+            collection_name=collection_name,
+            limit=batch_size,
+            offset=offset,
+            with_payload=True,
+            with_vectors=False,
+        )
+        all_points.extend(batch)
+        if next_offset is None:
+            break
+        offset = next_offset
+    return all_points
+
+
 # --- Stateless Ingestion Worker (for ProcessPoolExecutor) ---
 def ingest_worker(file_paths: list, persist_dir: str) -> dict:
     """Stateless ingestion worker — designed to run in a ProcessPoolExecutor.
 
     Receives only picklable args (strings / lists), performs the full
-    OCR -> chunk -> embed -> vector-store-write pipeline, persists results
-    to disk, and returns a lightweight metadata dict.
+    OCR -> chunk -> embed -> vector-store-write pipeline, and returns
+    a lightweight metadata dict.
 
     The caller (main process) should call ``dqs.reload_from_disk()``
-    afterwards to refresh its in-memory state from the updated files.
+    afterwards to refresh its in-memory state.
     """
     _log("IngestWorker", f"Starting ingestion for {len(file_paths)} files into {persist_dir}")
     t0 = time.time()
@@ -73,27 +126,15 @@ def ingest_worker(file_paths: list, persist_dir: str) -> dict:
     chunks = chunk_documents(docs)
     _log("IngestWorker", f"Created {len(chunks)} chunks")
 
-    # 3. Build / append to vector store on disk
+    # 3. Build / append to vector store
+    # persist_dir is used to derive collection_name (e.g. "db/defense" -> "defense")
     build_vector_store(chunks, persist_dir=persist_dir)
-
-    suggested_questions = []
-    summary = ""
-    try:
-        tmp_dqs = DocumentQuerySystem(persist_dir=persist_dir, load_existing=False)
-        result = tmp_dqs._generate_summary_and_questions(docs)
-        summary = result.get("summary", "")
-        suggested_questions = result.get("questions", [])
-        _log("IngestWorker", f"Generated {len(suggested_questions)} follow-up questions")
-    except Exception as e:
-        _log("IngestWorker", f"Question generation failed (non-fatal): {e}")
 
     elapsed = time.time() - t0
     _log("IngestWorker", f"Ingestion complete in {elapsed:.2f}s")
     return {
         "files_processed": len(file_paths),
         "chunks_created": len(chunks),
-        "summary": summary,
-        "suggested_questions": suggested_questions,
     }
 
 
@@ -105,18 +146,16 @@ def read_domain_metadata(persist_dir: str) -> dict:
         "summary": "",
         "suggested_questions": [],
         "last_published_files": [],
-        "last_published_at": None,  # ISO timestamp of last publish
-        "pending_added_files": [],   # List of {"filename": str, "added_at": ISO timestamp}
-        "pending_deleted_files": []  # List of {"filename": str, "deleted_at": ISO timestamp}
+        "last_published_at": None,
+        "pending_added_files": [],
+        "pending_deleted_files": []
     }
     if os.path.exists(meta_path):
         try:
             with open(meta_path, "r", encoding="utf-8") as f:
                 data = json.load(f)
-                # Ensure all default keys exist
                 for k, v in default.items():
                     data.setdefault(k, v)
-                # Migrate old format: convert simple filename strings to objects with timestamps
                 if data.get("pending_added_files") and isinstance(data["pending_added_files"][0], str):
                     data["pending_added_files"] = [{"filename": f, "added_at": None} for f in data["pending_added_files"]]
                 if data.get("pending_deleted_files") and isinstance(data["pending_deleted_files"][0], str):
@@ -169,50 +208,29 @@ def load_document(path: str) -> List[Document]:
 
     if ext == ".pdf":
         try:
-            # ---- 1. Try normal text extraction ----
             loader = PyPDFLoader(path)
             docs = loader.load_and_split()
-
             full_text = " ".join(d.page_content for d in docs).strip()
             _log("LoadDocument", f"PDF extracted length: {len(full_text)} chars")
-
-            # If text exists but is too small, fall back to OCR
             if len(full_text) < 100:
                 raise ValueError("PDF text too small, using OCR")
-
             for d in docs:
                 d.page_content = sanitize_text(d.page_content)
                 pg = d.metadata.get("page_number", d.metadata.get("page"))
                 d.metadata.update({"source": path, "page_number": pg})
-
             return docs
-
         except Exception as e:
-            # ---- 2. Fallback: OCR ----
             _log("LoadDocument", f"PDF parse fallback to OCR due to: {e}")
-
             ocr_docs = []
             pdf = fitz.open(path)
-
             for page in pdf:
                 _log("LoadDocument", f"OCR processing page {page.number}...")
                 pix = page.get_pixmap(dpi=300)
                 img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
-
-                txt = sanitize_text(
-                    pytesseract.image_to_string(img, config="--psm 6")
-                )
-
+                txt = sanitize_text(pytesseract.image_to_string(img, config="--psm 6"))
                 if txt.strip():
                     ocr_docs.append(
-                        Document(
-                            page_content=txt,
-                            metadata={
-                                "source": path,
-                                "page_number": page.number,
-                                "parser": "ocr"
-                            }
-                        )
+                        Document(page_content=txt, metadata={"source": path, "page_number": page.number, "parser": "ocr"})
                     )
             _log("LoadDocument", f"OCR complete. Generated {len(ocr_docs)} pages.")
             return ocr_docs
@@ -258,9 +276,15 @@ def chunk_documents(docs: List[Document], chunk_size=None, chunk_overlap=None) -
     return split_docs
 
 
-def build_vector_store(chunks: List[Document], persist_dir="db", file_id_map=None) -> Chroma:
-    _log("BuildVectorStore", f"Persisting to {persist_dir}")
-    # Use ingest-specific URL for publishing (batch work)
+def build_vector_store(chunks: List[Document], persist_dir="db", file_id_map=None) -> QdrantVectorStore:
+    """Build or update the Qdrant vector store for a domain.
+
+    Key behaviors:
+    - Creates the collection if it doesn't exist (with indexing_threshold=0 to suppress 20K warning).
+    - Deletes ALL existing chunks for any source file being re-ingested (prevents stale duplicates).
+    - Adds new chunks with deterministic content-hash-based doc_ids for reliable dedup.
+    """
+    _log("BuildVectorStore", f"Persisting to collection derived from {persist_dir}")
     embeddings = OllamaEmbeddings(
         model=Config.EMBEDDING_MODEL,
         temperature=Config.EMBEDDING_TEMPERATURE,
@@ -268,61 +292,80 @@ def build_vector_store(chunks: List[Document], persist_dir="db", file_id_map=Non
     )
     if file_id_map is None:
         file_id_map = {}
-    ids = []
+
+    collection_name = os.path.basename(os.path.abspath(persist_dir))
+    client = _get_qdrant_client()
+
+    # Probe embedding dimension by embedding a test string
+    try:
+        test_vec = embeddings.embed_query("test")
+        vector_size = len(test_vec)
+    except Exception:
+        vector_size = 1024  # bge-m3 default
+
+    _ensure_collection(client, collection_name, vector_size)
+
+    # Build doc_ids with deterministic content hash
+    doc_ids = []
     sources = []
     for i, doc in enumerate(chunks):
         source = os.path.basename(doc.metadata.get("source", "unknown"))
-        doc_id = f"{source}__{i}"
-        ids.append(doc_id)
+        doc_id = _make_doc_id(source, i, doc.page_content)
+        doc_ids.append(doc_id)
         sources.append(source)
-    if os.path.exists(persist_dir):
-        _log("BuildVectorStore", "Appending to existing DB")
-        vectordb = Chroma(persist_directory=persist_dir, embedding_function=embeddings)
-        existing_ids = set(vectordb.get()["ids"])
-        new_chunks = []
-        new_ids = []
-        for doc, doc_id, source in zip(chunks, ids, sources):
-            if doc_id not in existing_ids:
-                new_chunks.append(doc)
-                new_ids.append(doc_id)
-                file_id_map.setdefault(source, []).append(doc_id)
-        if new_chunks:
-            batch_size = 200
-            _dbg(f"adding to vectordb in batches: {len(new_chunks)} docs, batch_size={batch_size}")
-            for i in range(0, len(new_chunks), batch_size):
-                batch_docs = new_chunks[i:i+batch_size]
-                batch_ids = new_ids[i:i+batch_size]
-                try:
-                    _dbg(f"batch {i//batch_size+1}: {len(batch_docs)} docs (first id={batch_ids[0] if batch_ids else 'n/a'})")
-                    vectordb.add_documents(batch_docs, ids=batch_ids)
-                except Exception as e:
-                    _dbg(f"ERROR vectordb.add_documents at batch {i//batch_size+1}: {e}\n{traceback.format_exc()}")
-                    # Retry single docs
-                    for d, did in zip(batch_docs, batch_ids):
-                        try:
-                            vectordb.add_documents([d], ids=[did])
-                        except Exception as inner:
-                            _dbg(f"ERROR single doc add id={did}: {inner}")
-                            raise
-                    raise
-        else:
-            _log("BuildVectorStore", "No new chunks to add.")
-    else:
-        _log("BuildVectorStore", "Creating new DB from scratch")
-        vectordb = Chroma.from_documents(
-            documents=chunks,
-            embedding=embeddings,
-            persist_directory=persist_dir,
-            ids=ids
-        )
-        for doc_id, source in zip(ids, sources):
-            file_id_map.setdefault(source, []).append(doc_id)
-    
+
+    # --- Delete old chunks for files being re-ingested ---
+    incoming_sources = set(sources)
+    existing_points = _scroll_all_points(client, collection_name)
+
+    stale_ids = []
+    for p in existing_points:
+        payload = p.payload or {}
+        meta = payload.get("metadata", {})
+        existing_source = os.path.basename(meta.get("source", ""))
+        if existing_source in incoming_sources:
+            stale_ids.append(p.id)
+
+    if stale_ids:
+        _log("BuildVectorStore", f"Deleting {len(stale_ids)} stale chunks for re-ingested files")
+        # Delete in batches of 500
+        for i in range(0, len(stale_ids), 500):
+            batch = stale_ids[i:i+500]
+            client.delete(
+                collection_name=collection_name,
+                points_selector=PointIdsList(points=batch),
+            )
+
+    # --- Add all new chunks (old ones for same files are already deleted) ---
+    for doc, doc_id in zip(chunks, doc_ids):
+        doc.metadata["doc_id"] = doc_id
+
+    vectordb = QdrantVectorStore(
+        client=client,
+        collection_name=collection_name,
+        embedding=embeddings,
+    )
+
+    if chunks:
+        batch_size = 200
+        _dbg(f"Adding {len(chunks)} docs in batches of {batch_size}")
+        for i in range(0, len(chunks), batch_size):
+            batch_docs = chunks[i:i+batch_size]
+            try:
+                _dbg(f"Batch {i//batch_size+1}: {len(batch_docs)} docs")
+                vectordb.add_documents(batch_docs)
+            except Exception as e:
+                _dbg(f"ERROR batch {i//batch_size+1}: {e}\n{traceback.format_exc()}")
+                raise
+
+    for doc_id, source in zip(doc_ids, sources):
+        file_id_map.setdefault(source, []).append(doc_id)
+
     _log("BuildVectorStore", "Vector store build complete.")
     return vectordb
 
 
-def make_hybrid_retriever(vectordb: Chroma, docs: List[Document], k=None) -> EnsembleRetriever:
+def make_hybrid_retriever(vectordb: QdrantVectorStore, docs: List[Document], k=None) -> EnsembleRetriever:
     _log("HybridRetriever", f"Building ensemble retriever with {len(docs)} docs context")
     if k is None:
         k = Config.RETRIEVAL_K
@@ -352,37 +395,50 @@ class DocumentQuerySystem:
     def __init__(self, persist_dir="db", load_existing=True):
         print(f"Initializing DQS for {persist_dir}")
         self.persist_dir = persist_dir
+        self.collection_name = os.path.basename(os.path.abspath(persist_dir))
         self.chunks = []
         self.retriever = None
         self.rag_chain = None
         self.file_doc_ids = {}
-        # Summary and questions metadata
         self.summary = ""
         self.suggested_questions = []
         self._sessions_histories = {}
 
-        if load_existing and os.path.exists(persist_dir):
+        if load_existing:
             self.load_existing_store()
 
     def load_existing_store(self):
+        """Load documents from Qdrant server into memory and build retriever."""
         _log("DQS:Init", "Loading existing store documents into memory...")
-        # Use query-specific URL for user queries (interactive)
         embeddings = OllamaEmbeddings(
             model=Config.EMBEDDING_MODEL,
             temperature=Config.EMBEDDING_TEMPERATURE,
             base_url=Config.EMBEDDING_QUERY_BASE_URL
         )
-        vectordb = Chroma(persist_directory=self.persist_dir, embedding_function=embeddings)
 
+        client = _get_qdrant_client()
+        existing = [c.name for c in client.get_collections().collections]
+        if self.collection_name not in existing:
+            _log("DQS:Init", f"Collection '{self.collection_name}' not found, skipping load.")
+            return
+
+        points = _scroll_all_points(client, self.collection_name)
         docs = []
-        data = vectordb.get()
-        for content, meta in zip(data["documents"], data["metadatas"]):
+        for point in points:
+            payload = point.payload or {}
+            content = payload.get("page_content", "")
+            meta = payload.get("metadata", {})
             docs.append(Document(page_content=content, metadata=meta))
 
         self.chunks = docs
-        _log("DQS:Init", f"Loaded {len(self.chunks)} chunks from DB.")
+        _log("DQS:Init", f"Loaded {len(self.chunks)} chunks from Qdrant.")
 
         if docs:
+            vectordb = QdrantVectorStore(
+                client=client,
+                collection_name=self.collection_name,
+                embedding=embeddings,
+            )
             self.retriever = make_hybrid_retriever(vectordb, self.chunks)
             self._build_rag_chain()
 
@@ -398,24 +454,19 @@ class DocumentQuerySystem:
             pass
 
     def reload_from_disk(self):
-        """Re-read ChromaDB and metadata from disk after an external process wrote new data.
+        """Re-read all data from Qdrant server and rebuild in-memory state.
 
-        Clears all stale in-memory state (chunks, retriever, RAG chain) then
-        delegates to ``load_existing_store()`` which re-opens the persistent
-        Chroma directory and rebuilds the retriever + RAG chain.
-
-        This is cheap: no OCR, no embedding — just re-memory-mapping existing
-        files and rebuilding lightweight Python objects.
+        With Qdrant HTTP server this is cheap — just re-reads points
+        and rebuilds BM25 index + retriever. No embedding, no OCR.
         """
-        _log("DQS:Reload", f"Reloading from disk: {self.persist_dir}")
+        _log("DQS:Reload", f"Reloading from Qdrant: {self.collection_name}")
         self.chunks = []
         self.retriever = None
         self.rag_chain = None
         self.file_doc_ids = {}
         self.summary = ""
         self.suggested_questions = []
-        if os.path.exists(self.persist_dir):
-            self.load_existing_store()
+        self.load_existing_store()
         _log("DQS:Reload", f"Reload complete: {len(self.chunks)} chunks")
 
     def ingest_files(self, paths: List[str]):
@@ -452,28 +503,15 @@ class DocumentQuerySystem:
 
         self.file_doc_ids = {} 
         try:
-            vectordb = build_vector_store(new_chunks, persist_dir=self.persist_dir, file_id_map=self.file_doc_ids)
-            _log("DQS:Ingest", "Reloading all docs from DB to sync memory...")
-            all_data = vectordb.get(include=["metadatas", "documents"])
-            all_docs = [
-                Document(page_content=content, metadata=meta)
-                for content, meta in zip(all_data["documents"], all_data["metadatas"])
-            ]
-            self.chunks = all_docs
-            _dbg(f"vectordb total: docs={len(all_data['documents'])}")
+            build_vector_store(new_chunks, persist_dir=self.persist_dir, file_id_map=self.file_doc_ids)
         except Exception as e:
-            _dbg(f"ERROR build_vector_store/get: {e}\n{traceback.format_exc()}")
+            _dbg(f"ERROR build_vector_store: {e}\n{traceback.format_exc()}")
             raise
 
-        try:
-            self.retriever = make_hybrid_retriever(vectordb, self.chunks)
-            self._build_rag_chain()
-            _dbg("retriever + rag_chain built")
-        except Exception as e:
-            _dbg(f"ERROR building retriever/rag_chain: {e}\n{traceback.format_exc()}")
-            raise
+        # Reload everything from Qdrant to sync memory
+        self.reload_from_disk()
 
-
+        # Persist metadata
         try:
             os.makedirs(self.persist_dir, exist_ok=True)
             meta_path = os.path.join(self.persist_dir, "metadata.json")
@@ -543,8 +581,7 @@ Return only the questions, each on a new line. Do not add any introductory text 
             print(suggested_questions)
             print("---------------------------\n")
 
-            # Parse questions into a list
-            questions_list = [q.strip() for q in suggested_questions.split('\n') if q.strip()]
+            questions_list = [q.strip() for q in suggested_questions.split('\n') if q.strip() and q.strip().endswith('?')]
             print(summary_result)
             return {
                 "summary": summary_result,
@@ -737,8 +774,6 @@ Do not answer the question. Only output the reformulated question.
                                 
                                 if "YES" in grade_res:
                                     graded_docs.append(doc)
-                                else:
-                                    pass # Discard irrelevant chunk
                             
                             _log("RAG-Process", f"  - Retrieved: {len(docs_for_q)} | Reranked: {len(reranked_docs)} | Graded Relevant: {len(graded_docs)}")
                             
@@ -765,7 +800,7 @@ Do not answer the question. Only output the reformulated question.
                 print("=================================================================")
                 decision = "INSUFFICIENT"
 
-                answer_prompt="""You are an AI assistant for the Indian Army. Answer using the Context as the primary source, integrated with general knowledge/up to date information (March 2026)  for a comprehensive explanation, when required. \nUse proper Markdown formatting.
+                answer_prompt="""You are an AI assistant for the Indian Army. Answer using the Context as the primary source, integrated with general knowledge/up to date information (March 2025). Do not consider this for something that would have been changed beyond March 2025. for a comprehensive explanation, when required. \nUse proper Markdown formatting.
                     **Primary Directive:** Your ONLY source of information is the text provided in the 'Context' section. Do not use any external knowledge."""
                 if custom_prompt:
                     answer_prompt += f"\n\n**Additional Instructions/information:**\n{custom_prompt}"
@@ -817,7 +852,7 @@ generated answer:
                 final_answer = initial_answer
 
 
-            
+
                 if INSUFFICIENT_INFO_MSG not in final_answer and SAFETY_GUARDRAIL_MSG not in final_answer:
                     sources = []
                     for doc in final_docs:
@@ -873,64 +908,47 @@ generated answer:
         self.rag_chain = RunnableLambda(enhanced_rag_process)     
 
     def delete_file_from_vectordb(self, filename: str):
+        """Delete all chunks belonging to a file from Qdrant."""
         _log("DeleteFile", f"Attempting to delete {filename}")
-        # Use ingest-specific URL (admin operation)
-        embeddings = OllamaEmbeddings(
-            model=Config.EMBEDDING_MODEL,
-            temperature=Config.EMBEDDING_TEMPERATURE,
-            base_url=Config.EMBEDDING_INGEST_BASE_URL
-        )
-        vectordb = Chroma(persist_directory=self.persist_dir, embedding_function=embeddings)
+        client = _get_qdrant_client()
         base_name = os.path.basename(filename)
-        print(f"Attempting to delete '{base_name}' from {self.persist_dir}")
 
-        data = vectordb.get()
+        existing = [c.name for c in client.get_collections().collections]
+        if self.collection_name not in existing:
+            print(f"Collection '{self.collection_name}' not found.")
+            return
+
+        points = _scroll_all_points(client, self.collection_name)
         ids_to_delete = [
-            doc_id
-            for doc_id, meta in zip(data["ids"], data["metadatas"])
-            if os.path.basename(meta.get("source", "")) == base_name
+            p.id for p in points
+            if os.path.basename((p.payload or {}).get("metadata", {}).get("source", "")) == base_name
         ]
 
         if ids_to_delete:
-            vectordb.delete(ids=ids_to_delete)
+            client.delete(
+                collection_name=self.collection_name,
+                points_selector=PointIdsList(points=ids_to_delete),
+            )
             print(f"Deleted {len(ids_to_delete)} chunks from '{base_name}'.")
 
-            self.chunks = []
-            self.retriever = None
-            self.rag_chain = None
-            self.file_doc_ids = {}
-
-            self.load_existing_store()
-
-            remaining_data = vectordb.get()
-            remaining_files = set()
-            for meta in remaining_data["metadatas"]:
-                remaining_files.add(os.path.basename(meta.get("source", "")))
-
-            if base_name in remaining_files:
-                print(f"WARNING: '{base_name}' still found in database after deletion!")
-            else:
-                print(f"SUCCESS: '{base_name}' completely removed from database.")
+            # Rebuild in-memory state
+            self.reload_from_disk()
         else:
-            print(f"No chunks found for '{base_name}' in {self.persist_dir}.")
+            print(f"No chunks found for '{base_name}'.")
 
     def clear_all_documents(self):
-        # Use ingest-specific URL (admin operation)
-        embeddings = OllamaEmbeddings(
-            model=Config.EMBEDDING_MODEL,
-            temperature=Config.EMBEDDING_TEMPERATURE,
-            base_url=Config.EMBEDDING_INGEST_BASE_URL
-        )
-        vectordb = Chroma(persist_directory=self.persist_dir, embedding_function=embeddings)
+        """Delete all chunks from this domain's collection."""
+        client = _get_qdrant_client()
+        existing = [c.name for c in client.get_collections().collections]
 
-        data = vectordb.get()
-        if data["ids"]:
-            vectordb.delete(ids=data["ids"])
-            print(f"Deleted all {len(data['ids'])} chunks from the database.")
+        if self.collection_name in existing:
+            client.delete_collection(collection_name=self.collection_name)
+            print(f"Deleted collection '{self.collection_name}'.")
 
         self.chunks = []
         self.retriever = None
         self.rag_chain = None
+        self.file_doc_ids = {}
 
     def ask(self, question: str, chat_history: Optional[List[HumanMessage]] = None):
         if not self.rag_chain or not self.chunks:
@@ -945,8 +963,6 @@ generated answer:
             return result.get("answer", "No answer generated.")
         except Exception as e:
             return f"Error generating answer: {str(e)}"
-
-
 
     def get_available_documents(self):
         if not self.chunks:
@@ -973,21 +989,24 @@ generated answer:
         }
 
     def verify_database_contents(self):
-        # Use ingest-specific URL (admin operation)
-        embeddings = OllamaEmbeddings(
-            model=Config.EMBEDDING_MODEL,
-            temperature=Config.EMBEDDING_TEMPERATURE,
-            base_url=Config.EMBEDDING_INGEST_BASE_URL
-        )
-        vectordb = Chroma(persist_directory=self.persist_dir, embedding_function=embeddings)
+        """Inspect Qdrant collection contents (read-only, no state change)."""
+        client = _get_qdrant_client()
+        existing = [c.name for c in client.get_collections().collections]
 
-        data = vectordb.get()
-        if not data["documents"]:
+        if self.collection_name not in existing:
+            print("Database is empty.")
+            return {}
+
+        points = _scroll_all_points(client, self.collection_name)
+        if not points:
             print("Database is empty.")
             return {}
 
         documents = {}
-        for content, meta in zip(data["documents"], data["metadatas"]):
+        for point in points:
+            payload = point.payload or {}
+            content = payload.get("page_content", "")
+            meta = payload.get("metadata", {})
             source = meta.get("source", "unknown")
             base_name = os.path.basename(source)
             if base_name not in documents:
@@ -999,7 +1018,7 @@ generated answer:
             documents[base_name]["chunks"] += 1
             documents[base_name]["content_preview"].append(content[:100] + "..." if len(content) > 100 else content)
 
-        print(f"Database contains {len(data['documents'])} total chunks:")
+        print(f"Database contains {len(points)} total chunks:")
         for doc_name, info in documents.items():
             print(f"  - {doc_name}: {info['chunks']} chunks")
 
@@ -1019,9 +1038,7 @@ generated answer:
         )
 
     def seed_history(self, session_id: str, messages: List[AIMessage | HumanMessage]):
-        """Preload chat history for a session so RunnableWithMessageHistory can use it.
-        This enables API callers to hydrate history from external storage (e.g., Mongo).
-        """
+        """Preload chat history for a session so RunnableWithMessageHistory can use it."""
         from langchain_core.chat_history import InMemoryChatMessageHistory
         hist = self._sessions_histories.setdefault(session_id, InMemoryChatMessageHistory())
         hist.messages = list(messages) if messages else []
@@ -1031,10 +1048,9 @@ class MultiCollectionQueryManager:
         """Initialize MultiCollectionQueryManager.
         
         Args:
-            base_dir: Base directory where domain ChromaDB stores live.
+            base_dir: Base directory where domain metadata lives.
             load_collections: If True, scan base_dir for existing domains and load them.
-                              If False, create an empty shell (used for user sessions that
-                              will copy references from the admin instance).
+                              If False, create an empty shell.
         """
         self.base_dir = base_dir
         self.collections = {}
@@ -1090,7 +1106,7 @@ class MultiCollectionQueryManager:
             "model_name": Config.GENERATIVE_MODEL
         }
         
-       
+        
         reformulated_question = question
         metadata["reformulated_question"] = question
         if chat_history:
@@ -1114,7 +1130,7 @@ Do not answer the question. Only output the reformulated question.
             print(reformulated_question)
             print('================================rephrased question===========================================================')
 
-       
+
         planner_prompt = """You are a Search Planner. Your work is to break down the "User Question" into a set of distinct sub-questions that help retrieve relevant information. 
 - Analyze the user question and try to reason about the underlying semantic intent / meaning.
 - The sub-questions should cover different aspects of the main question and shouldn't go outside the current question.
@@ -1217,7 +1233,7 @@ Give a binary score 'yes' or 'no' to indicate whether the document is relevant t
         context_str = "\n---\n".join([d.page_content for d in final_docs])
 
         # 5. Generate Answer
-        answer_prompt="""You are an AI assistant for the Indian Army. Answer using the Context as the primary source, integrated with general knowledge/up to date information (March 2026)  for a comprehensive explanation, when required. \nUse proper Markdown formatting.
+        answer_prompt="""You are an AI assistant for the Indian Army. Answer using the Context as the primary source, integrated with general knowledge/up to date information (March 2025). Do not consider this for something that would have been changed beyond March 2025. for a comprehensive explanation, when required. \nUse proper Markdown formatting.
                     **Primary Directive:** Your ONLY source of information is the text provided in the 'Context' section. Do not use any external knowledge."""
         if custom_prompt:
             answer_prompt += f"\n\n**Additional Instructions/information:**\n{custom_prompt}"
@@ -1308,7 +1324,7 @@ generated answer:
             raise ValueError(f"No agent found for domain: {domain}")
 
     def get_domain_summary_and_questions(self, domain: str):
-        """Get summary and questions for a specific domain."""
+        """Get the summary and questions for a specific domain."""
         if domain not in self.collections:
             raise ValueError(f"Unknown domain: {domain}")
         return self.collections[domain].get_summary_and_questions()

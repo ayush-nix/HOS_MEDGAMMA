@@ -749,6 +749,18 @@ async def publish_domain_files(
                 dq.collections[domain].reload_from_disk()
                 logger.info("Completed incremental ingest", extra={"domain": domain, "files_ingested": len(ingested_files)})
 
+            # Generate follow-up questions from ALL domain chunks (not just new files)
+            suggested_questions = []
+            if domain in dq.collections and dq.collections[domain].chunks:
+                try:
+                    dqs = dq.collections[domain]
+                    result = dqs._generate_summary_and_questions(dqs.chunks)
+                    suggested_questions = result.get("questions", [])
+                    dqs.suggested_questions = suggested_questions
+                    logger.info("Generated domain-wide follow-up questions", extra={"domain": domain, "count": len(suggested_questions)})
+                except Exception as e:
+                    logger.warning("Follow-up question generation failed (non-fatal)", extra={"domain": domain, "error": str(e)})
+
             # Update metadata — SUCCESS
             last_published = set(metadata.get("last_published_files", []))
             for f in pending_deleted:
@@ -760,6 +772,7 @@ async def publish_domain_files(
             metadata["last_published_at"] = _utc_now_iso()
             metadata["pending_added_files"] = []
             metadata["pending_deleted_files"] = []
+            metadata["suggested_questions"] = suggested_questions
             write_domain_metadata(db_dir, metadata)
 
             try:
@@ -775,8 +788,8 @@ async def publish_domain_files(
                 "filenames": processed_adds,
                 "deleted": processed_deletes,
                 "ingest_results": ingest_results,
-                "summary": ingest_results.get("summary", ""),
-                "suggested_questions": ingest_results.get("suggested_questions", []),
+                "summary": "",
+                "suggested_questions": suggested_questions,
             }
 
         def _rollback_sync(moved_files, ingested_files, processed_deletes, rollback_metadata):

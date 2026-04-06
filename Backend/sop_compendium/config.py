@@ -8,8 +8,11 @@ load_dotenv()
 class Config:
     """Configuration class for sop_compendium service."""
     
+    # Qdrant server configuration
+    QDRANT_URL = os.getenv("QDRANT_URL", "http://host.docker.internal:6333")
+
     # Embedding model configuration
-    EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "nomic-embed-text:latest")
+    EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "bge-m3:latest")
     # EMBEDDING_BASE_URL = os.getenv("EMBEDDING_BASE_URL", "http://152.160.6.33:11434")
     EMBEDDING_BASE_URL = os.getenv("EMBEDDING_BASE_URL", "http://localhost:11434")
     EMBEDDING_TEMPERATURE = float(os.getenv("EMBEDDING_TEMPERATURE", "0"))
