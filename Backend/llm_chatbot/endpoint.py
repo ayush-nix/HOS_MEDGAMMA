@@ -1,17 +1,27 @@
+import json 
+import asyncio
 import os
 import uuid
 from datetime import datetime
-
-from typing import List
+from typing import List, Optional
 import shutil
-from fastapi import APIRouter, Depends, HTTPException, Query, status, UploadFile, File, Request
+import base64
+import io
+import traceback
+from io import BytesIO
+from fastapi import APIRouter, Depends, HTTPException, Query, status, UploadFile, File, Request, Form
 from fastapi.responses import FileResponse, StreamingResponse
-from schemas import *
+from schemas import (
+    QueryRequest, QueryResponse, StatusResponse, NewChatResponse,
+    Message, MessageModel, ChatHistory, UserHistoryResponse,
+    RenameChatRequest, RenameChatResponse, DeleteChatResponse,
+)
 from session import get_db
-from ds import DocumentQuerySystem
+from ds import DocumentQuerySystem, check_input_safety
 from langchain_core.messages import HumanMessage, AIMessage
-import json 
+import json
 import asyncio
+from PIL import Image
 # from llm_chatbot.endpoint import QueryRequest
 router = APIRouter()
 
@@ -33,8 +43,8 @@ def update_status(message: str, progress: float = None):
 # Models available
 # ----------------------------
 MODELS = {
-    "llama4:16x17b":"Day to day task",
-    "gpt-oss:120b":"Logical Thinking",
+    # "llama4:16x17b":"Day to day task",
+    # "gpt-oss:120b":"Logical Thinking",
     "llama3.1:8b":"Fastest",
 }
 
@@ -155,30 +165,222 @@ async def new_chat(user_id: str, db=Depends(get_db)):
 # ----------------------------
 # Query API
 # ----------------------------
+# @router.post("/query", response_model=QueryResponse)
+# async def query_rag(request: QueryRequest, db=Depends(get_db)):
+#     print(request.model)
+#     session_id_str = str(request.chat_id)
+#     user_id = (request.user_id or "").strip()
+#     if not user_id:
+#         raise HTTPException(status_code=400, detail="user_id is required")
+
+#     # Lazily create session only when first message is sent.
+#     session_doc = await db["chat_sessions"].find_one({"_id": session_id_str})
+#     if not session_doc:
+#         await db["chat_sessions"].insert_one({
+#             "_id": session_id_str,
+#             "user_id": user_id,
+#             "created_at": datetime.utcnow(),
+#         })
+#     elif session_doc.get("user_id") != user_id:
+#         raise HTTPException(status_code=403, detail="Chat session access denied")
+
+#     # Save user message
+#     await db["chat_messages"].insert_one({
+#         "session_id": session_id_str,
+#         "role": "user",
+#         "content": request.prompt,
+#         "timestamp": datetime.utcnow(),
+#     })
+
+#     # Build history from Mongo
+#     history_docs = db["chat_messages"].find({"session_id": session_id_str}).sort("timestamp", 1)
+#     history = [{"role": d.get("role", "user"), "content": d.get("content", "")} async for d in history_docs]
+
+#     # Use shared DQS and seed its per-session history, then invoke via as_agent
+#     dqs = get_dqs(session_id_str )
+#     lc_history = []
+#     trimmed_history = history
+#     if history and history[-1].get("role", "user") == "user" and history[-1].get("content", "") == request.prompt:
+#         trimmed_history = history[:-1]
+#     for h in trimmed_history:
+#         role = h.get("role", "user")
+#         content = h.get("content", "")
+#         if role == "assistant":
+#             lc_history.append(AIMessage(content=content))
+#         else:
+#             lc_history.append(HumanMessage(content=content))
+
+#     # Seed DQS session history so RunnableWithMessageHistory can access it
+#     dqs.seed_history(session_id_str, lc_history)
+#     agent = dqs.as_agent()
+#     ai = await agent.ainvoke({
+#         "input": request.prompt,
+#          "model": request.model, 
+#     }, config={"configurable": {"session_id": session_id_str}})
+#     answer_text = ai if isinstance(ai, str) else ai.get("answer", "")
+#     response = {"answer": answer_text, "query_type": "document_based"}
+
+#     # Save assistant message
+#     await db["chat_messages"].insert_one({
+#         "session_id": session_id_str,
+#         "role": "assistant",
+#         "content": response["answer"],
+#         "timestamp": datetime.utcnow(),
+#     })
+
+#     # Reload full history
+#     history_docs = db["chat_messages"].find({"session_id": session_id_str}).sort("timestamp", 1)
+#     full_history = [Message(role=d.get("role", "assistant"), content=d.get("content", "")) async for d in history_docs]
+
+#     return QueryResponse(
+#         answer=response.get("answer", ""),
+#         query_type=response.get("query_type", "unknown"),
+#         history=full_history,
+#     )
+
+# ----------------------------
+# Helper: Convert UploadFile images to base64
+# ----------------------------
+async def convert_upload_images_to_base64(images: List[UploadFile]) -> List[str]:
+    """Convert uploaded image files to base64 strings with proper MIME types"""
+    base64_images = []
+    
+    if not images:
+        return base64_images
+    
+    for image_file in images:
+        try:
+            # Read file content
+            contents = await image_file.read()
+            
+            # Validate it's an image
+            try:
+                img = Image.open(BytesIO(contents))
+            except Exception:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"Invalid image file: {image_file.filename}"
+                )
+            
+            # Check file size (5MB limit)
+            if len(contents) > 5 * 1024 * 1024:
+                raise HTTPException(
+                    status_code=413,
+                    detail=f"Image {image_file.filename} exceeds 5MB limit"
+                )
+            
+            # Get MIME type from file or detect from content
+            mime_type = image_file.content_type or "image/jpeg"
+            if mime_type.startswith("image/"):
+                mime_type = mime_type
+            else:
+                mime_type = "image/jpeg"
+            
+            # Convert to base64 with data URI prefix
+            b64_str = base64.b64encode(contents).decode('utf-8')
+            data_uri = f"data:{mime_type};base64,{b64_str}"
+            base64_images.append(data_uri)
+            
+            # Reset file pointer for potential future reads
+            await image_file.seek(0)
+            
+        except HTTPException:
+            raise
+        except Exception as e:
+            print(f"Error converting image {image_file.filename}: {e}")
+            raise HTTPException(
+                status_code=500,
+                detail=f"Failed to process image: {str(e)}"
+            )
+    
+    return base64_images
+
+
+# ----------------------------
+# Query API - Handles multipart form data with images
+# ----------------------------
 @router.post("/query", response_model=QueryResponse)
-async def query_rag(request: QueryRequest, db=Depends(get_db)):
-    print(request.model)
-    session_id_str = str(request.chat_id)
-    user_id = (request.user_id or "").strip()
-    if not user_id:
-        raise HTTPException(status_code=400, detail="user_id is required")
+async def query_rag(
+    request: Request,
+    db=Depends(get_db)
+):
+    """
+    Process user query with optional image attachments.
+    Accepts multipart/fo rm-data from frontend.
+    """
+    try:
+        # Parse multipart form data manually to avoid validation errors with binary data
+        form_data = await request.form()
+        print(form_data)
+        
+        chat_id = form_data.get('chat_id')
+        model = form_data.get('model')
+        prompt = form_data.get('prompt')
+        user_id = form_data.get('user_id')
+        
+        # Validate required fields
+        if not chat_id or not model or not prompt:
+            raise HTTPException(
+                status_code=400, 
+                detail="Missing required fields: chat_id, model, prompt"
+            )
+        
+        # Get images from form data (can be multiple)
+        images = form_data.getlist('images')
+        
+        print(f"Query received - Model: {model}, User: {user_id}, Images: {len(images) if images else 0}")
+        
+        session_id_str = str(chat_id)
+        user_id_clean = (user_id or "").strip()
+        if not user_id_clean:
+            raise HTTPException(status_code=400, detail="user_id is required")
+
+        # Convert uploaded images to base64
+        images_base64 = []
+        if images:
+            try:
+                images_base64 = await convert_upload_images_to_base64(images)
+                print(f"Converted {len(images_base64)} images to base64")
+            except HTTPException as e:
+                raise e
+            except Exception as e:
+                print(f"Error processing images: {e}")
+                raise HTTPException(status_code=500, detail=f"Failed to process images: {str(e)}")
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        print(f"Error parsing form data: {e}")
+        traceback.print_exc()
+        raise HTTPException(status_code=400, detail=f"Invalid request format: {str(e)}")
+
+    # =================================================================
+    # TIER 1: Input Safety Check via Llama Guard (before any DB writes)
+    # =================================================================
+    is_safe, rejection_msg = check_input_safety(prompt)
+    if not is_safe:
+        return QueryResponse(
+            answer=rejection_msg,
+            query_type="blocked",
+            history=[],
+        )
 
     # Lazily create session only when first message is sent.
     session_doc = await db["chat_sessions"].find_one({"_id": session_id_str})
     if not session_doc:
         await db["chat_sessions"].insert_one({
             "_id": session_id_str,
-            "user_id": user_id,
+            "user_id": user_id_clean,
             "created_at": datetime.utcnow(),
         })
-    elif session_doc.get("user_id") != user_id:
+    elif session_doc.get("user_id") != user_id_clean:
         raise HTTPException(status_code=403, detail="Chat session access denied")
 
-    # Save user message
+    # Save user message (text only — images are NEVER persisted for privacy)
     await db["chat_messages"].insert_one({
         "session_id": session_id_str,
         "role": "user",
-        "content": request.prompt,
+        "content": prompt,
         "timestamp": datetime.utcnow(),
     })
 
@@ -186,11 +388,11 @@ async def query_rag(request: QueryRequest, db=Depends(get_db)):
     history_docs = db["chat_messages"].find({"session_id": session_id_str}).sort("timestamp", 1)
     history = [{"role": d.get("role", "user"), "content": d.get("content", "")} async for d in history_docs]
 
-    # Use shared DQS and seed its per-session history, then invoke via as_agent
-    dqs = get_dqs(session_id_str )
+    # Use shared DQS and seed its per-session history
+    dqs = get_dqs(session_id_str)
     lc_history = []
     trimmed_history = history
-    if history and history[-1].get("role", "user") == "user" and history[-1].get("content", "") == request.prompt:
+    if history and history[-1].get("role", "user") == "user" and history[-1].get("content", "") == prompt:
         trimmed_history = history[:-1]
     for h in trimmed_history:
         role = h.get("role", "user")
@@ -203,14 +405,30 @@ async def query_rag(request: QueryRequest, db=Depends(get_db)):
     # Seed DQS session history so RunnableWithMessageHistory can access it
     dqs.seed_history(session_id_str, lc_history)
     agent = dqs.as_agent()
-    ai = await agent.ainvoke({
-        "input": request.prompt,
-         "model": request.model, 
-    }, config={"configurable": {"session_id": session_id_str}})
-    answer_text = ai if isinstance(ai, str) else ai.get("answer", "")
-    response = {"answer": answer_text, "query_type": "document_based"}
 
-    # Save assistant message
+    # Pass images into the agent invoke
+    try:
+        ai = await agent.ainvoke(
+            {
+                "input": prompt,
+                "model": model,
+                "images": images_base64 if images_base64 else None,
+            },
+            config={"configurable": {"session_id": session_id_str}},
+        )
+        print("=|="*9)
+        print(ai)
+        answer_text = ai if isinstance(ai, str) else ai.get("answer", "")
+        query_type = "vision_based" if images_base64 else "document_based"
+    except Exception as e:
+        print(f"Error invoking agent: {e}")
+        traceback.print_exc()
+        answer_text = f"Error processing query: {str(e)}"
+        query_type = "error"
+    
+    response = {"answer": answer_text, "query_type": query_type}
+
+    # Save assistant message (text only — no images)
     await db["chat_messages"].insert_one({
         "session_id": session_id_str,
         "role": "assistant",
@@ -220,7 +438,10 @@ async def query_rag(request: QueryRequest, db=Depends(get_db)):
 
     # Reload full history
     history_docs = db["chat_messages"].find({"session_id": session_id_str}).sort("timestamp", 1)
-    full_history = [Message(role=d.get("role", "assistant"), content=d.get("content", "")) async for d in history_docs]
+    full_history = [
+        Message(role=d.get("role", "assistant"), content=d.get("content", ""))
+        async for d in history_docs
+    ]
 
     return QueryResponse(
         answer=response.get("answer", ""),
@@ -228,41 +449,211 @@ async def query_rag(request: QueryRequest, db=Depends(get_db)):
         history=full_history,
     )
 
+# # ----------------------------
+# # Streaming Query API (SSE)
+# # ----------------------------
+
+# @router.post("/query/stream")
+# async def query_rag_stream(request: Request, body: QueryRequest, db=Depends(get_db)):
+#     session_id_str = str(body.chat_id)
+#     user_id = (body.user_id or "").strip()
+#     if not user_id:
+#         raise HTTPException(status_code=400, detail="user_id is required")
+
+#     # Lazily create session only when first message is sent.
+#     session_doc = await db["chat_sessions"].find_one({"_id": session_id_str})
+#     if not session_doc:
+#         await db["chat_sessions"].insert_one({
+#             "_id": session_id_str,
+#             "user_id": user_id,
+#             "created_at": datetime.utcnow(),
+#         })
+#     elif session_doc.get("user_id") != user_id:
+#         raise HTTPException(status_code=403, detail="Chat session access denied")
+#     # Save user message
+#     await db["chat_messages"].insert_one({
+#         "session_id": session_id_str,
+#         "role": "user",
+#         "content": body.prompt,
+#         "timestamp": datetime.utcnow(),
+#     })
+#     # Build history from Mongo
+#     history_docs = db["chat_messages"].find({"session_id": session_id_str}).sort("timestamp", 1)
+#     history = [{"role": d.get("role", "user"), "content": d.get("content", "")} async for d in history_docs]
+#     dqs = get_dqs(session_id_str)
+#     lc_history = []
+#     trimmed_history = history
+#     if history and history[-1].get("role", "user") == "user" and history[-1].get("content", "") == body.prompt:
+#         trimmed_history = history[:-1]
+#     for h in trimmed_history:
+#         role = h.get("role", "user")
+#         content = h.get("content", "")
+#         if role == "assistant":
+#             lc_history.append(AIMessage(content=content))
+#         else:
+#             lc_history.append(HumanMessage(content=content))
+#     dqs.seed_history(session_id_str, lc_history)
+#     def sse(event: str, payload: dict):
+#         return f"event: {event}\ndata: {json.dumps(payload)}\n\n"
+#     async def event_gen():
+#         full_answer = ""
+#         stream = None
+#         try:
+#             yield sse("status", {"message": ":magnifying_glass: Understanding question..."})
+#             # We run router/retrieval inside astream_answer; emit a general status for retrieval start
+#             yield sse("status", {"message": ":page_facing_up: Searching documents..."})
+#             yield sse("status", {"message": ":brain: Generating answer..."})
+#             stream = dqs.astream_answer(
+#                 question=body.prompt,
+#                 chat_history=lc_history,
+#                 model=body.model,
+#             )
+#             async for token in stream:
+#                 if await request.is_disconnected():
+#                     # Client aborted; close stream and stop
+#                     if stream:
+#                         await stream.aclose()
+#                     return
+#                 if not token:
+#                     continue
+#                 full_answer += token
+#                 yield sse("token", {"token": token})
+#             yield sse("done", {"answer": full_answer})
+#             # Persist assistant message
+#             if full_answer:
+#                 await db["chat_messages"].insert_one({
+#                     "session_id": session_id_str,
+#                     "role": "assistant",
+#                     "content": full_answer,
+#                     "timestamp": datetime.utcnow(),
+#                 })
+#         except asyncio.CancelledError:
+#             if stream:
+#                 await stream.aclose()
+#             # No message persisted on cancel
+#             return
+#         except Exception as e:
+#             yield sse("error", {"error": str(e)})
+#         finally:
+#             if stream:
+#                 try:
+#                     await stream.aclose()
+#                 except Exception:
+#                     pass
+#     return StreamingResponse(
+#         event_gen(),
+#         media_type="text/event-stream",
+#         headers={
+#             "Cache-Control": "no-cache",
+#             "Connection": "keep-alive",
+#             "X-Accel-Buffering": "no",
+#         },
+#     )
+
 # ----------------------------
 # Streaming Query API (SSE)
 # ----------------------------
-
 @router.post("/query/stream")
-async def query_rag_stream(request: Request, body: QueryRequest, db=Depends(get_db)):
-    session_id_str = str(body.chat_id)
-    user_id = (body.user_id or "").strip()
-    if not user_id:
-        raise HTTPException(status_code=400, detail="user_id is required")
+async def query_rag_stream(
+    request: Request,
+    db=Depends(get_db)
+):
+    """
+    Stream query response token-by-token with optional image attachments.
+    """
+    try:
+        # Parse multipart form data manually to avoid validation errors with binary data
+        form_data = await request.form()
+        
+        chat_id = form_data.get('chat_id')
+        model = form_data.get('model')
+        prompt = form_data.get('prompt')
+        user_id = form_data.get('user_id')
+        
+        # Validate required fields
+        if not chat_id or not model or not prompt:
+            async def error_gen():
+                yield sse("error", {"error": "Missing required fields: chat_id, model, prompt"})
+            return StreamingResponse(error_gen(), media_type="text/event-stream")
+        
+        # Get images from form data (can be multiple)
+        images = form_data.getlist('images')
+        
+        session_id_str = str(chat_id)
+        user_id_clean = (user_id or "").strip()
+        if not user_id_clean:
+            async def error_gen():
+                yield sse("error", {"error": "user_id is required"})
+            return StreamingResponse(error_gen(), media_type="text/event-stream")
 
-    # Lazily create session only when first message is sent.
+        # Convert uploaded images to base64
+        images_base64 = []
+        if images:
+            try:
+                images_base64 = await convert_upload_images_to_base64(images)
+                print(f"Stream: Converted {len(images_base64)} images to base64")
+            except HTTPException as e:
+                async def error_gen():
+                    yield sse("error", {"error": e.detail})
+                return StreamingResponse(error_gen(), media_type="text/event-stream")
+            except Exception as e:
+                print(f"Error processing images: {e}")
+                async def error_gen():
+                    yield sse("error", {"error": f"Failed to process images: {str(e)}"})
+                return StreamingResponse(error_gen(), media_type="text/event-stream")
+                
+    except Exception as e:
+        print(f"Error parsing form data: {e}")
+        traceback.print_exc()
+        async def error_gen():
+            yield sse("error", {"error": f"Invalid request format: {str(e)}"})
+        return StreamingResponse(error_gen(), media_type="text/event-stream")
+
+    # =================================================================
+    # TIER 1: Input Safety Check via Llama Guard (before any DB writes)
+    # =================================================================
+    is_safe, rejection_msg = check_input_safety(prompt)
+    if not is_safe:
+        async def blocked_gen():
+            yield sse("blocked", {"answer": rejection_msg})
+
+        return StreamingResponse(
+            blocked_gen(),
+            media_type="text/event-stream",
+            headers={
+                "Cache-Control": "no-cache",
+                "Connection": "keep-alive",
+                "X-Accel-Buffering": "no",
+            },
+        )
+
+    # Lazily create session
     session_doc = await db["chat_sessions"].find_one({"_id": session_id_str})
     if not session_doc:
         await db["chat_sessions"].insert_one({
             "_id": session_id_str,
-            "user_id": user_id,
+            "user_id": user_id_clean,
             "created_at": datetime.utcnow(),
         })
-    elif session_doc.get("user_id") != user_id:
+    elif session_doc.get("user_id") != user_id_clean:
         raise HTTPException(status_code=403, detail="Chat session access denied")
-    # Save user message
+
+    # Save user message (text only — images never persisted)
     await db["chat_messages"].insert_one({
         "session_id": session_id_str,
         "role": "user",
-        "content": body.prompt,
+        "content": prompt,
         "timestamp": datetime.utcnow(),
     })
+
     # Build history from Mongo
     history_docs = db["chat_messages"].find({"session_id": session_id_str}).sort("timestamp", 1)
     history = [{"role": d.get("role", "user"), "content": d.get("content", "")} async for d in history_docs]
+
     dqs = get_dqs(session_id_str)
     lc_history = []
     trimmed_history = history
-    if history and history[-1].get("role", "user") == "user" and history[-1].get("content", "") == body.prompt:
+    if history and history[-1].get("role", "user") == "user" and history[-1].get("content", "") == prompt:
         trimmed_history = history[:-1]
     for h in trimmed_history:
         role = h.get("role", "user")
@@ -271,25 +662,33 @@ async def query_rag_stream(request: Request, body: QueryRequest, db=Depends(get_
             lc_history.append(AIMessage(content=content))
         else:
             lc_history.append(HumanMessage(content=content))
+
     dqs.seed_history(session_id_str, lc_history)
-    def sse(event: str, payload: dict):
-        return f"event: {event}\ndata: {json.dumps(payload)}\n\n"
+
     async def event_gen():
         full_answer = ""
         stream = None
         try:
-            yield sse("status", {"message": ":magnifying_glass: Understanding question..."})
-            # We run router/retrieval inside astream_answer; emit a general status for retrieval start
-            yield sse("status", {"message": ":page_facing_up: Searching documents..."})
-            yield sse("status", {"message": ":brain: Generating answer..."})
+            yield sse("status", {"message": "🔍 Understanding question..."})
+
+            # Dynamic status based on image presence
+            if not images_base64:
+                yield sse("status", {"message": "📄 Searching documents..."})
+            else:
+                yield sse("status", {"message": "🖼️ Processing images..."})
+
+            yield sse("status", {"message": "🧠 Generating answer..."})
+
+            # Pass images into the stream
             stream = dqs.astream_answer(
-                question=body.prompt,
+                question=prompt,
                 chat_history=lc_history,
-                model=body.model,
+                model=model,
+                images=images_base64 if images_base64 else None,
             )
+
             async for token in stream:
                 if await request.is_disconnected():
-                    # Client aborted; close stream and stop
                     if stream:
                         await stream.aclose()
                     return
@@ -297,8 +696,10 @@ async def query_rag_stream(request: Request, body: QueryRequest, db=Depends(get_
                     continue
                 full_answer += token
                 yield sse("token", {"token": token})
+
             yield sse("done", {"answer": full_answer})
-            # Persist assistant message
+
+            # Persist assistant message (text only)
             if full_answer:
                 await db["chat_messages"].insert_one({
                     "session_id": session_id_str,
@@ -309,7 +710,6 @@ async def query_rag_stream(request: Request, body: QueryRequest, db=Depends(get_
         except asyncio.CancelledError:
             if stream:
                 await stream.aclose()
-            # No message persisted on cancel
             return
         except Exception as e:
             yield sse("error", {"error": str(e)})
@@ -319,6 +719,7 @@ async def query_rag_stream(request: Request, body: QueryRequest, db=Depends(get_
                     await stream.aclose()
                 except Exception:
                     pass
+
     return StreamingResponse(
         event_gen(),
         media_type="text/event-stream",
@@ -328,7 +729,7 @@ async def query_rag_stream(request: Request, body: QueryRequest, db=Depends(get_
             "X-Accel-Buffering": "no",
         },
     )
-
+    
 # ----------------------------
 # History API
 # ----------------------------

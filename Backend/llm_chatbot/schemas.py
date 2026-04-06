@@ -11,13 +11,14 @@ class NewChatResponse(BaseModel):
     user_id: str
     created_at: datetime
 
-
 class QueryRequest(BaseModel):
     chat_id: uuid.UUID
     model: str
     prompt: str
     user_id: Optional[str] = None
-
+    images: Optional[List[str]] = None  # Changed from images_base64 to match frontend
+    # For backward compatibility
+    images_base64: Optional[List[str]] = None
 
 class Message(BaseModel):
     role: str
@@ -41,6 +42,8 @@ class MessageModel(BaseModel):
     role: str
     content: str
     sources: Optional[str] = None
+    
+    images: Optional[List[str]] = None  # Added for image attachments
 
 
 class ChatHistory(BaseModel):

@@ -1,15 +1,15 @@
-from fastapi import APIRouter, UploadFile, File, Form, HTTPException, Depends, status
+from fastapi import APIRouter, UploadFile, File, Form, HTTPException, Depends, status, Request
 from pydantic import BaseModel
 import httpx
 import os
 from api.v1.auth.dependencies import get_current_active_user
 from api.v1.auth.models import User
 from fastapi.responses import StreamingResponse
-from typing import List
+from typing import List, Optional
 router = APIRouter()
 
 
-LLM_CHATBOT_URL = os.getenv("LLM_CHATBOT_URL", "http://host.docker.internal:8009")
+LLM_CHATBOT_URL = os.getenv("LLM_CHATBOT_URL", "http://host.docker.internal:8010")
 
 LOGGER_URL = os.getenv("LOGGER_URL", "http://logger:9000/log")
 
@@ -38,6 +38,7 @@ class QueryRequest(BaseModel):
     chat_id: str
     model: str
     prompt: str
+    image: Optional[str] = None  # Kept for backward compatibility
 
 async def log_request(user_id, service_name, request_data, response_data):
     try:
@@ -54,27 +55,65 @@ async def log_request(user_id, service_name, request_data, response_data):
 
 @router.post("/query")
 async def query_rag(
-    data: QueryRequest,
+    request: Request,
     current_user: User = Depends(get_current_active_user)
 ):
-    payload = data.model_dump()
-    payload["user_id"] = str(current_user.id)
-    async with httpx.AsyncClient(timeout=6000) as client:
-        response = await client.post(
-            f"{LLM_CHATBOT_URL}/api/query",
-            json=payload
+    """Forward query request with optional image attachments to llm_chatbot service"""
+    try:
+        # Parse multipart form data manually to avoid binary data encoding errors
+        form_data = await request.form()
+        
+        chat_id = form_data.get('chat_id')
+        model = form_data.get('model')
+        prompt = form_data.get('prompt')
+        
+        if not chat_id or not model or not prompt:
+            raise HTTPException(
+                status_code=400,
+                detail="Missing required fields: chat_id, model, prompt"
+            )
+        
+        # Get images from form data (can be multiple)
+        images = form_data.getlist('images')
+        
+        # Create form data to forward to llm_chatbot service
+        forward_data = {
+            'chat_id': chat_id,
+            'model': model,
+            'prompt': prompt,
+            'user_id': str(current_user.id),
+        }
+        
+        # Prepare files for multipart forwarding if images present
+        files = None
+        if images:
+            files = [('images', (img.filename, await img.read(), img.content_type)) for img in images]
+        
+        async with httpx.AsyncClient(timeout=6000) as client:
+            response = await client.post(
+                f"{LLM_CHATBOT_URL}/api/query",
+                data=forward_data,
+                files=files
+            )
+            response.raise_for_status()
+            result = response.json()
+        
+        await log_request(
+            user_id=str(current_user.id),
+            service_name="llm_chatbot",
+            request_data={"prompt": prompt, "images_count": len(images) if images else 0},
+            response_data={"answer": result.get("answer")},
         )
-        response.raise_for_status()
-        result = response.json()
-    # return result
-    await log_request(
-        user_id=str(current_user.id),
-        service_name="llm_chatbot",
-        request_data={"prompt": data.prompt},
-        response_data={"answer": result.get("answer")},
-    )
-
-    return result
+         
+        return result
+    except HTTPException:
+        raise
+    except Exception as e:
+        print(f"Error in query_rag: {e}")
+        raise HTTPException(
+            status_code=400,
+            detail=f"Error processing request: {str(e)}"
+        )
 
    
 
@@ -126,29 +165,75 @@ async def upload_documents(files: List[UploadFile] = File(...)):
 # streaming 
 @router.post("/query/stream")
 async def query_rag_stream(
-    data: QueryRequest,
+    request: Request,
     current_user: User = Depends(get_current_active_user)
 ):
-    payload = data.model_dump()
-    payload["user_id"] = str(current_user.id)
-    async def iter_sse():
-        async with httpx.AsyncClient(timeout=None) as client:
-            async with client.stream(
-                "POST",
-                f"{LLM_CHATBOT_URL}/api/query/stream",
-                json=payload,
-            ) as resp:
-                resp.raise_for_status()
-                async for chunk in resp.aiter_bytes():
-                    yield chunk
-    return StreamingResponse(
-        iter_sse(),
-        media_type="text/event-stream",
-        headers={
-            "Cache-Control": "no-cache",
-            "X-Accel-Buffering": "no",
-        },
-    )
+    """Stream query response token-by-token with optional image attachments"""
+    try:
+        # Parse multipart form data manually
+        form_data = await request.form()
+        
+        chat_id = form_data.get('chat_id')
+        model = form_data.get('model')
+        prompt = form_data.get('prompt')
+        
+        if not chat_id or not model or not prompt:
+            raise HTTPException(
+                status_code=400,
+                detail="Missing required fields: chat_id, model, prompt"
+            )
+        
+        # Get images from form data (can be multiple)
+        images = form_data.getlist('images')
+        
+        # Create form data to forward to llm_chatbot service
+        forward_data = {
+            'chat_id': chat_id,
+            'model': model,
+            'prompt': prompt,
+            'user_id': str(current_user.id),
+        }
+        
+        # Prepare files for multipart forwarding if images present
+        files = None
+        if images:
+            files = [('images', (img.filename, await img.read(), img.content_type)) for img in images]
+        
+        async def iter_sse():
+            try:
+                async with httpx.AsyncClient(timeout=None) as client:
+                    async with client.stream(
+                        "POST",
+                        f"{LLM_CHATBOT_URL}/api/query/stream",
+                        data=forward_data,
+                        files=files
+                    ) as resp:
+                        resp.raise_for_status()
+                        async for chunk in resp.aiter_bytes():
+                            yield chunk
+            except Exception as e:
+                print(f"Stream error: {e}")
+                yield f'event: error\ndata: {{"error": "{str(e)}"}}\n\n'
+        
+        return StreamingResponse(
+            iter_sse(),
+            media_type="text/event-stream",
+            headers={
+                "Cache-Control": "no-cache",
+                "X-Accel-Buffering": "no",
+            },
+        )
+    except HTTPException:
+        raise
+    except Exception as e:
+        print(f"Error in query_rag_stream: {e}")
+        async def error_gen():
+            yield f'event: error\ndata: {{"error": "{str(e)}"}}\n\n'
+        return StreamingResponse(
+            error_gen(),
+            media_type="text/event-stream",
+            status_code=400
+        )
 
 
 
@@ -183,14 +268,3 @@ async def download_document(filename: str):
             media_type='application/pdf',
             headers={"Content-Disposition": f"attachment; filename={filename}"}
         )
-
-
-
-
-
-
-
-
-
-
-
