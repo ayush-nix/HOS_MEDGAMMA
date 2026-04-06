@@ -27,7 +27,7 @@ from schemas.domain import Domain, Category
 from services.domain_service import get_domain_service
 from services.category_service import get_category_service
 from typing import List, Optional
-from db.session import get_db
+from db.session import get_db, SessionLocal
 from sqlalchemy.ext.asyncio import AsyncSession
 
 class QueryRequest(BaseModel):
@@ -1122,6 +1122,8 @@ async def publish_domain_files(
 async def _run_publish_job(domain: str, job_id: str):
     """Background task that performs the actual publish work."""
     domain_service = get_domain_service()
+    publish_succeeded = False
+    publish_error: str = ""
     try:
         # Mark as running
         await domain_service.update_publish_status(domain, "running")
@@ -1137,8 +1139,24 @@ async def _run_publish_job(domain: str, job_id: str):
         if result.get("status") != "published":
             raise Exception("Publishing failed on remote service")
 
-        # Mark domain as published (clears is_publishing, sets status=succeeded)
+        # Mark domain as published in DB (clears is_publishing, sets status=succeeded).
+        # The success notification is only sent AFTER this succeeds so that admins
+        # are never notified of a publish that did not fully commit.
         await domain_service.mark_as_published(domain)
+
+        # Only set the flag once the DB state is consistent.
+        publish_succeeded = True
+
+        # Notify all admins that the domain has been published successfully.
+        try:
+            from services import notification_service
+            async with SessionLocal() as db:
+                await notification_service.notify_domain_published(db, domain)
+        except Exception as _notify_err:
+            logger.warning(
+                "Failed to send domain_published notification (non-fatal)",
+                extra={"domain": domain, "error": str(_notify_err)},
+            )
 
         # Follow-up questions to MongoDB
         suggested_questions = result.get("suggested_questions", [])
@@ -1155,26 +1173,40 @@ async def _run_publish_job(domain: str, job_id: str):
                     "Failed to save suggested questions (non-fatal)",
                     extra={"domain": domain, "error": str(e)}
                 )
-        
+
         # Invalidate query cache & domain metadata cache for this domain
         await _invalidate_domain_cache(domain)
         _invalidate_domain_meta(domain)
 
         logger.info("Publish job succeeded", extra={"domain": domain, "job_id": job_id, "published_files_count": len(result.get("filenames", [])), "deleted_files_count": len(result.get("deleted", []))})
     except Exception as e:
+        publish_error = str(e)
         # Clear publishing lock and record failure.
         # Wrap in bare try/except so a DB error here doesn't leave the domain
         # permanently stuck with is_publishing=True.
         try:
             await domain_service.clear_publishing(domain)
-            await domain_service.update_publish_status(domain, "failed", error=str(e))
+            await domain_service.update_publish_status(domain, "failed", error=publish_error)
         except Exception:
             logger.critical(
                 "FAILED to record publish failure — domain may be stuck in is_publishing=True",
                 extra={"domain": domain, "job_id": job_id},
                 exc_info=True,
             )
-        logger.exception("Publish job failed", extra={"domain": domain, "job_id": job_id, "error": str(e)})
+        logger.exception("Publish job failed", extra={"domain": domain, "job_id": job_id, "error": publish_error})
+
+        # Notify admins about the failure only when the publish genuinely failed
+        # (i.e. publish_succeeded is still False at this point).
+        if not publish_succeeded:
+            try:
+                from services import notification_service
+                async with SessionLocal() as db:
+                    await notification_service.notify_domain_publish_failed(db, domain, publish_error)
+            except Exception as _notify_err:
+                logger.warning(
+                    "Failed to send domain_publish_failed notification (non-fatal)",
+                    extra={"domain": domain, "error": str(_notify_err)},
+                )
 
 
 @router.get("/domains/publish/status/{job_id}")

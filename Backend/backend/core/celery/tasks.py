@@ -3,6 +3,8 @@ from .celery_worker import celery_app
 import os
 import shutil
 import logging
+from core.kafka_producer_sync import sync_kafka_producer
+from core.kafka_producer import NOTIFICATION_TOPIC
 from db.connection import get_database, connect_to_mongo
 from db.session import SyncSessionLocal
 from db.models import SOPFeedback
@@ -218,6 +220,24 @@ def generate_aiaas_report(self, report_id: int, uploaded_file_path: str, origina
             )
             session.execute(stmt)
             session.commit()
+
+            # Get user_id for notification
+            from db.aiaas_models import AIaaSReport as AIR
+            user_id_stmt = select(AIR.user_id).where(AIR.id == report_id)
+            recipient_user_id = session.execute(user_id_stmt).scalar()
+
+            # Notify user that report is ready
+            if recipient_user_id:
+                try:
+                    sync_kafka_producer.send(NOTIFICATION_TOPIC, {
+                        "event_type": "aiaas_report_ready",
+                        "recipient_user_id": recipient_user_id,
+                        "title": "Analysis Report Ready",
+                        "message": f"Your report for \"{filename}\" is ready to download.",
+                        "meta": {"report_id": report_id},
+                    })
+                except Exception as e:
+                    logger.warning(f"Failed to send report-ready notification: {e}")
 
         logger.info(f"AIaaS report generation completed for report_id={report_id}")
 

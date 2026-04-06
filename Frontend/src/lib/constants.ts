@@ -173,3 +173,9 @@ export const aiaasRevokeAccess = (id: number) => `/api/backend/aiaas/requests/${
 // Maintenance mode
 export const maintenanceStatus = "/api/v1/auth/maintenance/status";
 export const maintenanceConfigure = "/api/v1/auth/maintenance/configure";
+
+// Notifications
+export const getNotifications = "/api/v1/notifications/all";
+export const markNotificationRead = (id: number) => `/api/v1/notifications/${id}/read`;
+export const markAllNotificationRead = "/api/v1/notifications/read-all";
+export const unreadNotificationCount = "/api/v1/notifications/unread-count";

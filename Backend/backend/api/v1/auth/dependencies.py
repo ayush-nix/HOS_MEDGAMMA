@@ -1,4 +1,4 @@
-from fastapi import Depends, HTTPException, Request, status
+from fastapi import Depends, HTTPException, Request, status, WebSocket
 from jose import jwt, JWTError
 from sqlalchemy.ext.asyncio import AsyncSession
 from fastapi.security import OAuth2PasswordBearer
@@ -55,6 +55,51 @@ async def get_current_user(
 
     logger.info("Authenticated user", user_id=user.id)
     return user
+
+
+async def get_current_user_ws(
+    websocket: WebSocket, db: AsyncSession = Depends(get_db)
+) -> User:
+    """Get current user for WebSockets from cookies"""
+    token = websocket.cookies.get("access_token")
+    if not token:
+        logger.warning("Missing access token in WS cookie")
+        # For WebSockets, we close instead of raising HTTPException if we are inside the endpoint,
+        # but as a dependency, raising is fine too if we handle it.
+        # However, FastAPI handles HTTPExceptions in WS deps by closing the connection.
+        raise HTTPException(status_code=401, detail="Not authenticated")
+
+    try:
+        payload = jwt.decode(
+            token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM]
+        )
+        user_id = payload.get("sub")
+        session_id = payload.get("session_id")
+        
+        if not user_id:
+            raise HTTPException(status_code=401, detail="Invalid token")
+    except JWTError as e:
+        logger.warning("JWT decoding failed for WS", error=str(e))
+        raise HTTPException(status_code=401, detail="Invalid token")
+
+    user = await user_crud.get_by_id(db, user_id)
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    if session_id:
+        is_valid = await SessionManager.validate_user_session(db, user, session_id)
+        if not is_valid:
+            raise HTTPException(status_code=401, detail="Session invalid")
+
+    return user
+
+
+async def get_current_active_user_ws(
+    current_user: User = Depends(get_current_user_ws),
+) -> User:
+    if not current_user.is_active:
+        raise HTTPException(status_code=400, detail="Inactive user")
+    return current_user
 
 
 async def get_current_active_user(

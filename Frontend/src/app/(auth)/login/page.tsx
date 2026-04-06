@@ -23,13 +23,13 @@
 // import { useUserStore } from '@/lib/stores/userStore';
 // import Image from 'next/image';
 
-// async function hashPassword(password:string) {
-//     const encoder = new TextEncoder();
-//     const data = encoder.encode(password);
-//     const hashBuffer = await crypto.subtle.digest('SHA-256', data);
-//     const hashArray = Array.from(new Uint8Array(hashBuffer));
-//     const hashHex = hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
-//     return hashHex;
+// async function hashPassword(password: string) {
+//   const encoder = new TextEncoder();
+//   const data = encoder.encode(password);
+//   const hashBuffer = await crypto.subtle.digest('SHA-256', data);
+//   const hashArray = Array.from(new Uint8Array(hashBuffer));
+//   const hashHex = hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
+//   return hashHex;
 // }
 
 // export default function Login() {
@@ -66,10 +66,10 @@
 //       if (response.status === 200) {
 //         // Save user information to store
 //         const userData = response.data;
-//         if (userData.role && userData.first_name) {
-//           setUser(userData.role, userData.first_name);
+//         if (userData.id && userData.role) {
+//           setUser(userData.id, userData.role);
 //         }
-//         try { sessionStorage.setItem('entrySource', 'login'); } catch {}
+//         try { sessionStorage.setItem('entrySource', 'login'); } catch { }
 //         router.push('/dashboard');
 //         return { success: true };
 //       } else {
@@ -221,7 +221,7 @@
 //                   >
 //                     <div className="flex items-center justify-between">
 //                       <Label htmlFor="role" className="text-army-forest font-semibold">
-//                          Role
+//                         Role
 //                       </Label>
 //                     </div>
 //                     <div className="relative">
@@ -240,7 +240,7 @@
 //                       />
 //                     </div>
 //                   </motion.div>
-                    
+
 //                   <motion.div
 //                     initial={{ y: 20, opacity: 0 }}
 //                     animate={{ y: 0, opacity: 1 }}

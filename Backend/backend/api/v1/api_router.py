@@ -12,6 +12,8 @@ from api.v1.endpoints import (
     messages,
     markdown_export,
     aiaas,
+    notifications,
+    notification_ws,
 )
 
 # from api.v1.multi_language_translation import mlt_endpoints
@@ -36,3 +38,5 @@ api_router.include_router(markdown_export.router, tags=["markdown_export"])
 api_router.include_router(multi_language_translation.router, tags=["multi_language_translation"])
 api_router.include_router(messages.router)
 api_router.include_router(aiaas.router, prefix="/aiaas", tags=["aiaas"])
+api_router.include_router(notifications.router, tags=["notifications"])
+api_router.include_router(notification_ws.router, tags=["notifications"])

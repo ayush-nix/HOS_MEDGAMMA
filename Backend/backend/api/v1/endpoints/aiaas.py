@@ -41,6 +41,7 @@ from services.domain_service import get_domain_service
 from services.category_service import get_category_service
 from services.chat_service import get_sop_chat_service
 from api.v1.utils.serializers import make_json_serializable
+from services import notification_service
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -162,6 +163,14 @@ async def submit_request(
     db.add(new_req)
     await db.commit()
     await db.refresh(new_req)
+
+    # Notify admins about new AIaaS request
+    try:
+        await notification_service.notify_aiaas_request_submitted(
+            db, new_req.id, str(current_user.id), data.website_name
+        )
+    except Exception as e:
+        logger.warning(f"Notification error: {e}")
 
     return {"message": "Request submitted", "request_id": new_req.id, "status": "pending"}
 
@@ -307,6 +316,14 @@ async def approve_request(
     await db.commit()
     await db.refresh(req)
 
+    # Notify user about approval
+    try:
+        await notification_service.notify_aiaas_approved(
+            req.id, req.requester_user_id, req.website_name
+        )
+    except Exception as e:
+        logger.warning(f"Notification error: {e}")
+
     logger.info("AIaaS request approved", extra={
         "request_id": request_id,
         "domain": domain_name,
@@ -343,6 +360,14 @@ async def reject_request(
     req.status = "rejected"
     req.admin_notes = data.admin_notes
     await db.commit()
+
+    # Notify user about rejection
+    try:
+        await notification_service.notify_aiaas_rejected(
+            req.id, req.requester_user_id, data.admin_notes
+        )
+    except Exception as e:
+        logger.warning(f"Notification error: {e}")
 
     return {"message": "Request rejected", "request_id": req.id}
 
@@ -408,6 +433,14 @@ async def revoke_request(
     req.approved_features = None
     req.milbot_domain_name = None
     await db.commit()
+
+    # Notify user about revocation
+    try:
+        await notification_service.notify_aiaas_revoked(
+            req.id, req.requester_user_id
+        )
+    except Exception as e:
+        logger.warning(f"Notification error: {e}")
 
     logger.info("AIaaS request revoked", extra={"request_id": request_id, "user": req.requester_user_id})
     return {"message": "Access revoked", "request_id": req.id}

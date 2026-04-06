@@ -14,6 +14,7 @@ from datetime import datetime
 import os
 import uuid
 import shutil
+from services import notification_service
 
 IST = ZoneInfo("Asia/Kolkata")
 
@@ -93,6 +94,14 @@ async def create_feedback(
         attributes.flag_modified(feedback, "conversation")
         await db.commit()
         await db.refresh(feedback)
+
+    # Notify admins about new feedback
+    try:
+        await notification_service.notify_feedback_submitted(
+            db, feedback.id, str(current_user.id), service_name
+        )
+    except Exception as e:
+        print(f"Notification error: {e}")
 
     return {
         "id": feedback.id,
@@ -188,6 +197,14 @@ async def update_feedback_status(
     await db.commit()
     await db.refresh(feedback)
     
+    # Notify user about status change
+    try:
+        await notification_service.notify_feedback_status_change(
+            feedback.id, requested_status, feedback.user_id
+        )
+    except Exception as e:
+        print(f"Notification error: {e}")
+    
     return {
         "id": feedback.id,
         "status": feedback.status,
@@ -261,6 +278,14 @@ async def update_feedback(
     await db.commit()
     await db.refresh(feedback)
     
+    # Notify user about admin reply
+    try:
+        await notification_service.notify_feedback_reply(
+            feedback.id, "admin", str(current_user.id), feedback.user_id
+        )
+    except Exception as e:
+        print(f"Notification error: {e}")
+    
     return {
         "id": feedback.id,
         "status": feedback.status,
@@ -315,6 +340,14 @@ async def reply_to_feedback(
     
     await db.commit()
     await db.refresh(feedback)
+    
+    # Notify admins about user reply
+    try:
+        await notification_service.notify_feedback_reply(
+            feedback.id, "user", str(current_user.id), "admin", db
+        )
+    except Exception as e:
+        print(f"Notification error: {e}")
     
     return {
         "id": feedback.id,

@@ -13,6 +13,9 @@ from db.connection import connect_to_mongo, close_mongo_connection
 from db.session import engine, Base
 import db.aiaas_models  # noqa: F401 — register AIaaS tables for create_all
 # from core.model_loader import preload_models, MODELS_TO_PRELOAD
+from core.kafka_producer import kafka_producer
+from core.notification_worker import notification_worker
+import asyncio
 
 from fastapi import HTTPException, Form
 from fastapi.responses import FileResponse
@@ -21,6 +24,8 @@ import os
 
 LOG_FORMAT = "%(asctime)s | %(levelname)s | %(name)s | %(message)s"
 IST_TZ = timezone(timedelta(hours=5, minutes=30), name="IST")
+
+_worker_task: asyncio.Task | None = None
 
 
 class ISTFormatter(logging.Formatter):
@@ -113,6 +118,7 @@ class MaintenanceModeMiddleware(BaseHTTPMiddleware):
 async def lifespan(app: FastAPIOffline):
     # PostgreSQL: Create tables
     try:
+        global _worker_task
         async with engine.begin() as conn:
             await conn.run_sync(Base.metadata.create_all)
             logger.info("PostgreSQL tables created")
@@ -149,6 +155,13 @@ async def lifespan(app: FastAPIOffline):
     except Exception as e:
         logger.warning("Stale publish lock recovery skipped", extra={"error": str(e)})
 
+    # Kafka: Start producer
+    await kafka_producer.start()
+
+    # Kafka: Start Notification Worker (Background Task)
+    await notification_worker.start()
+    _worker_task =asyncio.create_task(notification_worker.run())
+
     # Preload ML models into VRAM
     # try:
     #     await preload_models(MODELS_TO_PRELOAD)
@@ -165,12 +178,31 @@ async def lifespan(app: FastAPIOffline):
         logger.exception("Error closing MongoDB connection", extra={"error": str(e)})
 
     try:
+        await kafka_producer.stop()
+        logger.info("Kafka producer stopped")
+    except Exception as e:
+        logger.exception("Error stopping Kafka producer", extra={"error": str(e)})
+
+    try:
         from api.v1.endpoints.sop_compendium import close_http_clients
 
         await close_http_clients()
         logger.info("Shared SOP endpoint HTTP clients closed")
     except Exception as e:
         logger.exception("Error closing shared SOP endpoint HTTP clients", extra={"error": str(e)})
+
+    if _worker_task and not _worker_task.done():
+        _worker_task.cancel()
+        try:
+            await _worker_task
+        except asyncio.CancelledError:
+            pass
+    
+    try:
+        await notification_worker.stop()
+        logger.info("Notification worker stopped")
+    except Exception as e:
+        logger.exception("Error stopping notification worker", extra={"error": str(e)})
 
 
 app = FastAPIOffline(

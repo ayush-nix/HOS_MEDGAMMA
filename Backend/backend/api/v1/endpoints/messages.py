@@ -1,12 +1,18 @@
 import json
+import logging
 from pathlib import Path
 from typing import List, Optional
 from uuid import uuid4
 
 from fastapi import APIRouter, HTTPException, status, Depends
 from pydantic import BaseModel
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.v1.auth.dependencies import admin_required
+from db.session import get_db
+from services import notification_service
+
+logger = logging.getLogger(__name__)
 
 
 class MessageCreate(BaseModel):
@@ -86,17 +92,25 @@ async def get_message(message_id: str) -> Message:
 
 
 @router.post("/", response_model=Message, status_code=status.HTTP_201_CREATED)
-async def create_message(payload: MessageCreate, admin=Depends(admin_required)) -> Message:
+async def create_message(
+    payload: MessageCreate,
+    admin=Depends(admin_required),
+    db: AsyncSession = Depends(get_db),
+) -> Message:
     """
     Create a new message and persist it to the JSON file.
+    Broadcasts a notification to all active users.
     """
-
     messages = _load_messages()
-    # Use .dict() for compatibility with Pydantic v1.
     message = Message(id=str(uuid4()), **payload.dict())
     messages.append(message)
-    print(messages)
     _save_messages(messages)
+
+    try:
+        await notification_service.notify_admin_message(db, payload.text)
+    except Exception as e:
+        logger.warning("Failed to send admin message notification: %s", e)
+
     return message
 
 

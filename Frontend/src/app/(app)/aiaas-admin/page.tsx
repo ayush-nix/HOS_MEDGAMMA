@@ -285,30 +285,44 @@ export default function AIaaSAdmin() {
                                                                             {req.status}
                                                                         </Badge>
                                                                     </td>
-                                                                    <td className="py-3 px-2">
-                                                                        {req.status === 'pending' && (
-                                                                            <div className="flex gap-2">
-                                                                                <Button
-                                                                                    size="sm"
-                                                                                    onClick={() => handleApprove(req.id)}
-                                                                                    disabled={approving === req.id}
-                                                                                    className="bg-green-600 text-white hover:bg-green-700 text-xs"
-                                                                                >
-                                                                                    {approving === req.id ? <Loader2 className="animate-spin" size={12} /> : <CheckCircle2 size={12} className="mr-1" />}
-                                                                                    Approve
-                                                                                </Button>
-                                                                                <Button
-                                                                                    size="sm"
-                                                                                    onClick={() => handleReject(req.id)}
-                                                                                    disabled={rejecting === req.id}
-                                                                                    className="bg-red-600 text-white hover:bg-red-700 text-xs"
-                                                                                >
-                                                                                    {rejecting === req.id ? <Loader2 className="animate-spin" size={12} /> : <XCircle size={12} className="mr-1" />}
-                                                                                    Reject
-                                                                                </Button>
-                                                                            </div>
-                                                                        )}
-                                                                    </td>
+                                                    <td className="py-3 px-2">
+                                                        {req.status === 'pending' && (
+                                                            <div className="flex gap-2">
+                                                                <Button
+                                                                    size="sm"
+                                                                    onClick={() => handleApprove(req.id)}
+                                                                    disabled={approving === req.id}
+                                                                    className="bg-green-600 text-white hover:bg-green-700 text-xs"
+                                                                >
+                                                                    {approving === req.id ? <Loader2 className="animate-spin" size={12} /> : <CheckCircle2 size={12} className="mr-1" />}
+                                                                    Approve
+                                                                </Button>
+                                                                <Button
+                                                                    size="sm"
+                                                                    onClick={() => handleReject(req.id)}
+                                                                    disabled={rejecting === req.id}
+                                                                    className="bg-red-600 text-white hover:bg-red-700 text-xs"
+                                                                >
+                                                                    {rejecting === req.id ? <Loader2 className="animate-spin" size={12} /> : <XCircle size={12} className="mr-1" />}
+                                                                    Reject
+                                                                </Button>
+                                                            </div>
+                                                        )}
+                                                        {req.status === 'approved' && (
+                                                            <Button
+                                                                size="sm"
+                                                                onClick={() => handleRevoke(req.id)}
+                                                                disabled={revokingId === req.id}
+                                                                className="bg-red-600 text-white hover:bg-red-700 text-xs"
+                                                            >
+                                                                {revokingId === req.id ? (
+                                                                    <Loader2 className="animate-spin" size={12} />
+                                                                ) : (
+                                                                    <><ShieldOff size={12} className="mr-1" /> Revoke</>
+                                                                )}
+                                                            </Button>
+                                                        )}
+                                                    </td>
                                                                 </motion.tr>
                                                             );
                                                         })}

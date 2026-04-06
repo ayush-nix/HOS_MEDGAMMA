@@ -1,5 +1,7 @@
 "use client";
 
+import NotificationBell from "@/Components/Notifications/NotificationBell";
+
 import { ArrowLeft, LogOut, Sun, Moon, BookOpen } from "lucide-react";
 import { Button } from "@/Components/UI/Button";
 import Link from "next/link";
@@ -101,10 +103,10 @@ const Topbar = ({ title }: { title: string }) => {
 
   const handleLogout = () => {
     setIsDropdownOpen(false);
-    
+
     // Check if feedback was already submitted in this session
     const feedbackSubmitted = localStorage.getItem('feedbackSubmitted');
-    
+
     if (!feedbackSubmitted) {
       // Show feedback modal before logging out
       setShowLogoutFeedback(true);
@@ -299,23 +301,27 @@ const Topbar = ({ title }: { title: string }) => {
               </motion.div>
             </Link>
 
+
             {/* Right section with enhanced user menu */}
             <div className="flex items-center gap-3">
+              {/* Notifications */}
+              <NotificationBell />
+
               {/* Feedback Widget */}
               {!hideFeedbackWidget && (
                 <div className="flex items-center gap-2">
-                <Button
-                  variant="ghost"
-                  onClick={handleDownloadHelpbook}
-                  className="text-white hover:bg-white/20 dark:hover:bg-army-olive/30 border border-white/30 dark:border-army-arcade-yellow/30 bg-army-olive/20 dark:bg-army-forest/30"
-                  title="Download EKAM Helpbook"
-                >
-                  <BookOpen size={18} />
-                  Helpbook
-                </Button>
-                <div className="relative">
-                  <FeedbackWidget variant="compact" />
-                </div>
+                  <Button
+                    variant="ghost"
+                    onClick={handleDownloadHelpbook}
+                    className="text-white hover:bg-white/20 dark:hover:bg-army-olive/30 border border-white/30 dark:border-army-arcade-yellow/30 bg-army-olive/20 dark:bg-army-forest/30"
+                    title="Download EKAM Helpbook"
+                  >
+                    <BookOpen size={18} />
+                    Helpbook
+                  </Button>
+                  <div className="relative">
+                    <FeedbackWidget variant="compact" />
+                  </div>
                 </div>
               )}
 
@@ -413,8 +419,8 @@ const Topbar = ({ title }: { title: string }) => {
       </header>
 
       {/* Feedback Modal for Logout */}
-      <FeedbackModal 
-        isOpen={showLogoutFeedback} 
+      <FeedbackModal
+        isOpen={showLogoutFeedback}
         onClose={handleLogoutFeedbackClose}
         trigger="logout"
       />
