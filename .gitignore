@@ -11,6 +11,7 @@ Backend/soc_simple/generated_soc_simple/
 Backend/service_letter/generated_service_letters/
 Backend/backend/feedback_attachments/
 *.pyc
+qdrant_storage/
 
 #Ignore cursor AI rules
 .cursor/rules/codacy.mdc

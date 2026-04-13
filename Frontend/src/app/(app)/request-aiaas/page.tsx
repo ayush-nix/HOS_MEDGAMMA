@@ -77,7 +77,11 @@ export default function RequestAIaaS() {
             setSelectedFeatures([]);
             fetchRequests();
         } catch (error) {
-            sessionLoggedOut(error, toast, router);
+            if (axios.isAxiosError(error) && error.response?.status === 409) {
+                toast({ title: 'Name Taken', description: error.response.data?.detail || 'This name is already in use. Please choose a different name.', variant: 'destructive' });
+            } else {
+                sessionLoggedOut(error, toast, router);
+            }
         } finally {
             setSubmitting(false);
         }
@@ -248,7 +252,7 @@ export default function RequestAIaaS() {
                                                                     {req.status}
                                                                 </Badge>
                                                             </div>
-                                                            {req.purpose && <p className="text-sm text-gray-500 mt-1">{req.purpose}</p>}
+                                                            {req.purpose && <p className="text-sm text-gray-500 mt-1 whitespace-pre-wrap">{req.purpose}</p>}
                                                             {req.admin_notes && (
                                                                 <p className="text-xs text-gray-400 mt-1 italic">Admin: {req.admin_notes}</p>
                                                             )}

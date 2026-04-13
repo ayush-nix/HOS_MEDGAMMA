@@ -5,18 +5,82 @@ from fastapi import (
     Form,
     APIRouter,
     BackgroundTasks,
+    Request,
 )
 from fastapi.responses import FileResponse
 from typing import Optional, List
 import os
 import json
+import base64
 import tempfile
 from pathlib import Path
 import shutil
+import httpx
 import structlog
 from ppt_generator.vectorstore_cache import GLOBAL_VS_CACHE
 
 logger = structlog.get_logger()
+
+# ---------------------------------------------------------------------------
+# Logging helpers
+# ---------------------------------------------------------------------------
+LOGGER_URL = os.getenv("LOGGER_URL", "http://logger:9000/log")
+_logger_client: Optional[httpx.AsyncClient] = None
+
+
+def _get_logger_client() -> httpx.AsyncClient:
+    global _logger_client
+    if _logger_client is None:
+        _logger_client = httpx.AsyncClient(timeout=httpx.Timeout(10.0, connect=5.0))
+    return _logger_client
+
+
+def _extract_user_id(request: Request) -> str:
+    """Extract user_id from JWT cookie using base64 decode (no deps)."""
+    token = request.cookies.get("access_token")
+    if not token:
+        return "anonymous"
+    try:
+        payload_b64 = token.split(".")[1]
+        payload_b64 += "=" * (-len(payload_b64) % 4)  # pad
+        payload = json.loads(base64.urlsafe_b64decode(payload_b64))
+        return str(payload.get("sub", "anonymous"))
+    except Exception:
+        return "anonymous"
+
+
+def _format_slides_text(slides) -> str:
+    """Format slides as markdown for readable admin logs."""
+    lines = []
+    for s in slides:
+        slide_num = s.get("slide", "")
+        title = s.get("title", "Untitled")
+        lines.append(f"### Slide {slide_num}: {title}")
+        for bullet in s.get("bullets", []):
+            lines.append(f"- {bullet}")
+        table = s.get("table")
+        if table:
+            headers = table.get("headers", [])
+            rows = table.get("rows", [])
+            if headers:
+                lines.append("| " + " | ".join(headers) + " |")
+                lines.append("| " + " | ".join("---" for _ in headers) + " |")
+            for row in rows:
+                lines.append("| " + " | ".join(str(c) for c in row) + " |")
+        lines.append("")
+    return "\n".join(lines).strip()
+
+
+async def log_request(user_id: str, request_data, response_data):
+    try:
+        await _get_logger_client().post(LOGGER_URL, json={
+            "user_id": user_id,
+            "service_name": "ppt_generator",
+            "request": request_data,
+            "response": response_data,
+        })
+    except Exception as e:
+        logger.warning(f"Logger failed: {e}")
 
 # Import your models and classes
 from models.models import (
@@ -87,6 +151,8 @@ def _cleanup_temp_files(file_paths: List[str]):
 
 @router.post("/generate-content")
 async def generate_content_form(
+    request: Request,
+    background_tasks: BackgroundTasks,
     topic: str = Form(..., min_length=2, description="Presentation topic"),
     num_slides: int = Form(10, ge=1, le=20, description="Number of slides"),
     files: List[UploadFile] = File(
@@ -133,7 +199,7 @@ async def generate_content_form(
                 detail=f"Content generation failed: {result.get('error', 'Unknown error')}",
             )
 
-        return {
+        response_payload = {
             "success": True,
             "slides": result["slides"],
             "total_slides": result["total_slides"],
@@ -143,6 +209,21 @@ async def generate_content_form(
             "model_used": result.get("model_used", "unknown"),
             "model_role": result.get("model_role", "primary"),
         }
+
+        req_text = f"**Topic:** {topic}  \n**Slides:** {num_slides}  \n**Tone:** {tone}"
+        if user_prompt:
+            req_text += f"  \n**Prompt:** {user_prompt}"
+        if files:
+            req_text += f"  \n**Files uploaded:** {len(files)}"
+
+        background_tasks.add_task(
+            log_request,
+            user_id=_extract_user_id(request),
+            request_data=req_text,
+            response_data=_format_slides_text(result["slides"]),
+        )
+
+        return response_payload
 
     except HTTPException:
         raise
@@ -157,6 +238,8 @@ async def generate_content_form(
 
 @router.post("/regenerate-slide")
 async def regenerate_slide_form(
+    request: Request,
+    background_tasks: BackgroundTasks,
     slide_number: int = Form(..., ge=1, description="Slide number to regenerate"),
     slide_title: str = Form(..., min_length=2, description="Current slide title"),
     topic: str = Form(..., min_length=2, description="Presentation topic"),
@@ -222,7 +305,7 @@ async def regenerate_slide_form(
                 detail=f"Slide regeneration failed: {result.get('error', 'Unknown error')}",
             )
 
-        return {
+        response_payload = {
             "success": True,
             "slide": result["slide"],
             "approach": result["approach"],
@@ -230,6 +313,19 @@ async def regenerate_slide_form(
             "model_used": result.get("model_used", "unknown"),
             "model_role": result.get("model_role", "regeneration"),
         }
+
+        req_text = f"**Topic:** {topic}  \n**Regenerate Slide {slide_number}:** {slide_title}  \n**Tone:** {tone}"
+        if user_prompt:
+            req_text += f"  \n**Prompt:** {user_prompt}"
+
+        background_tasks.add_task(
+            log_request,
+            user_id=_extract_user_id(request),
+            request_data=req_text,
+            response_data=_format_slides_text([result["slide"]]),
+        )
+
+        return response_payload
 
     except HTTPException:
         raise

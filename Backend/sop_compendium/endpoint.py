@@ -214,6 +214,76 @@ async def rename_domain(
 
         moved = await loop.run_in_executor(None, _rename_fs)
 
+        # Rename the Qdrant collection (old_domain → new_domain)
+        # Qdrant has no native rename, so we create a new collection, copy points, then delete old.
+        def _rename_qdrant_collection():
+            try:
+                from ds import _get_qdrant_client
+                client = _get_qdrant_client()
+                existing = [c.name for c in client.get_collections().collections]
+                if old_domain in existing and new_domain not in existing:
+                    # Get old collection config to replicate it
+                    old_info = client.get_collection(old_domain)
+                    vectors_config = old_info.config.params.vectors
+
+                    # Create new collection with same config
+                    from qdrant_client.models import VectorParams
+                    if isinstance(vectors_config, dict):
+                        client.create_collection(
+                            collection_name=new_domain,
+                            vectors_config=vectors_config,
+                        )
+                    else:
+                        client.create_collection(
+                            collection_name=new_domain,
+                            vectors_config=VectorParams(
+                                size=vectors_config.size,
+                                distance=vectors_config.distance,
+                            ),
+                        )
+
+                    # Scroll all points WITH vectors for copying
+                    all_points = []
+                    offset = None
+                    while True:
+                        batch, next_offset = client.scroll(
+                            collection_name=old_domain,
+                            limit=100,
+                            offset=offset,
+                            with_payload=True,
+                            with_vectors=True,
+                        )
+                        all_points.extend(batch)
+                        if next_offset is None:
+                            break
+                        offset = next_offset
+
+                    # Copy points to new collection
+                    if all_points:
+                        from qdrant_client.models import PointStruct
+                        batch_size = 100
+                        for i in range(0, len(all_points), batch_size):
+                            batch = all_points[i:i + batch_size]
+                            client.upsert(
+                                collection_name=new_domain,
+                                points=[
+                                    PointStruct(
+                                        id=p.id,
+                                        vector=p.vector,
+                                        payload=p.payload,
+                                    )
+                                    for p in batch
+                                ],
+                            )
+
+                    # Delete old collection
+                    client.delete_collection(old_domain)
+                    logger.info("Renamed Qdrant collection", extra={"old": old_domain, "new": new_domain, "points": len(all_points)})
+            except Exception as e:
+                logger.warning("Qdrant collection rename failed (non-fatal)", extra={"old": old_domain, "new": new_domain, "error": str(e)})
+
+        await loop.run_in_executor(None, _rename_qdrant_collection)
+
         # Refresh in-memory admin collection
         try:
             from ds import DocumentQuerySystem

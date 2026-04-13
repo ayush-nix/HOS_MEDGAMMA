@@ -28,6 +28,8 @@ from services.domain_service import get_domain_service
 from services.category_service import get_category_service
 from typing import List, Optional
 from db.session import get_db, SessionLocal
+from db.aiaas_models import AIaaSRequest
+from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 class QueryRequest(BaseModel):
@@ -594,6 +596,22 @@ async def update_domain(
         if effective_name != data.name:
             await _invalidate_domain_cache(effective_name)
             _invalidate_domain_meta(effective_name)
+
+            # Sync rename to AIaaS requests (milbot_domain_name + website_name)
+            try:
+                async with SessionLocal() as pg_session:
+                    await pg_session.execute(
+                        update(AIaaSRequest)
+                        .where(AIaaSRequest.milbot_domain_name == data.name)
+                        .values(
+                            milbot_domain_name=effective_name,
+                            website_name=effective_name,
+                        )
+                    )
+                    await pg_session.commit()
+                logger.info("Synced AIaaS domain rename", extra={"old": data.name, "new": effective_name})
+            except Exception as e:
+                logger.warning("Failed to sync AIaaS domain rename", extra={"old": data.name, "new": effective_name, "error": str(e)})
 
         logger.info("Update domain completed", extra={"domain": data.name, "effective_name": effective_name})
         return make_json_serializable({"message": "Domain updated", "name": data.new_name or data.name})

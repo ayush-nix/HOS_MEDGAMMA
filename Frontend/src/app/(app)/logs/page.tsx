@@ -80,7 +80,7 @@ export default function LogsPage() {
     serviceName: '',
   });
 
-  const MARKDOWN_SERVICES = ['milbot', 'doc_query', 'llm_chatbot'];
+  const MARKDOWN_SERVICES = ['milbot', 'doc_query', 'llm_chatbot', 'ppt_generator'];
 
   const initialLoadDone = useRef(false);
 
@@ -376,6 +376,7 @@ export default function LogsPage() {
                         <SelectItem value="milbot">Milbot</SelectItem>
                         <SelectItem value="multi-language-translation">Translation</SelectItem>
                         <SelectItem value="summariser">Summariser</SelectItem>
+                        <SelectItem value="ppt_generator">PPT Generator</SelectItem>
                       </SelectContent>
                     </Select>
                   </th>

@@ -153,6 +153,18 @@ async def submit_request(
     if not set(data.requested_features).issubset(valid_features):
         raise HTTPException(status_code=400, detail=f"Invalid features. Must be subset of {valid_features}")
 
+    # Check if domain name conflicts with a non-reqaiaas domain
+    domain_service = get_domain_service()
+    existing_domain = await domain_service.repository.get_by_name(data.website_name.strip())
+    if existing_domain:
+        cat = existing_domain.get("category", {})
+        cat_name = cat.get("name", "") if isinstance(cat, dict) else str(cat)
+        if cat_name != AIAAS_CATEGORY:
+            raise HTTPException(
+                status_code=409,
+                detail="This name is already taken by an existing domain. Please use a different name.",
+            )
+
     new_req = AIaaSRequest(
         requester_user_id=str(current_user.id),
         website_name=data.website_name,
@@ -695,7 +707,16 @@ async def widget_query(
     except Exception as e:
         logger.warning("Could not save widget chat history", extra={"error": str(e)})
 
-    return {"answer": result.get("answer", ""), "result": result}
+    # Strip source citations and follow-up questions from the answer text
+    # (sop_compendium appends "Sources: ..." and "Possible follow-up questions:" to the answer string)
+    answer = result.get("answer", "")
+    for marker in ["\n\nSources: ", "\n\n**Possible follow-up questions:**"]:
+        idx = answer.find(marker)
+        if idx != -1:
+            answer = answer[:idx]
+    result["answer"] = answer
+    result.pop("context", None)
+    return {"answer": answer, "result": result}
 
 
 # ╔══════════════════════════════════════════════════════════════════════════╗
