@@ -6,7 +6,7 @@ export interface Notification {
     message: string;
     is_read: boolean;
     event_type: string;
-    meta: any;
+    meta: Record<string, unknown>;
     created_at: string;
 }
 
@@ -35,7 +35,7 @@ export const useNotificationStore = create<NotificationState>((set) => ({
     addNotification: (notification) =>
         set((state) => {
             if (!notification) return state;
-            const incoming = notification as any;
+            const incoming = notification as Partial<Notification> & { id: number };
             if (typeof incoming.id !== 'number') return state;
 
             const normalized: Notification = {

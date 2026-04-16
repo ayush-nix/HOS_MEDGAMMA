@@ -10,7 +10,7 @@ interface NotificationPanelProps {
     onClose: () => void;
 }
 
-const NotificationPanel: React.FC<NotificationPanelProps> = ({ onClose }) => {
+const NotificationPanel: React.FC<NotificationPanelProps> = ({ onClose: _onClose }) => {
     const { notifications, setNotifications, markAsRead, markAllAsRead, isLoading, setLoading } = useNotificationStore();
     const safeNotifications: Notification[] = notifications.filter((n): n is Notification => n != null);
 

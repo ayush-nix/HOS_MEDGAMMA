@@ -54,7 +54,7 @@ export function HitsWidget() {
     } else {
       setAnimateChart(false);
     }
-  }, [filter, startDate, endDate, isVisible]);
+  }, [filter, startDate, endDate, isVisible, fetchHits]);
 
   // Determine how to label X axis ticks
   const isWeekFilter = filter === "current_week" || filter === "last_week";
@@ -85,19 +85,6 @@ export function HitsWidget() {
     return [0, topValue] as [number, number];
   }, [data.graphical_data]);
 
-  // For week: show "Mon\n(24 Mar)", for long range: show only first+last
-  const xTickFormatter = (dateStr: string) => {
-    if (!dateStr) return "";
-    const hasTime = dateStr.includes(' ');
-    const d = new Date(hasTime ? dateStr.replace(' ', 'T') : dateStr + "T00:00:00");
-    
-    if (isWeekFilter) {
-      const day = WEEKDAYS[d.getDay()];
-      const dm = d.toLocaleDateString("en-GB", { day: "2-digit", month: "short" });
-      return `${day}\n(${dm})`;
-    }
-    return d.toLocaleDateString("en-GB", { day: "2-digit", month: "short" });
-  };
 
   // Custom tick for week (multi-line) and long-range (only first/last)
   const CustomXTick = ({ x = 0, y = 0, payload, index = 0 }: { x?: number; y?: number; payload?: { value?: string }; index?: number }) => {

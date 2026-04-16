@@ -64,7 +64,7 @@ export function ServicesWidget() {
     } else {
       setAnimateChart(false);
     }
-  }, [filter, startDate, endDate, isVisible]);
+  }, [filter, startDate, endDate, isVisible, fetchServices]);
 
   const aggregatedData = (() => {
     const totals: Record<string, { sum: number, count: number }> = {};

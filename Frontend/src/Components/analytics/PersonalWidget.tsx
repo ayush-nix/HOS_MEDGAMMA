@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useRef } from "react";
 import axios from "axios";
-import { BarChart, Bar, CartesianGrid, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell, Legend } from "recharts";
+import { BarChart, Bar, CartesianGrid, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell } from "recharts";
 
 import { useIsVisible } from "@/Hooks/useIsVisible";
 import { getPersonalAnalytics } from "@/lib/constants";
@@ -51,7 +51,7 @@ const [data, setData] = useState<PersonalData>({
     } else {
       setAnimateChart(false);
     }
-  }, [isVisible]);
+  }, [isVisible, fetchPersonal]);
 
   const formatUptime = (totalSeconds: number) => {
     const hours = Math.floor(totalSeconds / 3600);

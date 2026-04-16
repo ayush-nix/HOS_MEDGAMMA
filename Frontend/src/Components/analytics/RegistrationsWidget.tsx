@@ -53,7 +53,7 @@ export function RegistrationsWidget() {
     } else {
       setAnimateChart(false);
     }
-  }, [filter, startDate, endDate, isVisible]);
+  }, [filter, startDate, endDate, isVisible, fetchRegs]);
 
   const isWeekFilter = filter === "current_week" || filter === "last_week";
 

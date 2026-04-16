@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import Image from 'next/image';
 import { Button } from './Button';
 import { Textarea } from './TextArea';
 import { ScrollArea } from './scroll-area';
@@ -52,10 +53,11 @@ const ImageModal: React.FC<ImageModalProps> = ({ src, alt, onClose }) => {
       onClick={onClose}
     >
       <div className="relative max-w-[90vw] max-h-[90vh]">
-        <img
+        <Image
           src={src}
           alt={alt}
-          className="max-w-full max-h-[90vh] object-contain rounded-lg"
+          fill
+          className="object-contain rounded-lg"
           onClick={(e) => e.stopPropagation()}
         />
         <button
@@ -250,7 +252,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ className, isChatStarted 
       formData.append('prompt', messageText);
       
       // Append images with proper field name
-      imagesToSend.forEach((image, index) => {
+      imagesToSend.forEach((image) => {
         formData.append(`images`, image.file);
       });
 
@@ -426,9 +428,11 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ className, isChatStarted 
                 </div>
               ) : (
                 <>
-                  <img
+                  <Image
                     src={img}
                     alt={`Uploaded ${imgIndex + 1}`}
+                    width={128}
+                    height={128}
                     className="w-32 h-32 rounded-lg object-cover cursor-pointer transition-all duration-200 hover:opacity-90 hover:shadow-lg border-2 border-transparent hover:border-army-olive"
                     onError={() => handleImageError(img)}
                     onClick={() => setModalImage({ src: img, alt: `Image ${imgIndex + 1}` })}
@@ -613,9 +617,11 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ className, isChatStarted 
                 {selectedImages.map((image, index) => (
                   <div key={image.id} className="relative group flex-shrink-0">
                     <div className="relative">
-                      <img
+                      <Image
                         src={image.preview}
                         alt={`Preview ${index + 1}`}
+                        width={80}
+                        height={80}
                         className="w-20 h-20 rounded-lg object-cover border-2 border-army-olive shadow-sm hover:shadow-md transition-shadow"
                       />
                       {!isUploading && (

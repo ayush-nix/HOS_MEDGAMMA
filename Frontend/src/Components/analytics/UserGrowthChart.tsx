@@ -58,7 +58,7 @@ export function UserGrowthChart() {
     } else {
       setAnimateChart(false);
     }
-  }, [filter, startDate, endDate, isVisible]);
+  }, [filter, startDate, endDate, isVisible, fetchGrowth]);
 
   const isWeekFilter = filter === "current_week" || filter === "last_week";
 

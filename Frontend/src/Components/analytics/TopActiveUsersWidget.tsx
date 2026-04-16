@@ -51,7 +51,7 @@ export function TopActiveUsersWidget() {
     } else {
       setAnimateChart(false);
     }
-  }, [filter, startDate, endDate, isVisible]);
+  }, [filter, startDate, endDate, isVisible, fetchTopUsers]);
 
   interface TooltipProps {
     active?: boolean;

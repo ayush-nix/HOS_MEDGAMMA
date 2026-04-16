@@ -51,7 +51,7 @@ export const useNotificationWebSocket = (userId: string | null) => {
                         event_type: raw.event_type ?? 'unknown',
                         meta: raw.meta ?? {},
                         created_at: raw.created_at ?? new Date().toISOString(),
-                    } as any);
+                    });
                 } else if (data.type === 'unread_count') {
                     setUnreadCount(data.count ?? data.unread_count ?? 0);
                 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useState } from "react";
 import axios from "axios";
 import { Users, UserCheck } from "lucide-react";
 import { useIsVisible } from "@/Hooks/useIsVisible";
@@ -63,7 +63,7 @@ export function ActiveUsersWidget() {
         }
       };
 
-      socket.onerror = (err) => {
+      socket.onerror = (_err) => {
         if (!isComponentMounted) return;
         // Browsers hide error details for security, but we can log that it occurred.
         console.error("Presence WebSocket security/network error detected.");
