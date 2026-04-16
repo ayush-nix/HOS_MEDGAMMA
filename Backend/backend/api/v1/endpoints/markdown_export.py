@@ -11,6 +11,7 @@ from pydantic import BaseModel
 
 from api.v1.auth.dependencies import get_current_active_user
 from api.v1.auth.models import User
+from api.v1.utils.logging_helper import track_service_utilization
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -224,27 +225,34 @@ async def export_markdown_document(
     else:
         command.extend(["-M", f"title={title}"])
 
-    try:
-        subprocess.run(command, check=True, capture_output=True, text=True)
-    except subprocess.CalledProcessError as exc:
-        shutil.rmtree(tmpdir, ignore_errors=True)
-        detail = exc.stderr.strip() or "Pandoc conversion failed."
-        logger.error("Pandoc conversion failed. cmd=%s stderr=%s", command, detail)
-        raise HTTPException(status_code=500, detail=detail)
-    except Exception:
-        shutil.rmtree(tmpdir, ignore_errors=True)
-        logger.exception("Unexpected markdown export failure")
-        raise
+    async with track_service_utilization(
+        service_name="markdown_export",
+        user_id=str(current_user.id),
+        request_data={"title": payload.title, "format": payload.format},
+        background_tasks=background_tasks
+    ) as tracker:
+        try:
+            subprocess.run(command, check=True, capture_output=True, text=True)
+        except subprocess.CalledProcessError as exc:
+            shutil.rmtree(tmpdir, ignore_errors=True)
+            detail = exc.stderr.strip() or "Pandoc conversion failed."
+            logger.error("Pandoc conversion failed. cmd=%s stderr=%s", command, detail)
+            raise HTTPException(status_code=500, detail=detail)
+        except Exception:
+            shutil.rmtree(tmpdir, ignore_errors=True)
+            logger.exception("Unexpected markdown export failure")
+            raise
 
-    media_type = (
-        "application/pdf"
-        if payload.format == "pdf"
-        else "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-    )
-    background_tasks.add_task(_cleanup_temp_artifacts, output_path, tmpdir)
-    return FileResponse(
-        output_path,
-        media_type=media_type,
-        filename=f"{filename_base}.{output_ext}",
-    )
+        media_type = (
+            "application/pdf"
+            if payload.format == "pdf"
+            else "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        )
+        background_tasks.add_task(_cleanup_temp_artifacts, output_path, tmpdir)
+        tracker.set_response({"status": "success", "file": f"{filename_base}.{output_ext}"})
+        return FileResponse(
+            output_path,
+            media_type=media_type,
+            filename=f"{filename_base}.{output_ext}",
+        )
 

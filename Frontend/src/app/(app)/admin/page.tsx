@@ -8,7 +8,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/Components/UI/Card";
-import { MessageSquare, Shield, Logs, Bot, Wrench, AlertTriangle, CheckCircle2 } from "lucide-react";
+import { MessageSquare, Shield, Logs, Bot, Wrench, AlertTriangle, CheckCircle2, LayoutGrid } from "lucide-react";
 import { Button } from "@/Components/UI/Button";
 import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
@@ -41,7 +41,7 @@ const AdminPage = () => {
       setMaintenanceEnabled(res.data.maintenance_mode ?? false);
       setMaintenanceMessage(
         res.data.message ||
-        "We are currently performing scheduled maintenance. Please check back shortly."
+          "We are currently performing scheduled maintenance. Please check back shortly."
       );
       setMaintenanceUpdatedBy(res.data.updated_by ?? null);
       setMaintenanceUpdatedAt(res.data.updated_at ?? null);
@@ -168,14 +168,27 @@ const AdminPage = () => {
       path: "/aiaas-admin",
       color: "army-card border-army-olive/30",
     },
+    {
+      icon: <LayoutGrid className="h-10 w-10 text-army-teal" />,
+      title: "Analytics Dashboard",
+      description: "System-wide analytics, service usage and user growth.",
+      features: [
+        "Service Popularity",
+        "User Growth Trends",
+        "Website Hits",
+        "Personal and User Usage",
+      ],
+      path: "/system-analytics",
+      color: "army-card border-army-teal/30",
+    },
   ];
 
   const formattedMaintenanceTime = maintenanceUpdatedAt
     ? new Date(maintenanceUpdatedAt).toLocaleString("en-IN", {
-      timeZone: "Asia/Kolkata",
-      dateStyle: "medium",
-      timeStyle: "short",
-    })
+        timeZone: "Asia/Kolkata",
+        dateStyle: "medium",
+        timeStyle: "short",
+      })
     : null;
 
   if (role !== "admin") {
@@ -196,19 +209,21 @@ const AdminPage = () => {
           transition={{ duration: 0.4 }}
         >
           <div
-            className={`rounded-xl border-2 p-5 transition-colors duration-300 ${maintenanceEnabled
+            className={`rounded-xl border-2 p-5 transition-colors duration-300 ${
+              maintenanceEnabled
                 ? "border-red-500/50 bg-red-900/10"
                 : "border-army-olive/30 bg-army-olive/5 dark:bg-army-forest/20"
-              }`}
+            }`}
           >
             {/* Header row */}
             <div className="flex items-center justify-between flex-wrap gap-3 mb-4">
               <div className="flex items-center gap-3">
                 <div
-                  className={`w-10 h-10 rounded-lg flex items-center justify-center shadow-md ${maintenanceEnabled
+                  className={`w-10 h-10 rounded-lg flex items-center justify-center shadow-md ${
+                    maintenanceEnabled
                       ? "bg-red-600/80"
                       : "bg-army-olive"
-                    }`}
+                  }`}
                 >
                   <Wrench className="h-5 w-5 text-white" />
                 </div>
@@ -228,10 +243,11 @@ const AdminPage = () => {
                   key={String(maintenanceEnabled)}
                   initial={{ scale: 0.9, opacity: 0 }}
                   animate={{ scale: 1, opacity: 1 }}
-                  className={`flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-full ${maintenanceEnabled
+                  className={`flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-full ${
+                    maintenanceEnabled
                       ? "bg-red-500/20 text-red-400 border border-red-500/40"
                       : "bg-green-500/20 text-green-600 dark:text-green-400 border border-green-500/40"
-                    }`}
+                  }`}
                 >
                   {maintenanceEnabled ? (
                     <AlertTriangle className="h-3.5 w-3.5" />
@@ -297,10 +313,11 @@ const AdminPage = () => {
                   initial={{ opacity: 0, y: 6 }}
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: -6 }}
-                  className={`rounded-lg border p-3 flex flex-col sm:flex-row items-start sm:items-center gap-3 ${maintenanceEnabled
+                  className={`rounded-lg border p-3 flex flex-col sm:flex-row items-start sm:items-center gap-3 ${
+                    maintenanceEnabled
                       ? "border-green-500/40 bg-green-900/10"
                       : "border-red-500/40 bg-red-900/10"
-                    }`}
+                  }`}
                 >
                   <p className="text-sm font-medium text-army-olive dark:text-black flex-1">
                     {maintenanceEnabled
@@ -319,10 +336,11 @@ const AdminPage = () => {
                     <Button
                       size="sm"
                       onClick={() => applyMaintenanceChange(!maintenanceEnabled)}
-                      className={`text-xs h-8 text-white ${maintenanceEnabled
+                      className={`text-xs h-8 text-white ${
+                        maintenanceEnabled
                           ? "bg-green-600 hover:bg-green-700"
                           : "bg-red-600 hover:bg-red-700"
-                        }`}
+                      }`}
                     >
                       Confirm
                     </Button>
@@ -338,16 +356,17 @@ const AdminPage = () => {
                   <Button
                     onClick={() => setConfirmVisible(true)}
                     disabled={maintenanceSaving || maintenanceLoading}
-                    className={`h-9 text-sm font-semibold text-white transition-colors ${maintenanceEnabled
+                    className={`h-9 text-sm font-semibold text-white transition-colors ${
+                      maintenanceEnabled
                         ? "bg-green-600 hover:bg-green-700"
                         : "bg-red-600 hover:bg-red-700"
-                      }`}
+                    }`}
                   >
                     {maintenanceSaving
                       ? "Saving…"
                       : maintenanceEnabled
-                        ? "Disable Maintenance Mode"
-                        : "Enable Maintenance Mode"}
+                      ? "Disable Maintenance Mode"
+                      : "Enable Maintenance Mode"}
                   </Button>
                 </motion.div>
               )}
@@ -490,7 +509,6 @@ const AdminPage = () => {
             </motion.div>
           ))}
         </div>
-
       </div>
     </DashboardLayout>
   );

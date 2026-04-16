@@ -20,7 +20,11 @@ celery_app.conf.beat_schedule = {
     },
     "delete-neutral-feedback-every-2-hours": {
         "task": "tasks.delete_neutral_feedback",
-        "schedule": crontab(hour=23, minute=59),
+        "schedule": crontab(minute=0, hour="*/2"),
+    },
+    "cleanup-inactive-sessions-10-minutes": {
+        "task": "tasks.cleanup_inactive_sessions",
+        "schedule": crontab(minute="*/10"),
     },
     "delete-resolved-feedback-attachments-daily": {
         "task": "tasks.delete_resolved_feedback_attachments",

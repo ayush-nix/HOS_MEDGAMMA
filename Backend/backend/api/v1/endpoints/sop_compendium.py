@@ -1,4 +1,4 @@
-from fastapi import APIRouter, UploadFile, File, Form, HTTPException, Depends, Request, Response
+from fastapi import APIRouter, UploadFile, File, Form, HTTPException, Depends, Request, Response, BackgroundTasks
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 import httpx
@@ -31,6 +31,7 @@ from db.session import get_db, SessionLocal
 from db.aiaas_models import AIaaSRequest
 from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
+from api.v1.utils.logging_helper import track_service_utilization
 
 class QueryRequest(BaseModel):
     query: str
@@ -226,22 +227,6 @@ async def close_http_clients() -> None:
         await _redis_pool.aclose()
         _redis_pool = None
 
-async def log_request(user_id: str, service_name: str, request_data: dict, response_data: dict):
-    logger.debug("Sending log payload to logger service", extra={"service_name": service_name, "user_id": user_id})
-    client = _get_logger_http_client()
-    try:
-        await client.post(
-            LOGGER_URL,
-            json={
-                "user_id": user_id,
-                "service_name": service_name,
-                "request": request_data,
-                "response": response_data,
-            },
-        )
-        logger.debug("Log payload sent successfully", extra={"service_name": service_name, "user_id": user_id})
-    except Exception as e:
-        logger.warning("Failed to send request log to logger service", extra={"service_name": service_name, "user_id": user_id, "error": str(e)})
 
 async def _ensure_domain_exists(domain: str):
     logger.debug("Validating domain existence", extra={"domain": domain})
@@ -448,6 +433,7 @@ async def list_unpublished_domains(current_user: User = Depends(get_current_acti
 
 @router.post("/domains")
 async def create_domain_with_files(
+    background_tasks: BackgroundTasks,
     name: str = Form(...),
     description: str = Form(None),
     category: str = Form(...),
@@ -893,6 +879,7 @@ async def delete_domain(
 
 @router.post("/domains/files/upload")
 async def add_unpublished_files(
+    background_tasks: BackgroundTasks,
     domain: str = Form(...),
     files: List[UploadFile] = File(...),
     current_user: User = Depends(get_current_active_user)
@@ -962,6 +949,7 @@ async def add_unpublished_files(
 
 @router.post("/domains/files/upload-published")
 async def add_published_files(
+    background_tasks: BackgroundTasks,
     domain: str = Form(...),
     files: List[UploadFile] = File(...),
     current_user: User = Depends(get_current_active_user)
@@ -1127,7 +1115,7 @@ async def publish_domain_files(
 
     # Spawn the background task with a strong reference
     task = asyncio.create_task(
-        _run_publish_job(domain, job_id),
+        _run_publish_job(domain, job_id, str(current_user.id)),
         name=f"publish:{domain}",
     )
     _publish_tasks.add(task)
@@ -1137,8 +1125,11 @@ async def publish_domain_files(
     return {"job_id": job_id, "status": "queued", "domain": domain}
 
 
-async def _run_publish_job(domain: str, job_id: str):
+async def _run_publish_job(domain: str, job_id: str, user_id: str):
     """Background task that performs the actual publish work."""
+    from api.v1.utils.logging_helper import send_to_logger
+    import time
+    start_time = time.perf_counter()
     domain_service = get_domain_service()
     publish_succeeded = False
     publish_error: str = ""
@@ -1195,6 +1186,19 @@ async def _run_publish_job(domain: str, job_id: str):
         # Invalidate query cache & domain metadata cache for this domain
         await _invalidate_domain_cache(domain)
         _invalidate_domain_meta(domain)
+
+        duration = time.perf_counter() - start_time
+        # Manually trigger logging for background job
+        try:
+            await send_to_logger(
+                user_id=user_id,
+                service_name="sop_compendium_publish",
+                request_data={"domain": domain},
+                response_data=result,
+                execution_time=duration
+            )
+        except Exception as log_err:
+            logger.warning(f"Failed to log background publish job: {log_err}")
 
         logger.info("Publish job succeeded", extra={"domain": domain, "job_id": job_id, "published_files_count": len(result.get("filenames", [])), "deleted_files_count": len(result.get("deleted", []))})
     except Exception as e:
@@ -1276,6 +1280,7 @@ async def get_domain_pending_changes(
 async def query(
     chat_id: str,
     data: QueryRequest,
+    background_tasks: BackgroundTasks,
     current_user: User = Depends(get_current_active_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -1415,15 +1420,21 @@ async def query(
             mark_stage("build_upstream_payload", stage_start)
 
             # Forward query to SOP compendium service (handles multi-domain internally)
-            stage_start = time.perf_counter()
-            client = _get_sop_http_client()
-            response = await client.post(
-                f"{sop_compendium_url}/query/",
-                json=request_data,
-                timeout=_SOP_LONG_TIMEOUT,
-            )
-            response.raise_for_status()
-            result = response.json()
+            async with track_service_utilization(
+                service_name="sop_compendium",
+                user_id=str(current_user.id),
+                request_data={"query": data.query, "domain": data.domain},
+                background_tasks=background_tasks
+            ) as tracker:
+                client = _get_sop_http_client()
+                response = await client.post(
+                    f"{sop_compendium_url}/query/",
+                    json=request_data,
+                    timeout=_SOP_LONG_TIMEOUT,
+                )
+                response.raise_for_status()
+                result = response.json()
+                tracker.set_response({"answer": result.get("answer")})
             mark_stage("sop_query_roundtrip", stage_start)
 
             # Cache the result for future identical queries (single-domain only)

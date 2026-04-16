@@ -3,12 +3,12 @@ from fastapi.responses import RedirectResponse, HTMLResponse
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func, cast, Date
-from datetime import timedelta, datetime, date
+from datetime import timedelta, datetime, date, timezone
 from jose import jwt, JWTError
 
-from db.session import get_db
+from db.session import get_db, engine, SessionLocal
 from core.config import settings
-from api.v1.auth.models import User, LoginEvent
+from api.v1.auth.models import User, LoginEvent, UserSessionHistory
 from api.v1.auth.schemas import UserCreate, UserRead, PasswordReset, PasswordReset_by_admin
 from api.v1.auth.user import user_crud
 from api.v1.auth.dependencies import admin_required,admin_or_subadmin_required,get_current_active_user
@@ -28,20 +28,85 @@ from Crypto.PublicKey import RSA
 from Crypto.Util.Padding import pad, unpad
 from Crypto.Random import get_random_bytes
 import json
+import asyncio
 
 logger = structlog.get_logger()
 
+# Inactivity timeout in minutes (30 minutes)
+INACTIVITY_TIMEOUT_MINUTES = 30
+
 router = APIRouter(prefix="/api/v1/auth")
 
-# WebSocket connection manager
-active_connections: dict[str, WebSocket] = {}
+# WebSocket connection manager: user_id -> list of active WebSockets (multiple tabs)
+active_connections: dict[str, list[WebSocket]] = {}
+
+# Presence WebSocket connections for analytics dashboard
+presence_connections: list[WebSocket] = []
+
+# Lock for thread-safe operations on active_connections
+active_connections_lock = asyncio.Lock()
+
+
+async def check_inactive_users():
+    """Background task to check and mark users inactive after 30 minutes of inactivity"""
+    while True:
+        try:
+            await asyncio.sleep(60)  # Check every minute
+            
+            cutoff_time = datetime.now(timezone.utc) - timedelta(minutes=INACTIVITY_TIMEOUT_MINUTES)
+            
+            async with SessionLocal() as db:
+                from sqlalchemy import update as sql_update, and_, text
+                
+                # Find users who are marked active but haven't had activity for 30 minutes
+                # and don't have active WebSocket connections
+                stmt = text("""
+                    SELECT id FROM users 
+                    WHERE is_active = True 
+                    AND (last_activity_at < :cutoff OR last_activity_at IS NULL)
+                    AND current_session_id IS NOT NULL
+                """)
+                result = await db.execute(stmt, {"cutoff": cutoff_time})
+                inactive_users = [row[0] for row in result.fetchall()]
+                
+                for user_id in inactive_users:
+                    # Skip if user has active WebSocket connection
+                    if user_id in active_connections and active_connections[user_id]:
+                        continue
+                    
+                    # Mark user as inactive and close session
+                    stmt_hist = sql_update(UserSessionHistory).where(
+                        and_(
+                            UserSessionHistory.user_id == user_id,
+                            UserSessionHistory.logout_time == None
+                        )
+                    ).values(
+                        logout_time=datetime.now(timezone.utc)
+                    )
+                    await db.execute(stmt_hist)
+                    
+                    stmt_user = sql_update(User).where(User.id == user_id).values(
+                        is_active=False,
+                        current_session_id=None,
+                        last_logout_at=datetime.now(timezone.utc)
+                    )
+                    await db.execute(stmt_user)
+                    await db.commit()
+                    
+                    logger.info("User marked inactive due to 30-minute inactivity timeout", user_id=user_id)
+                
+                if inactive_users:
+                    await broadcast_presence_update()
+                    
+        except Exception as e:
+            logger.error(f"Error in inactivity checker: {str(e)}")
 
 
 @router.websocket("/ws/logout")
 async def websocket_logout_endpoint(websocket: WebSocket):
     """WebSocket endpoint for logout notifications"""
     await websocket.accept()
-    # user_id = None
+    user_id = None
     try:
         # Receive user_id from client
         data = await websocket.receive_text()
@@ -49,10 +114,26 @@ async def websocket_logout_endpoint(websocket: WebSocket):
         user_id = user_data.get("user_id")
         
         if user_id:
-            active_connections[user_id] = websocket
-            logger.info(f"WebSocket connection established for user {user_id}")
-            print("***************************************************")
-            print(active_connections)
+            if user_id not in active_connections:
+                active_connections[user_id] = []
+            
+            active_connections[user_id].append(websocket)
+            logger.info(f"WebSocket connection added for user {user_id}", total_connections=len(active_connections[user_id]))
+            
+            # Update user status in DB
+            async with SessionLocal() as db_session:
+                from sqlalchemy import update as sql_update
+                stmt = sql_update(User).where(User.id == user_id).values(
+                    is_active=True,
+                    last_activity_at=datetime.now(timezone.utc)
+                )
+                await db_session.execute(stmt)
+                await db_session.commit()
+                logger.info("User marked as active via WebSocket connection", user_id=user_id)
+            
+            # Broadcast presence update to analytics dashboard
+            await broadcast_presence_update()
+
             # Keep connection alive
             while True:
                 await websocket.receive_text()
@@ -60,12 +141,157 @@ async def websocket_logout_endpoint(websocket: WebSocket):
 
     except WebSocketDisconnect:
         if user_id and user_id in active_connections:
-            del active_connections[user_id]
-            logger.info(f"WebSocket disconnected for user {user_id}")
+            async with active_connections_lock:
+                if websocket in active_connections[user_id]:
+                    active_connections[user_id].remove(websocket)
+                
+                # If no more active connections for this user, wait for a grace period
+                if not active_connections[user_id]:
+                    del active_connections[user_id]
+                    logger.info(f"Last WebSocket disconnected for user {user_id}, waiting grace period")
+                    
+                    # Start a background task to mark inactive after 10 seconds
+                    async def delayed_cleanup(uid):
+                        await asyncio.sleep(10)  # 10s grace period for refresh/tab switch
+                        # Re-check active_connections under lock to avoid race conditions
+                        async with active_connections_lock:
+                            if uid not in active_connections or not active_connections.get(uid):
+                                async with SessionLocal() as db:
+                                    from sqlalchemy import update as sql_update, and_
+                                    # 1. Update UserSessionHistory first - only update sessions without logout_time
+                                    stmt_hist = sql_update(UserSessionHistory).where(
+                                        and_(
+                                            UserSessionHistory.user_id == uid,
+                                            UserSessionHistory.logout_time == None
+                                        )
+                                    ).values(
+                                        logout_time=datetime.now(timezone.utc)
+                                    )
+                                    await db.execute(stmt_hist)
+
+                                    # 2. Update User table - mark as inactive
+                                    stmt = sql_update(User).where(User.id == uid).values(
+                                        current_session_id=None,
+                                        is_active=False,
+                                        last_logout_at=datetime.now(timezone.utc)
+                                    )
+                                    await db.execute(stmt)
+                                    await db.commit()
+                                    logger.info("User session closed and marked as inactive after grace period", user_id=uid)
+                                    
+                                    # Broadcast presence update to analytics dashboard
+                                    await broadcast_presence_update()
+                            else:
+                                logger.info("User reconnected during grace period, keeping active", user_id=uid)
+                    
+                    asyncio.create_task(delayed_cleanup(user_id))
+                else:
+                    logger.info(f"One WebSocket disconnected for user {user_id}, {len(active_connections[user_id])} remain")
+
     except Exception as e:
         logger.error(f"WebSocket error: {str(e)}")
         if user_id and user_id in active_connections:
-            del active_connections[user_id]
+            if websocket in active_connections[user_id]:
+                active_connections[user_id].remove(websocket)
+            if not active_connections[user_id]:
+                # We don't do grace period on unexpected errors to be safe, or we could
+                del active_connections[user_id]
+
+
+@router.websocket("/ws/presence")
+async def websocket_presence_endpoint(websocket: WebSocket):
+    """WebSocket endpoint for real-time active user presence updates"""
+    await websocket.accept()
+    logger.info("Presence WebSocket handshake successful")
+    try:
+        # Add to presence connections
+        presence_connections.append(websocket)
+        logger.info(f"Presence WebSocket connected. Total connections: {len(presence_connections)}")
+        
+        # Immediate initial sync
+        async with SessionLocal() as db_session:
+            from sqlalchemy import text
+            query = text("""
+                SELECT id FROM users 
+                WHERE current_session_id IS NOT NULL AND is_active = True
+            """)
+            result = await db_session.execute(query)
+            active_users = [row[0] for row in result.fetchall()]
+            
+            await websocket.send_text(json.dumps({
+                "active_users": active_users
+            }))
+            logger.debug("Initial presence state sent to new client", count=len(active_users))
+        
+        # Keep connection alive and handle periodic updates
+        while True:
+            try:
+                # Wait for any client message (or just keep connection open)
+                # Clients typically don't send anything here, so we use timeout for heartbeats
+                await asyncio.wait_for(websocket.receive_text(), timeout=45.0)
+                
+            except asyncio.TimeoutError:
+                # Periodic heartbeat/sync
+                async with SessionLocal() as db_session:
+                    query = text("""
+                        SELECT id FROM users 
+                        WHERE current_session_id IS NOT NULL AND is_active = True
+                    """)
+                    result = await db_session.execute(query)
+                    active_users = [row[0] for row in result.fetchall()]
+                    
+                    await websocket.send_text(json.dumps({
+                        "active_users": active_users
+                    }))
+                    
+            except WebSocketDisconnect:
+                logger.info("Presence WebSocket client disconnected normally")
+                break
+            except Exception as loop_error:
+                logger.error(f"Error in presence update loop: {str(loop_error)}")
+                break
+                    
+    except Exception as e:
+        logger.error(f"Presence WebSocket fatal error: {str(e)}")
+    finally:
+        # Remove from presence connections
+        if websocket in presence_connections:
+            presence_connections.remove(websocket)
+        logger.info(f"Presence client removed. Remaining listeners: {len(presence_connections)}")
+
+
+async def broadcast_presence_update():
+    """Broadcast active users update to all connected presence WebSocket clients"""
+    if not presence_connections:
+        return
+        
+    try:
+        from sqlalchemy import text
+        async with SessionLocal() as db_session:
+            query = text("""
+                SELECT id FROM users 
+                WHERE current_session_id IS NOT NULL AND is_active = True
+            """)
+            result = await db_session.execute(query)
+            active_users = [row[0] for row in result.fetchall()]
+            
+            message = json.dumps({"active_users": active_users})
+            
+            # Send to all connected presence clients
+            disconnected = []
+            for ws in presence_connections:
+                try:
+                    await ws.send_text(message)
+                except Exception:
+                    disconnected.append(ws)
+            
+            # Remove disconnected clients
+            for ws in disconnected:
+                if ws in presence_connections:
+                    presence_connections.remove(ws)
+                    
+    except Exception as e:
+        logger.error(f"Failed to broadcast presence update: {str(e)}")
 
 
 
@@ -556,13 +782,13 @@ async def logout(
 
     user_id = current_user.id if current_user else None
     
-    # # Invalidate session
-    # if current_user:
-    #     logger.info("User logging out", user_id=current_user.id)
-    #     await SessionManager.invalidate_user_session(db, current_user)
+    # Invalidate session
+    if current_user:
+        logger.info("User logging out", user_id=current_user.id)
+        await SessionManager.invalidate_user_session(db, current_user)
     
-    # response.delete_cookie("access_token")
-    # response.delete_cookie("refresh_token")
+    response.delete_cookie("access_token")
+    response.delete_cookie("refresh_token")
     
     # Check if this is an IAM logout request (has user_id from session/cookies)
     # If so, create SAML logout request and redirect to IAM
@@ -617,7 +843,7 @@ async def logout(
             # Fall through to regular logout response
     
     # Regular logout response (non-IAM)
-    return {"message": "Logged out successfully", "final_out":final_out}
+    return {"message": "Logged out successfully"}
 
 
 @router.post("/reset-password")

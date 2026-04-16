@@ -27,6 +27,8 @@ services:
         condition: service_started
       kafka:
         condition: service_healthy
+
+        
       # text_to_speech:
       #   image: tts:latest
       #   # build:
@@ -77,76 +79,76 @@ services:
       #   networks:
       #     - ai-network
 
-      # doc_query:
-      #   image: doc_query:latest
-      #   build:
-      #     context: ./Backend/doc_query
-      #   container_name: doc_query
-      #   expose:
-      #     - "8004"
-      #   volumes:
-      #     - ./Backend/doc_query:/app
-      #   networks:
-      #     - ai-network
-      #   env_file:
-      #     - .env
-      #   depends_on:
-      #     - redis
+  doc_query:
+    image: doc_query:latest
+    build:
+      context: ./Backend/doc_query
+    container_name: doc_query
+    expose:
+      - "8004"
+    volumes:
+      - ./Backend/doc_query:/app
+    networks:
+      - ai-network
+    env_file:
+      - .env
+    depends_on:
+      - redis
 
-      # pptx:
-      #   image: pptx:latest
-      #   build:
-      #     context: ./Backend/PPTX
-      #     dockerfile: Dockerfile
-      #   container_name: pptx
-      #   ports:
-      #     - "8005:8005"
-      #   volumes:
-      #     - ./Backend/PPTX:/app
-      #   networks:
-      #     - ai-network
-      #   env_file:
-      #     - .env
+  pptx:
+    image: pptx:latest
+    build:
+      context: ./Backend/PPTX
+      dockerfile: Dockerfile
+    container_name: pptx
+    ports:
+      - "8005:8005"
+    volumes:
+      - ./Backend/PPTX:/app
+    networks:
+      - ai-network
+    env_file:
+      - .env
 
-      # ocr:
-      #   image: ocr:latest
-      #   build:
-      #     context: ./Backend/ocr
-      #     dockerfile: Dockerfile
-      #   container_name: ocr
-      #   expose:
-      #     - "8006"
-      #   volumes:
-      #     - ./Backend/ocr:/app
-      #   networks:
-      #     - ai-network
+  ocr:
+    image: ocr:latest
+    build:
+      context: ./Backend/ocr
+      dockerfile: Dockerfile
+    container_name: ocr
+    expose:
+      - "8006"
+    volumes:
+      - ./Backend/ocr:/app
+    networks:
+      - ai-network
 
-      # summariser:
-      #   image: summarizer:latest
-      #   build:
-      #     context: ./Backend/summariser
-      #     dockerfile: Dockerfile
-      #   container_name: summarizer
-      #   expose:
-      #     - "8007"
-      #   volumes:
-      #     - ./Backend/summariser:/app
-      #   networks:
-      #     - ai-network
+  summariser:
+    image: summarizer:latest
+    build:
+      context: ./Backend/summariser
+      dockerfile: Dockerfile
+    container_name: summarizer
+    expose:
+      - "8007"
+    volumes:
+      - ./Backend/summariser:/app
+    networks:
+      - ai-network
 
-      # doc_generator:
-      #   image: doc_generator:latest
-      #   build:
-      #     context: ./Backend/doc_generator
-      #     dockerfile: Dockerfile
-      #   container_name: doc_generator
-      #   expose:
-      #     - "8008"
-      #   volumes:
-      #     - ./Backend/doc_generator:/app
-      #   networks:
-      #     - ai-network
-      #   restart: always
+  doc_generator:
+    image: doc_generator:latest
+    build:
+      context: ./Backend/doc_generator
+      dockerfile: Dockerfile
+    container_name: doc_generator
+    expose:
+      - "8008"
+    volumes:
+      - ./Backend/doc_generator:/app
+    networks:
+      - ai-network
+    restart: always
 
 
   qdrant:
@@ -178,55 +180,55 @@ services:
       - redis
       - qdrant
 
-  # llm_chatbot:
-  #   image: llm_chatbot:latest
-  #   build:
-  #     context: ./Backend/llm_chatbot
-  #     dockerfile: Dockerfile
-  #   container_name: llm_chatbot
-  #   # ports: 
-  #   #   - "8010:8010"
-  #   expose:
-  #     - "8010"
-  #   volumes:
-  #     - ./Backend/llm_chatbot:/app
-  #   environment:
-  #     - PYTHONDONTWRITEBYTECODE=1
-  #     - PYTHONUNBUFFERED=1
-  #     - MONGO_HOST_LLM=${MONGO_HOST_LLM}
-  #     - MONGO_PORT_LLM=${MONGO_PORT_LLM}
-  #     - MONGO_USER_LLM=${MONGO_USER_LLM}
-  #     - MONGO_PASSWORD_LLM=${MONGO_PASSWORD_LLM}
-  #     - MONGO_DB_LLM=${MONGO_DB_LLM}
-  #     - OLLAMA_BASE_URL=${OLLAMA_BASE_URL}
-  #   env_file:
-  #     - .env
-  #   restart: always
-  #   networks:
-  #     - ai-network
-  #   depends_on:
-  #     - mongodb
+  llm_chatbot:
+    image: llm_chatbot:latest
+    build:
+      context: ./Backend/llm_chatbot
+      dockerfile: Dockerfile
+    container_name: llm_chatbot
+    # ports: 
+    #   - "8010:8010"
+    expose:
+      - "8010"
+    volumes:
+      - ./Backend/llm_chatbot:/app
+    environment:
+      - PYTHONDONTWRITEBYTECODE=1
+      - PYTHONUNBUFFERED=1
+      - MONGO_HOST_LLM=${MONGO_HOST_LLM}
+      - MONGO_PORT_LLM=${MONGO_PORT_LLM}
+      - MONGO_USER_LLM=${MONGO_USER_LLM}
+      - MONGO_PASSWORD_LLM=${MONGO_PASSWORD_LLM}
+      - MONGO_DB_LLM=${MONGO_DB_LLM}
+      - OLLAMA_BASE_URL=${OLLAMA_BASE_URL}
+    env_file:
+      - .env
+    restart: always
+    networks:
+      - ai-network
+    depends_on:
+      - mongodb
 
-  # service_letter:
-  #   image: service_letter:latest
-  #   build:
-  #     context: ./Backend/service_letter
-  #     dockerfile: Dockerfile
-  #   container_name: service_letter
-  #   expose:
-  #     - "8011"
-  #   volumes:
-  #     - ./Backend/service_letter:/app
-  #     - ../../generated_service_letters:/app/generated_service_letters
-  #   environment:
-  #     - PYTHONDONTWRITEBYTECODE=1
-  #     - PYTHONUNBUFFERED=1
-  #     - OLLAMA_BASE_URL=${OLLAMA_BASE_URL}
-  #   env_file:
-  #     - .env
-  #   restart: always
-  #   networks:
-  #     - ai-network
+  service_letter:
+    image: service_letter:latest
+    build:
+      context: ./Backend/service_letter
+      dockerfile: Dockerfile
+    container_name: service_letter
+    expose:
+      - "8011"
+    volumes:
+      - ./Backend/service_letter:/app
+      - ../../generated_service_letters:/app/generated_service_letters
+    environment:
+      - PYTHONDONTWRITEBYTECODE=1
+      - PYTHONUNBUFFERED=1
+      - OLLAMA_BASE_URL=${OLLAMA_BASE_URL}
+    env_file:
+      - .env
+    restart: always
+    networks:
+      - ai-network
 
   utilities:
     image: utilities:latest

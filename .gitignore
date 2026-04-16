@@ -5,12 +5,15 @@ Backend/sop_compendium/documents/
 Backend/sop_compendium/unpublished/
 Backend/doc_query/db/
 Backend/doc_query/documents/
+Backend/llm_chatbot/db/
 __pycache__/
 Backend/utilities/uploads/
 Backend/soc_simple/generated_soc_simple/
 Backend/service_letter/generated_service_letters/
 Backend/backend/feedback_attachments/
 *.pyc
+*/__pycache__/
+**/__pycache__/
 qdrant_storage/
 
 #Ignore cursor AI rules

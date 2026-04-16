@@ -292,8 +292,8 @@
 //   );
 // }
 
-import { redirect } from 'next/navigation';
 
+import { redirect } from 'next/navigation';
 export default function Login() {
   redirect('https://iam2.army.mil/IAM/User');
 }

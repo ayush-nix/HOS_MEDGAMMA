@@ -23,6 +23,7 @@ async def create_log(log: LogCreate, db: AsyncSession = Depends(get_db)):
         service_name=log.service_name,
         request=log.request,
         response=log.response,
+        execution_time=log.execution_time
     )
     db.add(entry)
     await db.commit()

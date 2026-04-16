@@ -2,6 +2,7 @@ from fastapi import Depends, HTTPException, Request, status, WebSocket
 from jose import jwt, JWTError
 from sqlalchemy.ext.asyncio import AsyncSession
 from fastapi.security import OAuth2PasswordBearer
+from datetime import datetime, timezone, timedelta
 
 from db.session import get_db
 from api.v1.auth.models import User
@@ -13,6 +14,10 @@ import structlog
 logger = structlog.get_logger()
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/login")
+
+# In-memory cache for last activity updates (user_id -> last_update_time)
+_last_activity_cache: dict[str, datetime] = {}
+_ACTIVITY_UPDATE_THRESHOLD_SECONDS = 60  # Only update DB if last update was >60s ago
 
 
 async def get_current_user(
@@ -54,6 +59,17 @@ async def get_current_user(
             )
 
     logger.info("Authenticated user", user_id=user.id)
+    
+    # Debounced update of last activity timestamp
+    # Only update DB if last update was more than threshold seconds ago
+    now = datetime.now(timezone.utc)
+    last_update = _last_activity_cache.get(user.id)
+    
+    if last_update is None or (now - last_update).total_seconds() > _ACTIVITY_UPDATE_THRESHOLD_SECONDS:
+        user.last_activity_at = now
+        await db.commit()
+        _last_activity_cache[user.id] = now
+    
     return user
 
 

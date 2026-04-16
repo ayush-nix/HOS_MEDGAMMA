@@ -179,3 +179,13 @@ export const getNotifications = "/api/v1/notifications/all";
 export const markNotificationRead = (id: number) => `/api/v1/notifications/${id}/read`;
 export const markAllNotificationRead = "/api/v1/notifications/read-all";
 export const unreadNotificationCount = "/api/v1/notifications/unread-count";
+
+// Analytics Dashboard
+export const getAnalyticsDashboard = "/api/v1/analytics/";
+export const getTopActiveUsers = "/api/v1/analytics/top-active-users";
+export const getUserGrowthTrend = "/api/v1/analytics/user-growth";
+export const getAnalyticsHits = "/api/v1/analytics/hits";
+export const getAnalyticsRegistrations = "/api/v1/analytics/registrations";
+export const getAnalyticsServices = "/api/v1/analytics/services";
+export const getPersonalAnalytics = "/api/v1/analytics/personal";
+export const getCurrentlyActiveUsers = "/api/v1/analytics/currently-active-users";

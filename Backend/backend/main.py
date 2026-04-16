@@ -125,6 +125,20 @@ async def lifespan(app: FastAPIOffline):
     except Exception as e:
         logger.exception("PostgreSQL init failed", extra={"error": str(e)})
 
+    # PostgreSQL: Reset stale presence status for all users
+    try:
+        from api.v1.auth.models import User, UserSessionHistory
+        from sqlalchemy import update
+        async with AsyncSession(engine) as db:
+            # Mark all as inactive on startup (they will reconnect WebSockets)
+            await db.execute(update(User).values(is_active=False))
+            # Close any open sessions in history
+            await db.execute(update(UserSessionHistory).where(UserSessionHistory.logout_time == None).values(logout_time=datetime.now(timezone.utc)))
+            await db.commit()
+            logger.info("Stale presence statuses and sessions reset on startup")
+    except Exception as e:
+        logger.warning("Stale presence reset failed", extra={"error": str(e)})
+
     # Load maintenance mode from DB into in-memory cache
     try:
         from api.v1.auth.maintenance import load_maintenance_state_from_db
@@ -161,6 +175,14 @@ async def lifespan(app: FastAPIOffline):
     # Kafka: Start Notification Worker (Background Task)
     await notification_worker.start()
     _worker_task =asyncio.create_task(notification_worker.run())
+
+    # Start inactivity timeout checker for user sessions
+    try:
+        from api.v1.auth.auth import check_inactive_users
+        asyncio.create_task(check_inactive_users())
+        logger.info("Started inactivity timeout checker (30 minutes)")
+    except Exception as e:
+        logger.warning("Failed to start inactivity checker", extra={"error": str(e)})
 
     # Preload ML models into VRAM
     # try:

@@ -93,6 +93,7 @@ from services.ppt import PPTXGenerator
 from services.template_manager import TemplateManager
 
 from ppt_generator.ppt_generator import PPTGenerator
+from utils.logging_helper import track_service_utilization
 
 # Create router
 router = APIRouter(prefix="/api", tags=["PPT Generator API"])
@@ -163,6 +164,7 @@ async def generate_content_form(
         description="Tone: concise (25-60 chars) or comprehensive (60-110 chars)",
     ),
     user_prompt: Optional[str] = Form(None, description="User prompt"),
+    background_tasks: BackgroundTasks = BackgroundTasks(),
 ):
     """
     Generate presentation content using PPTGenerator with optional document files
@@ -184,14 +186,21 @@ async def generate_content_form(
             )
 
         # Generate presentation using PPTGenerator
-        result = ppt_generator.generate_presentation(
-            topic=topic,
-            file_paths=temp_file_paths if temp_file_paths else None,
-            num_slides=num_slides,
-            model_role="primary",
-            tone=tone,
-            user_prompt=user_prompt,
-        )
+        async with track_service_utilization(
+            service_name="pptx_generation",
+            user_id="pptx_user",
+            request_data={"topic": topic, "num_slides": num_slides},
+            background_tasks=background_tasks
+        ) as tracker:
+            result = ppt_generator.generate_presentation(
+                topic=topic,
+                file_paths=temp_file_paths if temp_file_paths else None,
+                num_slides=num_slides,
+                model_role="primary",
+                tone=tone,
+                user_prompt=user_prompt,
+            )
+            tracker.set_response({"success": result.get("success"), "total_slides": result.get("total_slides")})
 
         if not result["success"]:
             raise HTTPException(
@@ -392,7 +401,7 @@ async def create_pptx(
         None, description="Second logo position"
     ),
     watermark: Optional[str] = Form(None, description="Watermark text"),
-    background_tasks: BackgroundTasks = BackgroundTasks,
+    background_tasks: BackgroundTasks = BackgroundTasks(),
 ):
     """
 
@@ -431,7 +440,7 @@ async def create_pptx(
                     "subtitle": "",
                 }
             )
-
+        
         logo1_position = logo1_position or LogoPosition1.NONE
         logo2_position = logo2_position or LogoPosition2.NONE
 
@@ -458,35 +467,42 @@ async def create_pptx(
             )
 
         temp_files_to_clean = []
-        try:
-            filepath = pptx_generator.create_presentation(
-                slides_data=slides_data,
-                template_type=template,
-                logo_1=logo_1_file,
-                logo_2=logo_2_file,
-                logo_settings=logo_settings,
-                watermark=watermark,
-            )
-        finally:
-            # Clean up temporary logo files if created
-            if logo_1_file and logo_1_file != logo_1:
-                logo_1_file.file.close()
-                if hasattr(logo_1_file.file, "name"):
-                    temp_files_to_clean.append(logo_1_file.file.name)
-            if logo_2_file and logo_2_file != logo_2:
-                logo_2_file.file.close()
-                if hasattr(logo_2_file.file, "name"):
-                    temp_files_to_clean.append(logo_2_file.file.name)
+        async with track_service_utilization(
+            service_name="pptx_file_creation",
+            user_id="pptx_user",
+            request_data={"heading": heading, "template": template},
+            background_tasks=background_tasks
+        ) as tracker:
+            try:
+                filepath = pptx_generator.create_presentation(
+                    slides_data=slides_data,
+                    template_type=template,
+                    logo_1=logo_1_file,
+                    logo_2=logo_2_file,
+                    logo_settings=logo_settings,
+                    watermark=watermark,
+                )
+                tracker.set_response({"file": os.path.basename(filepath) if filepath else None})
+            finally:
+                # Clean up temporary logo files if created
+                if logo_1_file and logo_1_file != logo_1:
+                    logo_1_file.file.close()
+                    if hasattr(logo_1_file.file, "name"):
+                        temp_files_to_clean.append(logo_1_file.file.name)
+                if logo_2_file and logo_2_file != logo_2:
+                    logo_2_file.file.close()
+                    if hasattr(logo_2_file.file, "name"):
+                        temp_files_to_clean.append(logo_2_file.file.name)
 
-            # Clean up any temporary files
-            for temp_file in temp_files_to_clean:
-                try:
-                    if os.path.exists(temp_file):
-                        os.unlink(temp_file)
-                except Exception as cleanup_error:
-                    logger.warning(
-                        f"Failed to clean up temporary file {temp_file}: {cleanup_error}"
-                    )
+                # Clean up any temporary files
+                for temp_file in temp_files_to_clean:
+                    try:
+                        if os.path.exists(temp_file):
+                            os.unlink(temp_file)
+                    except Exception as cleanup_error:
+                        logger.warning(
+                            f"Failed to clean up temporary file {temp_file}: {cleanup_error}"
+                        )
 
         if not os.path.exists(filepath):
             raise HTTPException(

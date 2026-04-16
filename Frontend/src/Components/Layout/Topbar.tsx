@@ -127,9 +127,9 @@ const Topbar = ({ title }: { title: string }) => {
       initial={{ y: -100, opacity: 0 }}
       animate={{ y: 0, opacity: 1 }}
       transition={{ duration: 0.6, ease: "easeOut" }}
+      className="sticky top-0 z-[9990]"
     >
-      {/* <header className="w-full mx-auto overflow-visible sticky top-0 z-[9990]"> */}
-      <header className="w-full mx-auto overflow-visible sticky top-0 z-[9990]">
+      <header className="w-full mx-auto overflow-visible">
         {/* Solid navigation background */}
         <div className="absolute inset-0 nav-solid-bg" />
 

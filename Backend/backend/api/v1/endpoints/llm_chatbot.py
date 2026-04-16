@@ -1,17 +1,24 @@
-from fastapi import APIRouter, UploadFile, File, Form, HTTPException, Depends, status, Request
+from fastapi import APIRouter, UploadFile, File, Form, HTTPException, Depends, status, BackgroundTasks, Request
 from pydantic import BaseModel
 import httpx
 import os
+import json
 from api.v1.auth.dependencies import get_current_active_user
 from api.v1.auth.models import User
 from fastapi.responses import StreamingResponse
 from typing import List, Optional
+from api.v1.utils.logging_helper import track_service_utilization, send_to_logger
 router = APIRouter()
 
 
 LLM_CHATBOT_URL = os.getenv("LLM_CHATBOT_URL", "http://host.docker.internal:8010")
 
 LOGGER_URL = os.getenv("LOGGER_URL", "http://logger:9000/log")
+
+
+async def log_request(user_id: str, service_name: str, request_data: dict, response_data: dict):
+    """Simple wrapper for logging requests using the existing logging infrastructure"""
+    await send_to_logger(user_id, service_name, request_data, response_data, 0.0)
 
 
 @router.get("/models/")
@@ -40,72 +47,93 @@ class QueryRequest(BaseModel):
     prompt: str
     image: Optional[str] = None  # Kept for backward compatibility
 
-async def log_request(user_id, service_name, request_data, response_data):
-    try:
-        async with httpx.AsyncClient(timeout=10) as client:
-            await client.post(LOGGER_URL, json={
-                    "user_id": user_id,
-                    "service_name": service_name,
-                    "request": request_data,
-                    "response": response_data,
-                })
-    except Exception as e:
-            print("Logger failed:", e)
 
 
 @router.post("/query")
 async def query_rag(
     request: Request,
-    current_user: User = Depends(get_current_active_user)
+    background_tasks: BackgroundTasks,
+    current_user: User = Depends(get_current_active_user),
 ):
-    """Forward query request with optional image attachments to llm_chatbot service"""
+    """Forward query request with support for both JSON and multipart form data with optional image attachments"""
     try:
-        # Parse multipart form data manually to avoid binary data encoding errors
-        form_data = await request.form()
+        # Check content type to determine how to parse the request
+        content_type = request.headers.get("content-type", "")
         
-        chat_id = form_data.get('chat_id')
-        model = form_data.get('model')
-        prompt = form_data.get('prompt')
-        
-        if not chat_id or not model or not prompt:
-            raise HTTPException(
-                status_code=400,
-                detail="Missing required fields: chat_id, model, prompt"
-            )
-        
-        # Get images from form data (can be multiple)
-        images = form_data.getlist('images')
-        
-        # Create form data to forward to llm_chatbot service
-        forward_data = {
-            'chat_id': chat_id,
-            'model': model,
-            'prompt': prompt,
-            'user_id': str(current_user.id),
-        }
-        
-        # Prepare files for multipart forwarding if images present
-        files = None
-        if images:
-            files = [('images', (img.filename, await img.read(), img.content_type)) for img in images]
-        
-        async with httpx.AsyncClient(timeout=6000) as client:
-            response = await client.post(
-                f"{LLM_CHATBOT_URL}/api/query",
-                data=forward_data,
-                files=files
-            )
-            response.raise_for_status()
-            result = response.json()
-        
-        await log_request(
-            user_id=str(current_user.id),
-            service_name="llm_chatbot",
-            request_data={"prompt": prompt, "images_count": len(images) if images else 0},
-            response_data={"answer": result.get("answer")},
-        )
-         
-        return result
+        if "multipart/form-data" in content_type:
+            # Handle multipart form data (with potential images)
+            form_data = await request.form()
+            
+            chat_id = form_data.get('chat_id')
+            model = form_data.get('model')
+            prompt = form_data.get('prompt')
+            
+            if not chat_id or not model or not prompt:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Missing required fields: chat_id, model, prompt"
+                )
+            
+            # Get images from form data (can be multiple)
+            images = form_data.getlist('images')
+            
+            # Create form data to forward to llm_chatbot service
+            forward_data = {
+                'chat_id': chat_id,
+                'model': model,
+                'prompt': prompt,
+                'user_id': str(current_user.id),
+            }
+            
+            # Prepare files for multipart forwarding if images present
+            files = None
+            if images:
+                files = [('images', (img.filename, await img.read(), img.content_type)) for img in images]
+            
+            # Use advanced logging with service utilization tracking
+            async with track_service_utilization(
+                service_name="llm_chatbot",
+                user_id=str(current_user.id),
+                request_data={"prompt": prompt, "images_count": len(images) if images else 0},
+                background_tasks=background_tasks
+            ) as tracker:
+                async with httpx.AsyncClient(timeout=6000) as client:
+                    response = await client.post(
+                        f"{LLM_CHATBOT_URL}/api/query",
+                        data=forward_data,
+                        files=files
+                    )
+                    response.raise_for_status()
+                    result = response.json()
+                    tracker.set_response({"answer": result.get("answer")})
+            
+            return result
+            
+        else:
+            # Handle JSON data (backward compatibility)
+            json_data = await request.json()
+            data = QueryRequest(**json_data)
+            
+            payload = data.model_dump()
+            payload["user_id"] = str(current_user.id)
+            
+            async with track_service_utilization(
+                service_name="llm_chatbot",
+                user_id=str(current_user.id),
+                request_data={"prompt": data.prompt},
+                background_tasks=background_tasks
+            ) as tracker:
+                async with httpx.AsyncClient(timeout=6000) as client:
+                    response = await client.post(
+                        f"{LLM_CHATBOT_URL}/api/query",
+                        json=payload
+                    )
+                    response.raise_for_status()
+                    result = response.json()
+                    tracker.set_response({"answer": result.get("answer")})
+
+            return result
+            
     except HTTPException:
         raise
     except Exception as e:
@@ -166,63 +194,143 @@ async def upload_documents(files: List[UploadFile] = File(...)):
 @router.post("/query/stream")
 async def query_rag_stream(
     request: Request,
-    current_user: User = Depends(get_current_active_user)
+    background_tasks: BackgroundTasks,
+    current_user: User = Depends(get_current_active_user),
 ):
-    """Stream query response token-by-token with optional image attachments"""
+    """Stream query response token-by-token with support for both JSON and multipart form data with optional image attachments"""
     try:
-        # Parse multipart form data manually
-        form_data = await request.form()
+        # Check content type to determine how to parse the request
+        content_type = request.headers.get("content-type", "")
         
-        chat_id = form_data.get('chat_id')
-        model = form_data.get('model')
-        prompt = form_data.get('prompt')
-        
-        if not chat_id or not model or not prompt:
-            raise HTTPException(
-                status_code=400,
-                detail="Missing required fields: chat_id, model, prompt"
+        if "multipart/form-data" in content_type:
+            # Handle multipart form data (with potential images)
+            form_data = await request.form()
+            
+            chat_id = form_data.get('chat_id')
+            model = form_data.get('model')
+            prompt = form_data.get('prompt')
+            
+            if not chat_id or not model or not prompt:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Missing required fields: chat_id, model, prompt"
+                )
+            
+            # Get images from form data (can be multiple)
+            images = form_data.getlist('images')
+            
+            # Create form data to forward to llm_chatbot service
+            forward_data = {
+                'chat_id': chat_id,
+                'model': model,
+                'prompt': prompt,
+                'user_id': str(current_user.id),
+            }
+            
+            # Prepare files for multipart forwarding if images present
+            files = None
+            if images:
+                files = [('images', (img.filename, await img.read(), img.content_type)) for img in images]
+            
+            async def iter_sse():
+                async with track_service_utilization(
+                    service_name="llm_chatbot",
+                    user_id=str(current_user.id),
+                    request_data={"prompt": prompt, "images_count": len(images) if images else 0},
+                    background_tasks=background_tasks
+                ) as tracker:
+                    full_answer = ""
+                    try:
+                        async with httpx.AsyncClient(timeout=None) as client:
+                            async with client.stream(
+                                "POST",
+                                f"{LLM_CHATBOT_URL}/api/query/stream",
+                                data=forward_data,
+                                files=files
+                            ) as resp:
+                                resp.raise_for_status()
+                                async for chunk in resp.aiter_bytes():
+                                    # Try to extract content for logging if possible
+                                    try:
+                                        chunk_str = chunk.decode('utf-8')
+                                        if "data: " in chunk_str:
+                                            data_parts = chunk_str.split("data: ")
+                                            for part in data_parts[1:]:
+                                                try:
+                                                    payload_json = json.loads(part.split("\n")[0])
+                                                    if payload_json.get("token"):
+                                                        full_answer += payload_json["token"]
+                                                except: pass
+                                    except: pass
+                                    yield chunk
+                    except Exception as e:
+                        print(f"Stream error: {e}")
+                        yield f'event: error\ndata: {{"error": "{str(e)}"}}\n\n'
+                    finally:
+                        tracker.set_response({"answer": full_answer})
+            
+            return StreamingResponse(
+                iter_sse(),
+                media_type="text/event-stream",
+                headers={
+                    "Cache-Control": "no-cache",
+                    "X-Accel-Buffering": "no",
+                },
             )
-        
-        # Get images from form data (can be multiple)
-        images = form_data.getlist('images')
-        
-        # Create form data to forward to llm_chatbot service
-        forward_data = {
-            'chat_id': chat_id,
-            'model': model,
-            'prompt': prompt,
-            'user_id': str(current_user.id),
-        }
-        
-        # Prepare files for multipart forwarding if images present
-        files = None
-        if images:
-            files = [('images', (img.filename, await img.read(), img.content_type)) for img in images]
-        
-        async def iter_sse():
-            try:
-                async with httpx.AsyncClient(timeout=None) as client:
-                    async with client.stream(
-                        "POST",
-                        f"{LLM_CHATBOT_URL}/api/query/stream",
-                        data=forward_data,
-                        files=files
-                    ) as resp:
-                        resp.raise_for_status()
-                        async for chunk in resp.aiter_bytes():
-                            yield chunk
-            except Exception as e:
-                print(f"Stream error: {e}")
-                yield f'event: error\ndata: {{"error": "{str(e)}"}}\n\n'
-        
-        return StreamingResponse(
-            iter_sse(),
-            media_type="text/event-stream",
-            headers={
-                "Cache-Control": "no-cache",
-                "X-Accel-Buffering": "no",
-            },
-        )
+            
+        else:
+            # Handle JSON data (backward compatibility)
+            json_data = await request.json()
+            data = QueryRequest(**json_data)
+            
+            payload = data.model_dump()
+            payload["user_id"] = str(current_user.id)
+            
+            async def iter_sse():
+                async with track_service_utilization(
+                    service_name="llm_chatbot",
+                    user_id=str(current_user.id),
+                    request_data={"prompt": data.prompt},
+                    background_tasks=background_tasks
+                ) as tracker:
+                    full_answer = ""
+                    try:
+                        async with httpx.AsyncClient(timeout=None) as client:
+                            async with client.stream(
+                                "POST",
+                                f"{LLM_CHATBOT_URL}/api/query/stream",
+                                json=payload,
+                            ) as resp:
+                                resp.raise_for_status()
+                                async for chunk in resp.aiter_bytes():
+                                    # Try to extract content for logging if possible
+                                    try:
+                                        chunk_str = chunk.decode('utf-8')
+                                        if "data: " in chunk_str:
+                                            data_parts = chunk_str.split("data: ")
+                                            for part in data_parts[1:]:
+                                                try:
+                                                    payload_json = json.loads(part.split("\n")[0])
+                                                    if payload_json.get("token"):
+                                                        full_answer += payload_json["token"]
+                                                except: pass
+                                    except: pass
+                                    yield chunk
+                    except Exception as e:
+                        print(f"Stream error: {e}")
+                        yield f'event: error\ndata: {{"error": "{str(e)}"}}\n\n'
+                    finally:
+                        tracker.set_response({"answer": full_answer})
+            
+            return StreamingResponse(
+                iter_sse(),
+                media_type="text/event-stream",
+                headers={
+                    "Cache-Control": "no-cache",
+                    "X-Accel-Buffering": "no",
+                },
+            )
+            
     except HTTPException:
         raise
     except Exception as e:

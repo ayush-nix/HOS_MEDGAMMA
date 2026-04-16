@@ -605,3 +605,38 @@ body {
   @apply align-top;
   line-height: 1.4;
 }
+
+
+/* Recharts Global Selection/Outline Fix */
+.recharts-wrapper, 
+.recharts-surface,
+.recharts-legend-wrapper,
+.recharts-tooltip-wrapper {
+  user-select: none !important;
+  -webkit-user-select: none !important;
+  -moz-user-select: none !important;
+  -ms-user-select: none !important;
+  outline: none !important;
+  -webkit-tap-highlight-color: transparent !important;
+}
+
+.recharts-cartesian-grid line,
+.recharts-xAxis line,
+.recharts-yAxis line,
+.recharts-xAxis text,
+.recharts-yAxis text {
+  user-select: none !important;
+  pointer-events: none !important;
+  outline: none !important;
+}
+
+.recharts-wrapper svg {
+  outline: none !important;
+  pointer-events: auto;
+}
+
+.recharts-wrapper svg:focus,
+.recharts-wrapper svg:focus-visible,
+.recharts-wrapper *:focus {
+  outline: none !important;
+}

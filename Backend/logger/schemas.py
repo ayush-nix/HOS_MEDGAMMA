@@ -6,3 +6,4 @@ class LogCreate(BaseModel):
     service_name: str
     request: Any
     response: Any
+    execution_time: Optional[float] = None

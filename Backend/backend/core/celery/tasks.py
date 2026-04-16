@@ -10,7 +10,7 @@ from db.session import SyncSessionLocal
 from db.models import SOPFeedback
 from api.v1.auth.models import Feedback
 from sqlalchemy import select, and_
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 import pytz
 
 logger = logging.getLogger(__name__)
@@ -325,3 +325,65 @@ def delete_old_aiaas_files():
         logger.info(f"AIaaS cleanup: {deleted_files} files deleted, {expired_reports} reports expired (cutoff: {cutoff})")
     except Exception as e:
         logger.error(f"Failed AIaaS file cleanup: {str(e)}")
+
+
+@celery_app.task(name="tasks.cleanup_inactive_sessions")
+def cleanup_inactive_sessions():
+    """Close user sessions where last_activity_at is older than 2 hours."""
+    import asyncio
+    from api.v1.auth.models import User, UserSessionHistory
+    from sqlalchemy import update, and_
+    
+    # 30 minutes inactivity threshold
+    cutoff = datetime.now(timezone.utc) - timedelta(minutes=30)
+    
+    try:
+        with SyncSessionLocal() as session:
+            # 1. Identify users who have timed out
+            timed_out_users_q = select(User.id, User.last_activity_at).where(and_(
+                User.current_session_id != None,
+                User.last_activity_at < cutoff
+            ))
+            timed_out_users = session.execute(timed_out_users_q).fetchall()
+            
+            users_affected = 0
+            sessions_closed = 0
+            
+            for uid, last_act in timed_out_users:
+                # Use last_activity_at as logout_time, or the cutoff as a safe fallback
+                logout_timestamp = last_act if last_act else cutoff
+                
+                # Update history table
+                stmt_hist = (
+                    update(UserSessionHistory)
+                    .where(and_(
+                        UserSessionHistory.user_id == uid,
+                        UserSessionHistory.logout_time == None
+                    ))
+                    .values(logout_time=logout_timestamp)
+                )
+                result_hist = session.execute(stmt_hist)
+                sessions_closed += result_hist.rowcount
+                
+                # Update user table
+                stmt_user = (
+                    update(User)
+                    .where(User.id == uid)
+                    .values(
+                        current_session_id=None,
+                        is_active=False,
+                        last_logout_at=logout_timestamp
+                    )
+                )
+                session.execute(stmt_user)
+                users_affected += 1
+            
+            session.commit()
+            
+            if users_affected > 0:
+                logger.info(f"Cleanup: Invalidated {users_affected} users and closed {sessions_closed} sessions based on their last activity.")
+            else:
+                logger.info("Cleanup: No inactive sessions to close.")
+                
+    except Exception as e:
+        logger.error(f"Failed to cleanup inactive sessions: {str(e)}")

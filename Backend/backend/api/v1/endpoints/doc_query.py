@@ -1,4 +1,4 @@
-from fastapi import APIRouter, UploadFile, File, Form, HTTPException, Depends
+from fastapi import APIRouter, UploadFile, File, Form, HTTPException, Depends, BackgroundTasks
 from pydantic import BaseModel
 import httpx
 import os
@@ -9,7 +9,8 @@ from fastapi.responses import StreamingResponse
 from services.chat_service import get_document_chat_service
 from api.v1.utils.serializers import make_json_serializable
 from schemas.chat import Query, File as FileSchema
-from typing import List
+from typing import List, Optional
+from api.v1.utils.logging_helper import track_service_utilization
 
 class QueryRequest(BaseModel):
     query: str
@@ -23,6 +24,7 @@ MAX_DOC_QUERY_CHATS_PER_USER = 10
 @router.post("/{chat_id}/upload-and-add-file")
 async def upload_and_add_file(
     chat_id: str,
+    background_tasks: BackgroundTasks,
     files: List[UploadFile] = File(...),
     current_user: User = Depends(get_current_active_user)
 ):
@@ -44,7 +46,7 @@ async def upload_and_add_file(
             "user_id": str(current_user.id),
             "session_id": chat_id
         }
-        async with httpx.AsyncClient(timeout=120) as client:
+        async with httpx.AsyncClient(timeout=300.0) as client:
             response = await client.post(f"{DOC_QUERY_URL}/upload/", data=data, files=multipart_files)
             response.raise_for_status()
             result = response.json()
@@ -64,22 +66,12 @@ async def upload_and_add_file(
         raise HTTPException(status_code=500, detail=f"Upload & attach failed: {str(e)}")
 
 
-async def log_request(user_id, service_name, request_data, response_data):
-    try:
-        async with httpx.AsyncClient(timeout=10) as client:
-            await client.post(LOGGER_URL, json={
-                    "user_id": user_id,
-                    "service_name": service_name,
-                    "request": request_data,
-                    "response": response_data,
-                })
-    except Exception as e:
-            print("Logger failed:", e)
     
 @router.post("/{chat_id}/query-and-add")
 async def query_and_add_to_chat(
     chat_id: str,
     data: QueryRequest,
+    background_tasks: BackgroundTasks,
     current_user: User = Depends(get_current_active_user)
 ):
     """Query documents and add result to chat history."""
@@ -99,17 +91,17 @@ async def query_and_add_to_chat(
             {"query": h["query"], "answer": h["answer"]}
             for h in chat_history
         ]
-        async with httpx.AsyncClient(timeout=120) as client:
-            response = await client.post(f"{DOC_QUERY_URL}/query/", json=request_data)
-            response.raise_for_status()
-            result = response.json()
-
-        await log_request(
-            user_id=str(current_user.id),
+        async with track_service_utilization(
             service_name="doc_query",
+            user_id=str(current_user.id),
             request_data=data.query,
-            response_data=result["answer"]
-        )
+            background_tasks=background_tasks
+        ) as tracker:
+            async with httpx.AsyncClient(timeout=300.0) as client:
+                response = await client.post(f"{DOC_QUERY_URL}/query/", json=request_data)
+                response.raise_for_status()
+                result = response.json()
+                tracker.set_response(result["answer"])
 
         query_history = Query(
             query=result["query"],

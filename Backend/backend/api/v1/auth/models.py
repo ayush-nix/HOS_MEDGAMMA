@@ -13,6 +13,7 @@ class User(Base):
     current_session_id = Column(String, unique=True, nullable=True)
     last_login_at = Column(DateTime(timezone=True), nullable=True)
     last_logout_at = Column(DateTime(timezone=True), nullable=True)
+    last_activity_at = Column(DateTime(timezone=True), nullable=True)
     
     # Login security fields
     failed_login_attempts = Column(Integer, default=0)
@@ -32,6 +33,16 @@ class LoginEvent(Base):
     id = Column(Integer, primary_key=True, index=True, autoincrement=True)
     user_id = Column(String, ForeignKey("users.id"), nullable=False, index=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False, index=True)    
+
+
+class UserSessionHistory(Base):
+    __tablename__ = "user_session_history"
+
+    id = Column(Integer, primary_key=True, index=True, autoincrement=True)
+    session_id = Column(String, index=True, nullable=False)
+    user_id = Column(String, ForeignKey("users.id"), nullable=False, index=True)
+    login_time = Column(DateTime(timezone=True), server_default=func.now(), nullable=False, index=True)
+    logout_time = Column(DateTime(timezone=True), nullable=True)
 
 
 class SystemSettings(Base):
