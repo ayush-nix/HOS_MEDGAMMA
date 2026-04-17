@@ -95,13 +95,40 @@ def load_document(path: str) -> List[Document]:
                 "page_number": pg_0_indexed + 1 if pg_0_indexed is not None else None
             })
         return docs
-    elif ext == ".docx" or ext == ".doc":
+    elif ext == ".docx":
+        _log("LoadDocument", "Loading DOCX")
         loader = UnstructuredWordDocumentLoader(path)
         docs = loader.load()
         for d in docs:
             d.page_content = sanitize_text(d.page_content)
             d.metadata.update({"source": path, "page_number": None})
         return docs
+    elif ext == ".doc":
+        # LibreOffice conversion avoids "not a zip archive (so not a docx file)" when parsing legacy .doc.
+        _log("LoadDocument", "Converting legacy DOC to DOCX via LibreOffice...")
+        import subprocess, tempfile, shutil
+        tmp_dir = tempfile.mkdtemp()
+        try:
+            result = subprocess.run(
+                ["libreoffice", "--headless", "--convert-to", "docx", "--outdir", tmp_dir, path],
+                capture_output=True, text=True, timeout=300
+            )
+            if result.returncode != 0:
+                raise RuntimeError(f"LibreOffice conversion failed: {result.stderr}")
+
+            converted = [f for f in os.listdir(tmp_dir) if f.lower().endswith(".docx")]
+            if not converted:
+                raise RuntimeError("LibreOffice produced no .docx output")
+
+            converted_path = os.path.join(tmp_dir, converted[0])
+            loader = UnstructuredWordDocumentLoader(converted_path)
+            docs = loader.load()
+            for d in docs:
+                d.page_content = sanitize_text(d.page_content)
+                d.metadata.update({"source": path, "page_number": None})
+            return docs
+        finally:
+            shutil.rmtree(tmp_dir, ignore_errors=True)
     elif ext == ".pptx":
         _log("LoadDocument", "Loading PPTX")
         loader = UnstructuredPowerPointLoader(path)
