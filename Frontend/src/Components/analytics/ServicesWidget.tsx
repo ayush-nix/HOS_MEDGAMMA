@@ -1,10 +1,19 @@
 "use client";
 
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useState, useRef, useCallback } from "react";
 import axios from "axios";
 import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer, Legend, BarChart, Bar, XAxis, YAxis, CartesianGrid } from "recharts";
 import { useIsVisible } from "@/Hooks/useIsVisible";
 import { getAnalyticsServices } from "@/lib/constants";
+
+const SERVICE_DISPLAY_NAMES: Record<string, string> = {
+  soc_simple: "SOC",
+  doc_generator: "SOC for Procurement",
+};
+
+const getServiceDisplayName = (service: string) => {
+  return SERVICE_DISPLAY_NAMES[service] ?? service;
+};
 
 export function ServicesWidget() {
   const [filter, setFilter] = useState("current_week");
@@ -38,7 +47,7 @@ export function ServicesWidget() {
 
   const colors = ["#2D4A1F", "#5D7A2E", "#8B9D5E", "#B8860B", "#DAA520", "#4B7B8C", "#6B9FAB", "#8B0000", "#4B0082"];
 
-  const fetchServices = async () => {
+  const fetchServices = useCallback(async () => {
     setLoading(true);
     try {
       if (filter === "custom" && (!startDate || !endDate)) { setLoading(false); return; }
@@ -51,7 +60,7 @@ export function ServicesWidget() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [filter, startDate, endDate]);
 
   useEffect(() => {
     if (isVisible) {
@@ -72,7 +81,7 @@ export function ServicesWidget() {
     // Use numerical_data if available as it's already aggregated by backend
     if (data.numerical_data && data.numerical_data.length > 0) {
       return data.numerical_data.map(item => ({
-        name: item.service,
+        name: getServiceDisplayName(item.service),
         value: metric === "requests" ? item.requests : item.avg_response_time
       })).sort((a, b) => b.value - a.value);
     }
@@ -94,7 +103,7 @@ export function ServicesWidget() {
 
     return Object.entries(totals)
       .map(([service, stats]) => ({
-        name: service,
+        name: getServiceDisplayName(service),
         value: metric === "requests" ? stats.sum : (stats.count > 0 ? stats.sum / stats.count : 0)
       }))
       .sort((a, b) => b.value - a.value);
@@ -239,7 +248,7 @@ export function ServicesWidget() {
                     <tr key={idx} className="hover:bg-gray-50/50 transition-colors">
                       <td className="py-2.5 flex items-center gap-2">
                         <span className="inline-block w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ background: colors[idx % colors.length] }} />
-                        <span className="font-semibold text-army-forest">{row.service}</span>
+                        <span className="font-semibold text-army-forest">{getServiceDisplayName(row.service)}</span>
                       </td>
                       <td className="py-2.5 text-right tabular-nums font-bold text-army-forest">
                         {metric === "requests" ? row.requests.toLocaleString() : `${row.avg_response_time.toFixed(3)}s`}

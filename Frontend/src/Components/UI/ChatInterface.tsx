@@ -219,6 +219,22 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ className, isChatStarted 
   const currentSessionLoading = currentSession?.isLoading || false;
 
   const sendMessageToAPI = async (messageText: string, images: ImageFile[]) => {
+    if (!currentSession) {
+      toast({
+        title: 'No active chat',
+        description: 'Start or select a chat session before sending a message.',
+        variant: 'destructive',
+      });
+      return;
+    }
+    if (!chatId) {
+      toast({
+        title: 'Chat not ready',
+        description: 'Please wait for the chat session to initialize, then try again.',
+        variant: 'destructive',
+      });
+      return;
+    }
     const sessionId = currentSession.id;
     
     // Create a copy of images to use in the API call

@@ -361,7 +361,7 @@ services:
       - ai-network
 
   frontend:
-    image: frontend:latest
+    image: frontendprod:1704
     build:
       context: ./Frontend
       dockerfile: Dockerfile

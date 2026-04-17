@@ -16,6 +16,7 @@ import tempfile
 from pathlib import Path
 import shutil
 import httpx
+import time
 import structlog
 from ppt_generator.vectorstore_cache import GLOBAL_VS_CACHE
 
@@ -71,13 +72,14 @@ def _format_slides_text(slides) -> str:
     return "\n".join(lines).strip()
 
 
-async def log_request(user_id: str, request_data, response_data):
+async def log_request(user_id: str, request_data, response_data, execution_time: float | None = None):
     try:
         await _get_logger_client().post(LOGGER_URL, json={
             "user_id": user_id,
             "service_name": "ppt_generator",
             "request": request_data,
             "response": response_data,
+            "execution_time": execution_time,
         })
     except Exception as e:
         logger.warning(f"Logger failed: {e}")
@@ -164,7 +166,6 @@ async def generate_content_form(
         description="Tone: concise (25-60 chars) or comprehensive (60-110 chars)",
     ),
     user_prompt: Optional[str] = Form(None, description="User prompt"),
-    background_tasks: BackgroundTasks = BackgroundTasks(),
 ):
     """
     Generate presentation content using PPTGenerator with optional document files
@@ -178,6 +179,7 @@ async def generate_content_form(
     """
     temp_file_paths = []
     clear_cache()
+    request_start_time = time.perf_counter()
     try:
         # Save uploaded files temporarily
         if files and any(f.filename for f in files):
@@ -185,22 +187,16 @@ async def generate_content_form(
                 [f for f in files if f.filename]
             )
 
-        # Generate presentation using PPTGenerator
-        async with track_service_utilization(
-            service_name="pptx_generation",
-            user_id="pptx_user",
-            request_data={"topic": topic, "num_slides": num_slides},
-            background_tasks=background_tasks
-        ) as tracker:
-            result = ppt_generator.generate_presentation(
-                topic=topic,
-                file_paths=temp_file_paths if temp_file_paths else None,
-                num_slides=num_slides,
-                model_role="primary",
-                tone=tone,
-                user_prompt=user_prompt,
-            )
-            tracker.set_response({"success": result.get("success"), "total_slides": result.get("total_slides")})
+        # Generate presentation using PPTGenerator.
+        # Logging is handled below so only one clean admin log is saved.
+        result = ppt_generator.generate_presentation(
+            topic=topic,
+            file_paths=temp_file_paths if temp_file_paths else None,
+            num_slides=num_slides,
+            model_role="primary",
+            tone=tone,
+            user_prompt=user_prompt,
+        )
 
         if not result["success"]:
             raise HTTPException(
@@ -230,6 +226,7 @@ async def generate_content_form(
             user_id=_extract_user_id(request),
             request_data=req_text,
             response_data=_format_slides_text(result["slides"]),
+            execution_time=time.perf_counter() - request_start_time,
         )
 
         return response_payload
@@ -279,6 +276,7 @@ async def regenerate_slide_form(
     Returns the regenerated slide with metadata.
     """
     temp_file_paths = []
+    request_start_time = time.perf_counter()
 
     try:
         # Save uploaded files temporarily
@@ -332,6 +330,7 @@ async def regenerate_slide_form(
             user_id=_extract_user_id(request),
             request_data=req_text,
             response_data=_format_slides_text([result["slide"]]),
+            execution_time=time.perf_counter() - request_start_time,
         )
 
         return response_payload
@@ -468,7 +467,7 @@ async def create_pptx(
 
         temp_files_to_clean = []
         async with track_service_utilization(
-            service_name="pptx_file_creation",
+            service_name="ppt_generator",
             user_id="pptx_user",
             request_data={"heading": heading, "template": template},
             background_tasks=background_tasks

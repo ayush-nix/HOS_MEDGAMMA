@@ -182,11 +182,22 @@ def generate_aiaas_report(self, report_id: int, uploaded_file_path: str, origina
 
         filename = original_filename or os.path.basename(uploaded_file_path)
 
+        # Fetch user_id from report record to pass to analytics for logging
+        report_user_id = "anonymous"
+        try:
+            with SyncSessionLocal() as session:
+                from db.aiaas_models import AIaaSReport
+                uid_stmt = select(AIaaSReport.user_id).where(AIaaSReport.id == report_id)
+                report_user_id = session.execute(uid_stmt).scalar() or "anonymous"
+        except Exception:
+            pass
+
         # Step 1: Upload file to Ekam Analytics for analysis
         with open(uploaded_file_path, "rb") as f:
             analyze_resp = requests.post(
                 f"{EKAM_ANALYTICS_URL}/api/v1/analyze",
                 files={"file": (filename, f)},
+                headers={"X-User-Id": str(report_user_id)},
                 timeout=300,
             )
         analyze_resp.raise_for_status()

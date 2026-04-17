@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useState, useRef, useCallback } from "react";
 import axios from "axios";
 import {
   Area,
@@ -32,7 +32,7 @@ export function UserGrowthChart() {
   const lastFetchedKey = useRef<string | null>(null);
   const [animateChart, setAnimateChart] = useState(false);
 
-  const fetchGrowth = async () => {
+  const fetchGrowth = useCallback(async () => {
     setLoading(true);
     try {
       if (filter === "custom" && (!startDate || !endDate)) { setLoading(false); return; }
@@ -45,7 +45,7 @@ export function UserGrowthChart() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [filter, startDate, endDate]);
 
   useEffect(() => {
     if (isVisible) {

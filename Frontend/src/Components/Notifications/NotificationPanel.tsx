@@ -10,7 +10,7 @@ interface NotificationPanelProps {
     onClose: () => void;
 }
 
-const NotificationPanel: React.FC<NotificationPanelProps> = ({ onClose: _onClose }) => {
+const NotificationPanel: React.FC<NotificationPanelProps> = ({ onClose }) => {
     const { notifications, setNotifications, markAsRead, markAllAsRead, isLoading, setLoading } = useNotificationStore();
     const safeNotifications: Notification[] = notifications.filter((n): n is Notification => n != null);
 
@@ -76,16 +76,27 @@ const NotificationPanel: React.FC<NotificationPanelProps> = ({ onClose: _onClose
 
     return (
         <div className="bg-gray-900 border border-gray-800 rounded-lg shadow-2xl overflow-hidden flex flex-col max-h-[500px]">
-            <div className="p-4 border-b border-gray-800 flex justify-between items-center bg-gray-900/50">
+            <div className="p-4 border-b border-gray-800 flex justify-between items-center gap-2 bg-gray-900/50">
                 <h3 className="text-sm font-semibold text-white">Notifications</h3>
-                {safeNotifications.some(n => !n.is_read) && (
+                <div className="flex items-center gap-3 shrink-0">
+                    {safeNotifications.some(n => !n.is_read) && (
+                        <button
+                            type="button"
+                            onClick={handleMarkAllAsRead}
+                            className="text-xs text-blue-400 hover:text-blue-300 transition-colors"
+                        >
+                            Mark all read
+                        </button>
+                    )}
                     <button
-                        onClick={handleMarkAllAsRead}
-                        className="text-xs text-blue-400 hover:text-blue-300 transition-colors"
+                        type="button"
+                        onClick={onClose}
+                        className="text-xs text-gray-400 hover:text-white transition-colors"
+                        aria-label="Close notifications"
                     >
-                        Mark all read
+                        Close
                     </button>
-                )}
+                </div>
             </div>
 
             <div className="overflow-y-auto flex-1 custom-scrollbar">

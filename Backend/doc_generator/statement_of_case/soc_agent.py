@@ -53,6 +53,12 @@ class SOCAgent:
                 final_output=None,
                 conversation_history=[],
             )
+            # Record the first user turn so logger Q&A includes initial input.
+            conversation_history = state.get("conversation_history", [])
+            conversation_history.append({
+                "user_input": user_prompt,
+            })
+            state = {**state, "conversation_history": conversation_history}
         else:
             print(f"=== PROCESSING EXISTING SESSION ===")
             # Existing session - add user prompt to conversation history
@@ -104,7 +110,6 @@ class SOCAgent:
                     # Add clarification to conversation history
                     conversation_history = state.get("conversation_history", [])
                     conversation_history.append({
-                        "user_input": user_prompt,
                         "system_response": clarification_message
                     })
                     
@@ -128,12 +133,8 @@ class SOCAgent:
 
                 remaining_missing = [f for f in state["missing_fields"] if f != answered_field]
 
-                # Add successful answer to conversation history
+                # User input was already recorded once at turn start; avoid duplicate entries.
                 conversation_history = state.get("conversation_history", [])
-                conversation_history.append({
-                    "user_input": user_prompt,
-                    "system_response": f"Got it! I've recorded the {answered_field.replace('_', ' ')}."
-                })
 
                 state = {
                     **state,

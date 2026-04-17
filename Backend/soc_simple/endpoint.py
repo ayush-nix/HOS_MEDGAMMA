@@ -1,9 +1,13 @@
 """API endpoints for SOC Simple service."""
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request, BackgroundTasks
 from fastapi.responses import JSONResponse, FileResponse
 import os
+import json
+import base64
 import traceback
 import uuid
+import httpx
+import time
 from datetime import datetime, timedelta
 from schemas.soc import ChatMessage, SessionResponse, SOCData
 from config import Config
@@ -21,6 +25,121 @@ if os.path.exists(SAVE_FOLDER) and not os.path.isdir(SAVE_FOLDER):
 os.makedirs(SAVE_FOLDER, exist_ok=True)
 
 soc_service = SOCService()
+
+# ── Logging Helpers ────────────────────────────────────────────
+LOGGER_URL = os.getenv("LOGGER_URL", "http://logger:9000/log")
+_logger_client = None
+
+
+def _get_logger_client():
+    global _logger_client
+    if _logger_client is None:
+        _logger_client = httpx.AsyncClient(timeout=httpx.Timeout(10.0, connect=5.0))
+    return _logger_client
+
+
+def _extract_user_id(request: Request) -> str:
+    token = request.cookies.get("access_token")
+    if not token:
+        return "anonymous"
+    try:
+        payload_b64 = token.split(".")[1]
+        payload_b64 += "=" * (-len(payload_b64) % 4)
+        payload = json.loads(base64.urlsafe_b64decode(payload_b64))
+        return str(payload.get("sub", "anonymous"))
+    except Exception:
+        return "anonymous"
+
+
+async def _log_request(
+    user_id: str,
+    service_name: str,
+    request_data: str,
+    response_data: str,
+    execution_time: float | None = None,
+):
+    try:
+        await _get_logger_client().post(LOGGER_URL, json={
+            "user_id": str(user_id),
+            "service_name": service_name,
+            "request": request_data,
+            "response": response_data,
+            "execution_time": execution_time,
+        })
+    except Exception:
+        pass
+
+
+def _format_soc_conversation(session_data: dict) -> str:
+    """Format SOC Simple conversation history as markdown Q&A pairs."""
+    history = session_data.get("conversation_history", [])
+    if not history:
+        return "No conversation history available."
+
+    lines = []
+    pending_question = None
+    for entry in history:
+        if isinstance(entry, dict):
+            if "system_response" in entry and entry["system_response"]:
+                pending_question = entry["system_response"]
+            if "user_input" in entry and entry["user_input"]:
+                q = pending_question or "Title"
+                lines.append(f"**Q:** {q}  ")
+                lines.append(f"**A:** {entry['user_input']}\n")
+                pending_question = None
+    return "\n".join(lines) if lines else "No Q&A pairs recorded."
+
+
+def _format_soc_answer(session_data: dict, final_output: dict) -> str:
+    """Format SOC Simple generated output as markdown."""
+    extracted = session_data.get("extracted_data")
+    title = "N/A"
+    comprehensive = ""
+    if extracted:
+        if hasattr(extracted, "title"):
+            title = extracted.title or "N/A"
+            comprehensive = extracted.comprehensive_answer or ""
+        elif isinstance(extracted, dict):
+            title = extracted.get("title", "N/A")
+            comprehensive = extracted.get("comprehensive_answer", "")
+
+    parts = [
+        f"**SOC Document Generated**",
+        f"**Title:** {title}\n",
+        f"**Extracted Fields:**",
+        f"- **Title:** {title}",
+    ]
+    if comprehensive:
+        parts.append(f"- **Comprehensive Answer:** {comprehensive}")
+
+    if final_output:
+        parts.append(f"\n**Generated Sections:**")
+        sections = [
+            ("Introduction", "introduction_content"),
+            ("Proposal", "proposal_content"),
+            ("Justification", "justification_content"),
+            ("Financial Effect", "financial_content"),
+            ("Summary", "summary_content"),
+        ]
+        for label, key in sections:
+            section = final_output.get(key)
+            if section and isinstance(section, dict):
+                points = section.get("points", [])
+                if points and isinstance(points, list):
+                    section_parts = []
+                    for pt in points:
+                        if isinstance(pt, dict):
+                            pt_text = pt.get("text", "")
+                            pt_num = pt.get("number", "")
+                            if pt_text:
+                                section_parts.append(f"{pt_num}. {pt_text}" if pt_num else pt_text)
+                            for sp in pt.get("subpoints", []):
+                                if isinstance(sp, dict) and sp.get("text"):
+                                    sp_num = sp.get("number", "")
+                                    section_parts.append(f"  {sp_num}. {sp['text']}" if sp_num else f"  {sp['text']}")
+                    parts.append(f"### {label}\n" + "\n".join(section_parts) + "\n")
+
+    return "\n".join(parts)
 
 
 def cleanup_old_files(folder: str, days: int = 7) -> None:
@@ -90,8 +209,9 @@ async def chat(chat_message: ChatMessage):
 
 
 @router.post("/generate-soc")
-async def generate_soc(request_data: dict):
+async def generate_soc(request_data: dict, request: Request = None, background_tasks: BackgroundTasks = None):
     """Generate SOC document from session data."""
+    request_start_time = time.perf_counter()
     try:
         # Best-effort cleanup of old generated files to avoid disk bloat
         cleanup_old_files(SAVE_FOLDER, days=7)
@@ -147,6 +267,24 @@ async def generate_soc(request_data: dict):
         # Generate DOCX
         file_path = build_soc_doc(soc_data)
         filename = os.path.basename(file_path)
+
+        # Log the request
+        if request and background_tasks:
+            user_id = _extract_user_id(request)
+            prompt_text = (
+                f"**SOC Simple Generation**\n\n"
+                f"**Questions & Answers:**\n---\n"
+                f"{_format_soc_conversation(session_data)}"
+            )
+            answer_text = _format_soc_answer(session_data, final_output)
+            background_tasks.add_task(
+                _log_request,
+                user_id,
+                "soc_simple",
+                prompt_text,
+                answer_text,
+                time.perf_counter() - request_start_time,
+            )
 
         return FileResponse(
             path=file_path,

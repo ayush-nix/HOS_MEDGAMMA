@@ -1,10 +1,12 @@
-from fastapi import APIRouter, HTTPException, Form, Depends, UploadFile, File
+from fastapi import APIRouter, HTTPException, Form, Depends, UploadFile, File, Request, BackgroundTasks
 from fastapi.responses import JSONResponse, FileResponse
 from pydantic import BaseModel
 from typing import Optional, List, Dict, Any, Tuple
 import uuid
 import os
 import io
+import base64
+import httpx
 from datetime import datetime, timedelta
 import re
 from docx import Document
@@ -14,6 +16,7 @@ from docx.oxml.ns import qn
 from config import Config
 import json
 import traceback
+import time
 from services.sender_service import get_sender_service
 from schemas.sender import SenderInfo
 from auth_dependency import get_current_user_id
@@ -26,6 +29,98 @@ except Exception:
     _OLLAMA_AVAILABLE = False
 
 router = APIRouter()
+
+# ── Centralized Logging Helpers ────────────────────────────────
+LOGGER_URL = os.getenv("LOGGER_URL", "http://logger:9000/log")
+_logger_client = None
+
+
+def _get_logger_client():
+    global _logger_client
+    if _logger_client is None:
+        _logger_client = httpx.AsyncClient(timeout=httpx.Timeout(10.0, connect=5.0))
+    return _logger_client
+
+
+async def _log_request(
+    user_id: str,
+    service_name: str,
+    request_data: str,
+    response_data: str,
+    execution_time: float | None = None,
+):
+    try:
+        await _get_logger_client().post(LOGGER_URL, json={
+            "user_id": str(user_id),
+            "service_name": service_name,
+            "request": request_data,
+            "response": response_data,
+            "execution_time": execution_time,
+        })
+    except Exception:
+        pass
+
+
+def _format_qa_pairs(qa_pairs: list) -> str:
+    """Format Q&A pairs as markdown."""
+    if not qa_pairs:
+        return "No Q&A pairs recorded."
+    lines = []
+    for qa in qa_pairs:
+        if isinstance(qa, dict):
+            q = qa.get("question", "User input")
+            a = qa.get("answer", "")
+            lines.append(f"**Q:** {q}  ")
+            lines.append(f"**A:** {a}\n")
+    return "\n".join(lines) if lines else "No Q&A pairs recorded."
+
+
+def _format_content_blocks(blocks: list, max_blocks: int = 50) -> str:
+    """Format content blocks as markdown, including table support."""
+    if not blocks:
+        return "No content blocks."
+    parts = []
+    for block in blocks[:max_blocks]:
+        if isinstance(block, dict):
+            btype = block.get("type", "unknown")
+            number = block.get("number", "")
+
+            if btype == "table":
+                # Render as a proper markdown table
+                headers = block.get("headers", [])
+                rows = block.get("rows", [])
+                if headers:
+                    parts.append(f"### {number}. Table")
+                    header_row = "| " + " | ".join(str(h) for h in headers) + " |"
+                    separator = "| " + " | ".join("---" for _ in headers) + " |"
+                    parts.append(header_row)
+                    parts.append(separator)
+                    for row in rows:
+                        row_str = "| " + " | ".join(str(cell) for cell in row) + " |"
+                        parts.append(row_str)
+                    parts.append("")
+            else:
+                text = block.get("text", "")
+                parts.append(f"### {number}. {btype.replace('_', ' ').title()}\n{text}\n")
+    if len(blocks) > max_blocks:
+        parts.append(f"... and {len(blocks) - max_blocks} more blocks")
+    return "\n".join(parts)
+
+
+def _format_extracted_fields(session_data: dict) -> str:
+    """Format extracted session data fields as markdown."""
+    parts = []
+    if session_data.get("title"):
+        parts.append(f"- **Title:** {session_data['title']}")
+    if session_data.get("file_reference"):
+        parts.append(f"- **File Reference:** {session_data['file_reference']}")
+    addr = session_data.get("addressee_1", [])
+    if addr and isinstance(addr, list):
+        parts.append(f"- **Addressee:** {', '.join(str(a) for a in addr)}")
+    if session_data.get("additional_details") and session_data["additional_details"] != "none":
+        parts.append(f"- **Additional Details:** {session_data['additional_details']}")
+    return "\n".join(parts) if parts else "No fields extracted."
+
 
 # --- Enhanced Logging Helper ---
 def print_bordered(text: str, title: str = ""):
@@ -158,7 +253,7 @@ def _maybe_llm_generate(prompt: str, use_json_format: bool = False) -> str:
         
         llm = ChatOllama(
             model=os.environ.get('OLLAMA_MODEL', 'gpt-oss:20b'),
-            base_url=os.environ.get('OLLAMA_BASE_URL', 'http://172.17.0.1:11434'),
+            base_url=os.environ.get('OLLAMA_BASE_URL', 'http://host.docker.internal:11434'),
             num_ctx=32000,
             **model_kwargs
         )
@@ -1068,8 +1163,10 @@ async def chat(chat_message: ChatMessage, user_id: str = Depends(get_current_use
 @router.post("/generate-letter")
 async def generate_letter(
     service_data: ServiceLetterData,
-    user_id: int = Depends(get_current_user_id)
+    user_id: int = Depends(get_current_user_id),
+    background_tasks: BackgroundTasks = None,
 ):
+    request_start_time = time.perf_counter()
     # Best-effort cleanup of old generated files to avoid disk bloat
     cleanup_old_files(SAVE_FOLDER, days=7)
 
@@ -1170,6 +1267,29 @@ IMPORTANT:
         session["data"].pop("_last_content_blocks", None)
         session["data"].pop("_modification_request", None)
         filename = os.path.basename(file_path)
+
+        # Log the request
+        if background_tasks:
+            prompt_text = (
+                f"**Service Letter Generation**\n\n"
+                f"**Questions & Answers:**\n---\n"
+                f"{_format_qa_pairs(qa_pairs)}"
+            )
+            answer_text = (
+                f"**Service Letter Generated**\n\n"
+                f"**Extracted Fields:**\n"
+                f"{_format_extracted_fields(session['data'])}\n\n"
+                f"**Generated Content ({len(final_blocks) if final_blocks else 0} blocks):**\n"
+                f"{_format_content_blocks(final_blocks) if final_blocks else 'No content blocks.'}"
+            )
+            background_tasks.add_task(
+                _log_request,
+                str(user_id),
+                "service_letter",
+                prompt_text,
+                answer_text,
+                time.perf_counter() - request_start_time,
+            )
 
         return FileResponse(
             path=file_path,
@@ -1968,9 +2088,11 @@ class ReplyLetterGenerateRequest(BaseModel):
 @router.post("/reply-letter/generate")
 async def reply_letter_generate(
     request: ReplyLetterGenerateRequest,
-    user_id: str = Depends(get_current_user_id)
+    user_id: str = Depends(get_current_user_id),
+    background_tasks: BackgroundTasks = None,
 ):
     """Generate a reply service letter using extracted data + sender info from DB."""
+    request_start_time = time.perf_counter()
     session_id = request.session_id
     if session_id not in reply_sessions:
         return JSONResponse(
@@ -2342,6 +2464,54 @@ IMPORTANT RULES:
         filename = os.path.basename(file_path)
 
         print_bordered(f"Reply letter generated: {file_path}", "REPLY LETTER GENERATED")
+
+        # Log the request
+        if background_tasks:
+            data = session.get("data", {})
+            qa_lines = []
+            # Reconstruct Q&A from the known reply letter fields
+            if data.get("file_reference"):
+                qa_lines.append(f"**Q:** What is the file reference number for this reply letter?")
+                qa_lines.append(f"**A:**\n{data['file_reference']}\n")
+            if data.get("title"):
+                qa_lines.append(f"**Q:** What is the topic/subject for this reply letter?")
+                qa_lines.append(f"**A:**\n{data['title']}\n")
+            if data.get("additional_details") and data["additional_details"].lower() != "none":
+                qa_lines.append(f"**Q:** Please add any additional information or specific details.")
+                qa_lines.append(f"**A:**\n{data['additional_details']}\n")
+            # Also include any post-completion modification messages from conversation_history
+            conv_history = session.get("conversation_history", [])
+            # Skip the first 3 answers (they correspond to the fields above)
+            modification_msgs = [msg["user"] for msg in conv_history[3:] if isinstance(msg, dict) and "user" in msg]
+            for mod in modification_msgs:
+                qa_lines.append(f"**Q:** User modification request")
+                qa_lines.append(f"**A:**\n{mod}\n")
+            qa_text = "\n".join(qa_lines) if qa_lines else "No Q&A pairs recorded."
+
+            num_letters = len(original_letters)
+            prompt_text = (
+                f"**Reply Letter Generation**\n"
+                f"**Original Letters:** {num_letters}\n\n"
+                f"**Questions & Answers:**\n---\n"
+                f"{qa_text}"
+            )
+
+            content_blocks = session.get("data", {}).get("main_content", {}).get("content_blocks", [])
+            answer_text = (
+                f"**Reply Letter Generated**\n\n"
+                f"**Extracted Fields:**\n"
+                f"{_format_extracted_fields(session['data'])}\n\n"
+                f"**Generated Content ({len(content_blocks)} blocks):**\n"
+                f"{_format_content_blocks(content_blocks)}"
+            )
+            background_tasks.add_task(
+                _log_request,
+                str(user_id),
+                "reply_letter",
+                prompt_text,
+                answer_text,
+                time.perf_counter() - request_start_time,
+            )
 
         return FileResponse(
             path=file_path,

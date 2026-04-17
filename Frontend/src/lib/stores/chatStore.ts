@@ -9,6 +9,8 @@ export interface ChatMessage {
   loading?: boolean;
   model?: string;
   isError?: boolean;
+  /** Data URLs or preview URLs for user-attached images */
+  images?: string[];
 }
 
 export interface ChatApiResponse {

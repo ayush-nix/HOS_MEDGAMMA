@@ -38,7 +38,7 @@ from processing.data_engine import execute_pandas_query
 logger = logging.getLogger('ekam.analyst_llm')
 
 # ─── CONFIGURATION ───────────────────────────────────────────────────────────
-OLLAMA_URL = 'http://172.17.0.1:11434'
+OLLAMA_URL = 'http://host.docker.internal:11434'
 MODEL_NAME = 'mistral'
 LLM_TIMEOUT = 300          # 5 minutes — Mistral on CPU needs time
 MAX_TOKENS_NARRATOR = 700  # Mode 1: rich context explanation

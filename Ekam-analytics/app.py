@@ -6,7 +6,10 @@ import os
 import json
 import asyncio
 import logging
+import time
+import base64
 from logging.handlers import RotatingFileHandler
+import httpx
 
 import pandas as pd
 from fastapi import FastAPI, UploadFile, File, HTTPException, Request, BackgroundTasks
@@ -63,6 +66,54 @@ app.add_middleware(
 # Static files & templates
 app.mount("/static", StaticFiles(directory=os.path.join(BASE_DIR, "static")), name="static")
 templates = Jinja2Templates(directory=os.path.join(BASE_DIR, "templates"))
+
+# ── Centralized Logging Helpers ────────────────────────────────
+LOGGER_URL = os.getenv("LOGGER_URL", "http://logger:9000/log")
+_logger_client = None
+
+
+def _get_logger_client():
+    global _logger_client
+    if _logger_client is None:
+        _logger_client = httpx.AsyncClient(timeout=httpx.Timeout(10.0, connect=5.0))
+    return _logger_client
+
+
+def _extract_user_id(request: Request) -> str:
+    # Check X-User-Id header first (set by internal services like Celery)
+    header_uid = request.headers.get("x-user-id")
+    if header_uid:
+        return str(header_uid)
+    token = request.cookies.get("access_token")
+    if not token:
+        return "anonymous"
+    try:
+        payload_b64 = token.split(".")[1]
+        payload_b64 += "=" * (-len(payload_b64) % 4)
+        payload = json.loads(base64.urlsafe_b64decode(payload_b64))
+        return str(payload.get("sub", "anonymous"))
+    except Exception:
+        return "anonymous"
+
+
+async def _log_request(
+    user_id: str,
+    service_name: str,
+    request_data: str,
+    response_data: str,
+    execution_time: float | None = None,
+):
+    try:
+        await _get_logger_client().post(LOGGER_URL, json={
+            "user_id": str(user_id),
+            "service_name": service_name,
+            "request": request_data,
+            "response": response_data,
+            "execution_time": execution_time,
+        })
+    except Exception:
+        pass
+
 
 @app.exception_handler(Exception)
 async def global_exception_handler(request: Request, exc: Exception):
@@ -142,8 +193,9 @@ async def dashboard(request: Request, dataset_id: str):
 # ═══════════════════════════════════════════════════════════════
 
 @app.post("/api/upload")
-async def upload_file(file: UploadFile = File(...)):
+async def upload_file(file: UploadFile = File(...), request: Request = None, background_tasks: BackgroundTasks = None):
     """Upload and process a file."""
+    request_start_time = time.perf_counter()
     try:
         # Save uploaded file to disk (FastAPI UploadFile → disk)
         import uuid as _uuid
@@ -176,13 +228,16 @@ async def upload_file(file: UploadFile = File(...)):
         # Time series detection
         ts_info = detect_time_series(df, schema)
 
+        row_count = len(df)
+        col_count = len(df.columns)
+
         # Save to DB
         save_dataset(
             dataset_id=file_id,
             filename=file.filename,
             original_name=file.filename,
-            rows=len(df),
-            cols=len(df.columns),
+            rows=row_count,
+            cols=col_count,
             memory_bytes=int(df.memory_usage(deep=True).sum()),
             parquet_path=parquet_path,
             schema_info=schema,
@@ -203,11 +258,35 @@ async def upload_file(file: UploadFile = File(...)):
             status='ready',
         )
 
+        # Log the upload
+        if request and background_tasks:
+            user_id = _extract_user_id(request)
+            prompt_text = (
+                f"**Analytics Upload**\n"
+                f"**Filename:** {file.filename}\n"
+                f"**Rows:** {row_count:,}\n"
+                f"**Columns:** {col_count}"
+            )
+            grade = quality.get('grade', 'N/A') if isinstance(quality, dict) else 'N/A'
+            answer_text = (
+                f"**Analysis Complete**\n"
+                f"**Dataset ID:** {file_id}\n"
+                f"**Quality Grade:** {grade}"
+            )
+            background_tasks.add_task(
+                _log_request,
+                user_id,
+                "ekam_analytics_upload",
+                prompt_text,
+                answer_text,
+                time.perf_counter() - request_start_time,
+            )
+
         return JSONResponse({
             'success': True,
             'file_id': file_id,
-            'rows': len(df),
-            'cols': len(df.columns),
+            'rows': row_count,
+            'cols': col_count,
             'warnings': warnings,
         })
 
@@ -396,8 +475,9 @@ def _build_analysis_data(ds: dict) -> dict:
 
 
 @app.post("/api/dataset/{dataset_id}/ask")
-async def api_ask(dataset_id: str, req: AskRequest):
+async def api_ask(dataset_id: str, req: AskRequest, request: Request = None, background_tasks: BackgroundTasks = None):
     """Non-blocking dual-answer Q&A. Crash-proof: any LLM failure returns graceful error."""
+    request_start_time = time.perf_counter()
     ds = get_dataset(dataset_id)
     if not ds:
         raise HTTPException(404, "Dataset not found")
@@ -419,6 +499,30 @@ async def api_ask(dataset_id: str, req: AskRequest):
             ),
             timeout=600.0  # 10-minute hard cap — allows Mistral inference on CPU
         )
+        # Log the question and answer
+        if request and background_tasks:
+            user_id = _extract_user_id(request)
+            dataset_name = ds.get("original_name", ds.get("filename", dataset_id))
+            prompt_text = (
+                f"**Analytics Question**\n"
+                f"**Dataset:** {dataset_name}\n"
+                f"**Question:** {req.question}"
+            )
+            answer_str = ""
+            if isinstance(result, dict):
+                answer_str = str(result.get("answer", ""))[:1000]
+            else:
+                answer_str = str(result)[:1000]
+            answer_text = f"**AI Answer**\n{answer_str}"
+            background_tasks.add_task(
+                _log_request,
+                user_id,
+                "ekam_analytics_ask",
+                prompt_text,
+                answer_text,
+                time.perf_counter() - request_start_time,
+            )
+
         return _json_safe(result)
 
     except asyncio.TimeoutError:
@@ -726,11 +830,12 @@ async def api_clean_compare(dataset_id: str, req: AggregateRequest):
 # ═══════════════════════════════════════════════════════════════
 
 @app.post("/api/v1/analyze")
-async def v1_analyze(file: UploadFile = File(...)):
+async def v1_analyze(file: UploadFile = File(...), request: Request = None, background_tasks: BackgroundTasks = None):
     """
     Upload and fully analyze a dataset — integration endpoint for the parent application.
     Returns dataset_id which can be used to download the PDF report.
     """
+    request_start_time = time.perf_counter()
     try:
         import uuid as _uuid
         temp_id = _uuid.uuid4().hex[:8]
@@ -750,12 +855,16 @@ async def v1_analyze(file: UploadFile = File(...)):
         chart_scores = score_all_charts(df, schema, stats, corr)
         ts_info = detect_time_series(df, schema)
 
+        row_count = len(df)
+        col_count = len(df.columns)
+        grade = quality.get('grade', 'N/A')
+
         save_dataset(
             dataset_id=file_id,
             filename=file.filename,
             original_name=file.filename,
-            rows=len(df),
-            cols=len(df.columns),
+            rows=row_count,
+            cols=col_count,
             memory_bytes=int(df.memory_usage(deep=True).sum()),
             parquet_path=parquet_path,
             schema_info=schema,
@@ -776,13 +885,36 @@ async def v1_analyze(file: UploadFile = File(...)):
             status='ready',
         )
 
+        # Log the upload
+        if request and background_tasks:
+            user_id = _extract_user_id(request)
+            prompt_text = (
+                f"**Analytics Upload**\n"
+                f"**Filename:** {file.filename}\n"
+                f"**Rows:** {row_count:,}\n"
+                f"**Columns:** {col_count}"
+            )
+            answer_text = (
+                f"**Analysis Complete**\n"
+                f"**Dataset ID:** {file_id}\n"
+                f"**Quality Grade:** {grade}"
+            )
+            background_tasks.add_task(
+                _log_request,
+                user_id,
+                "ekam_analytics_upload",
+                prompt_text,
+                answer_text,
+                time.perf_counter() - request_start_time,
+            )
+
         return JSONResponse({
             'success': True,
             'dataset_id': file_id,
             'status': 'completed',
-            'rows': len(df),
-            'cols': len(df.columns),
-            'quality_grade': quality.get('grade', 'N/A'),
+            'rows': row_count,
+            'cols': col_count,
+            'quality_grade': grade,
             'dashboard_url': f'/dashboard/{file_id}',
             'report_url': f'/api/v1/report/{file_id}',
         })

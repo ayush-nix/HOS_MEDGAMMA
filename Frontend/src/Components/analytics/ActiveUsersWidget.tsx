@@ -63,7 +63,7 @@ export function ActiveUsersWidget() {
         }
       };
 
-      socket.onerror = (_err) => {
+      socket.onerror = () => {
         if (!isComponentMounted) return;
         // Browsers hide error details for security, but we can log that it occurred.
         console.error("Presence WebSocket security/network error detected.");

@@ -1,11 +1,20 @@
 "use client";
 
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useState, useRef, useCallback } from "react";
 import axios from "axios";
 import { BarChart, Bar, CartesianGrid, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell } from "recharts";
 
 import { useIsVisible } from "@/Hooks/useIsVisible";
 import { getPersonalAnalytics } from "@/lib/constants";
+
+const SERVICE_DISPLAY_NAMES: Record<string, string> = {
+  soc_simple: "SOC",
+  doc_generator: "SOC for Procurement",
+};
+
+const getServiceDisplayName = (service: string) => {
+  return SERVICE_DISPLAY_NAMES[service] ?? service;
+};
 
 export function PersonalWidget() {
   interface ServiceData {
@@ -29,20 +38,24 @@ const [data, setData] = useState<PersonalData>({
 
   const colors = ["#2D4A1F", "#5D7A2E", "#8B9D5E", "#B8860B", "#DAA520", "#C4A35A", "#4B7B8C", "#6B9FAB", "#2C5364"];
 
-  const fetchPersonal = async () => {
+  const fetchPersonal = useCallback(async () => {
     setLoading(true);
     try {
       const res = await axios.get(getPersonalAnalytics, { withCredentials: true });
       const raw: ServiceData[] = res.data.services_pie || [];
       raw.sort((a, b) => b.requests - a.requests);
-      setData({ services_pie: raw, total_active_seconds: res.data.total_active_seconds || 0 });
+      const mappedRaw = raw.map((item) => ({
+        ...item,
+        service: getServiceDisplayName(item.service),
+      }));
+      setData({ services_pie: mappedRaw, total_active_seconds: res.data.total_active_seconds || 0 });
       dataFetched.current = true;
     } catch (err) {
       console.error("Failed to fetch personal stats", err);
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     if (isVisible) {
@@ -178,7 +191,7 @@ const [data, setData] = useState<PersonalData>({
                     tickLine={false}
                     allowDecimals={false}
                     domain={yAxisDomain}
-                    tickFormatter={(value) => {
+                    tickFormatter={(value: number) => {
                       if (value >= 1000000) return `${(value / 1000000).toFixed(1)}M`;
                       if (value >= 1000) return `${(value / 1000).toFixed(1)}K`;
                       return value.toString();

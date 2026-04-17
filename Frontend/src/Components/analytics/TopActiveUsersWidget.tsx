@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useState, useRef, useCallback } from "react";
 import axios from "axios";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell } from "recharts";
 import { useIsVisible } from "@/Hooks/useIsVisible";
@@ -25,7 +25,7 @@ export function TopActiveUsersWidget() {
 
   const colors = ["#2D4A1F", "#5D7A2E", "#8B9D5E", "#B8860B", "#DAA520"];
 
-  const fetchTopUsers = async () => {
+  const fetchTopUsers = useCallback(async () => {
     setLoading(true);
     try {
       if (filter === "custom" && (!startDate || !endDate)) { setLoading(false); return; }
@@ -38,7 +38,7 @@ export function TopActiveUsersWidget() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [filter, startDate, endDate]);
 
   useEffect(() => {
     if (isVisible) {

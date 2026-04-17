@@ -1,9 +1,12 @@
 import os
 import shutil
 import tempfile
+import json
+import base64
 import requests
+import httpx
 
-from fastapi import UploadFile, File, HTTPException
+from fastapi import UploadFile, File, HTTPException, Request, BackgroundTasks
 from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi_offline import FastAPIOffline
 from fastapi.middleware.cors import CORSMiddleware
@@ -33,9 +36,64 @@ ALLOWED_EXTENSIONS = {
     ".jpg", ".jpeg", ".png"
 }
 
+# ── Logging Helpers ────────────────────────────────────────────
+LOGGER_URL = os.getenv("LOGGER_URL", "http://logger:9000/log")
+_logger_client = None
+
+
+def _get_logger_client():
+    global _logger_client
+    if _logger_client is None:
+        _logger_client = httpx.AsyncClient(timeout=httpx.Timeout(10.0, connect=5.0))
+    return _logger_client
+
+
+def _extract_user_id(request: Request) -> str:
+    token = request.cookies.get("access_token")
+    if not token:
+        return "anonymous"
+    try:
+        payload_b64 = token.split(".")[1]
+        payload_b64 += "=" * (-len(payload_b64) % 4)
+        payload = json.loads(base64.urlsafe_b64decode(payload_b64))
+        return str(payload.get("sub", "anonymous"))
+    except Exception:
+        return "anonymous"
+
+
+def _truncate_to_words(text: str, max_words: int = 500) -> str:
+    """Truncate text to a maximum number of words."""
+    words = text.split()
+    if len(words) <= max_words:
+        return text
+    return " ".join(words[:max_words]) + f"\n\n... (truncated, {len(words)} total words)"
+
+
+def _format_file_size(size_bytes: int) -> str:
+    """Format file size in human-readable form."""
+    if size_bytes < 1024:
+        return f"{size_bytes} B"
+    elif size_bytes < 1024 * 1024:
+        return f"{size_bytes / 1024:.1f} KB"
+    else:
+        return f"{size_bytes / (1024 * 1024):.1f} MB"
+
+
+async def _log_request(user_id: str, service_name: str, request_data: str, response_data: str):
+    try:
+        await _get_logger_client().post(LOGGER_URL, json={
+            "user_id": str(user_id),
+            "service_name": service_name,
+            "request": request_data,
+            "response": response_data,
+        })
+    except Exception:
+        pass
+
+
 # old ocr
 @app.post("/old-ocr")
-async def old_ocr(file: UploadFile = File(...)):
+async def old_ocr(file: UploadFile = File(...), request: Request = None, background_tasks: BackgroundTasks = None):
     try:
         with tempfile.NamedTemporaryFile(
             delete=False,
@@ -43,6 +101,9 @@ async def old_ocr(file: UploadFile = File(...)):
         ) as tmp:
             temp_path = tmp.name
             shutil.copyfileobj(file.file, tmp)
+
+        file_size = os.path.getsize(temp_path)
+        file_ext = os.path.splitext(file.filename)[1].lower().lstrip(".")
 
         result = process_document(temp_path)
         os.remove(temp_path)
@@ -56,6 +117,26 @@ async def old_ocr(file: UploadFile = File(...)):
                 status_code=500,
                 detail="Markdown file not generated."
             )
+
+        # Log the request
+        if request and background_tasks:
+            user_id = _extract_user_id(request)
+            total_pages = result.get("total_pages", "N/A")
+            prompt_text = (
+                f"**OCR Request**\n"
+                f"**Filename:** {file.filename}\n"
+                f"**File Type:** {file_ext.upper()}\n"
+                f"**File Size:** {_format_file_size(file_size)}\n"
+                f"**Pages:** {total_pages}"
+            )
+            with open(md_path, "r", encoding="utf-8", errors="replace") as f_md:
+                extracted_text = f_md.read()
+            answer_text = (
+                f"**OCR Complete**\n"
+                f"**Extracted Text:**\n---\n"
+                f"{_truncate_to_words(extracted_text)}"
+            )
+            background_tasks.add_task(_log_request, user_id, "ocr", prompt_text, answer_text)
 
         return FileResponse(
             md_path,
@@ -77,7 +158,7 @@ def validate_file(filename: str):
 
 
 @app.post("/ocr", response_class=PlainTextResponse)
-async def ocr(file: UploadFile = File(...)):
+async def ocr(file: UploadFile = File(...), request: Request = None, background_tasks: BackgroundTasks = None):
     validate_file(file.filename)
 
     try:
@@ -87,6 +168,9 @@ async def ocr(file: UploadFile = File(...)):
         ) as tmp:
             temp_path = tmp.name
             shutil.copyfileobj(file.file, tmp)
+
+        file_size = os.path.getsize(temp_path)
+        file_ext = os.path.splitext(file.filename)[1].lower().lstrip(".")
 
         with open(temp_path, "rb") as f:
             response = requests.post(
@@ -102,8 +186,26 @@ async def ocr(file: UploadFile = File(...)):
                 detail=f"OCR failed: {response.text}"
             )
 
+        extracted_text = response.text
+
+        # Log the request
+        if request and background_tasks:
+            user_id = _extract_user_id(request)
+            prompt_text = (
+                f"**OCR Request**\n"
+                f"**Filename:** {file.filename}\n"
+                f"**File Type:** {file_ext.upper()}\n"
+                f"**File Size:** {_format_file_size(file_size)}"
+            )
+            answer_text = (
+                f"**OCR Complete**\n"
+                f"**Extracted Text:**\n---\n"
+                f"{_truncate_to_words(extracted_text)}"
+            )
+            background_tasks.add_task(_log_request, user_id, "ocr", prompt_text, answer_text)
+
         return PlainTextResponse(
-            content=response.text,
+            content=extracted_text,
             media_type="text/markdown", 
         )
 

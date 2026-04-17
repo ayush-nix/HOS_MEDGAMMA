@@ -26,7 +26,6 @@ class AIaaSReport(Base):
     __tablename__ = "aiaas_reports"
 
     id = Column(Integer, primary_key=True, index=True, autoincrement=True)
-    request_id = Column(Integer, nullable=False, index=True)
     user_id = Column(String, nullable=False, index=True)
     original_filename = Column(String, nullable=False)
     file_type = Column(String, nullable=False)  # csv / json / parquet / excel

@@ -42,6 +42,7 @@ async def export_logs(db: AsyncSession = Depends(get_db)):
             "service_name": log.service_name,
             "request": log.request,
             "response": log.response,
+            "execution_time": log.execution_time,
             "timestamp": log.timestamp.astimezone(IST).strftime("%Y-%m-%d %H:%M:%S")
         }
         for log in logs
@@ -67,6 +68,7 @@ async def show_all_logs(limit: int = 20, offset: int = 0, db: AsyncSession = Dep
             "service_name": log.service_name,
             "request": log.request,
             "response": log.response,
+            "execution_time": log.execution_time,
             "timestamp": log.timestamp.astimezone(IST).strftime("%Y-%m-%d %H:%M:%S")
         }
         for log in logs
@@ -110,6 +112,7 @@ async def filtered_logs(
             "service_name": log.service_name,
             "request": log.request,
             "response": log.response,
+            "execution_time": log.execution_time,
             "timestamp": log.timestamp.replace(tzinfo=timezone.utc).astimezone(IST).strftime("%Y-%m-%d %H:%M:%S")
         }
         for log in logs

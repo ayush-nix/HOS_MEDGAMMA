@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useState, useRef, useCallback } from "react";
 import axios from "axios";
 import { AreaChart, Area, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { useIsVisible } from "@/Hooks/useIsVisible";
@@ -27,7 +27,7 @@ export function RegistrationsWidget() {
   const lastFetchedKey = useRef<string | null>(null);
   const [animateChart, setAnimateChart] = useState(false);
 
-  const fetchRegs = async () => {
+  const fetchRegs = useCallback(async () => {
     setLoading(true);
     try {
       if (filter === "custom" && (!startDate || !endDate)) { setLoading(false); return; }
@@ -40,7 +40,7 @@ export function RegistrationsWidget() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [filter, startDate, endDate]);
 
   useEffect(() => {
     if (isVisible) {

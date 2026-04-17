@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useMemo, useRef } from "react";
+import { useEffect, useState, useMemo, useRef, useCallback } from "react";
 import axios from "axios";
 import { AreaChart, Area, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
@@ -28,7 +28,7 @@ export function HitsWidget() {
   const lastFetchedKey = useRef<string | null>(null);
   const [animateChart, setAnimateChart] = useState(false);
 
-  const fetchHits = async () => {
+  const fetchHits = useCallback(async () => {
     setLoading(true);
     try {
       if (filter === "custom" && (!startDate || !endDate)) { setLoading(false); return; }
@@ -41,7 +41,7 @@ export function HitsWidget() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [filter, startDate, endDate]);
 
   useEffect(() => {
     if (isVisible) {

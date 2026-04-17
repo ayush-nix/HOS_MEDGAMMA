@@ -44,6 +44,11 @@ export default function AnalyticsDashboardPage() {
         ]);
 
         if (isMounted) {
+          const totalUsersValue =
+            typeof totalRes.data === "number"
+              ? totalRes.data
+              : (totalRes.data?.count ?? totalRes.data?.total ?? 0);
+
           setData({
             // userGrowth: analyticsRes.data.user_growth || [],
             // servicePopularity: analyticsRes.data.service_popularity || [],
@@ -52,7 +57,7 @@ export default function AnalyticsDashboardPage() {
             // latestFeedback: analyticsRes.data.latest_feedback || [],
             // topUsers: analyticsRes.data.top_users || [],
             // uptimeStats: analyticsRes.data.uptime_stats || [],
-            totalUsers: totalRes.data || 0,
+            totalUsers: Number(totalUsersValue) || 0,
           });
         }
       } catch (_err) {
