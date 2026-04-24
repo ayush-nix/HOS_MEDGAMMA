@@ -1265,7 +1265,7 @@ Do not hallucinate document content if not present in history.""",
                 # Step 2c: Retrieval, Reranking & Grading Loop
                 all_relevant_docs = []
                 seen_doc_keys = set()
-                api_encoder = ApiCrossEncoder(api_url="http://152.160.6.33:8015") 
+                api_encoder = ApiCrossEncoder(api_url="http://encoder:8015") 
                 rerank_top_n = 5 if request_model == "llama3.1:8b" else 6
                 compressor = CrossEncoderReranker(
                     model=api_encoder, top_n=rerank_top_n

@@ -8,6 +8,7 @@ export interface ChatMessage {
   timestamp: Date;
   loading?: boolean;
   model?: string;
+  images?: string[];
   isError?: boolean;
   /** Data URLs or preview URLs for user-attached images */
   images?: string[];

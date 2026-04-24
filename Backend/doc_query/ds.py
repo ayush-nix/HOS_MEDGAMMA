@@ -482,7 +482,7 @@ Return ONLY the questions, each on a new line. Do not add any introductory text.
 
                 
                 api_encoder = ApiCrossEncoder(
-                    api_url="http://152.160.6.33:8015"
+                    api_url="http://encoder:8015"
                 ) 
                 compressor = CrossEncoderReranker(model=api_encoder, top_n=7)
                 

@@ -16,5 +16,12 @@ Backend/backend/feedback_attachments/
 **/__pycache__/
 qdrant_storage/
 
+# Environment and generated files
+.env
+celerybeat-schedule
+
 #Ignore cursor AI rules
 .cursor/rules/codacy.mdc
+mcp.json
+.cgcignore
+.codegraphcontext/

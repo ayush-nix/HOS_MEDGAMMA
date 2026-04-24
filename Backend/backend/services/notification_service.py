@@ -145,6 +145,29 @@ async def notify_aiaas_revoked(request_id: int, user_id: str):
     })
 
 
+async def notify_aiaas_comment(db: AsyncSession, request_id: int, user_id: str, website_name: str):
+    """User added a comment on their AIaaS request → notify all admins."""
+    admin_ids = await _get_admin_ids(db)
+    await _send_to_many(
+        recipients=admin_ids,
+        event_type="aiaas_comment",
+        title="New Comment on AIaaS Request",
+        message=f"User {user_id} commented on AIaaS request for \"{website_name}\".",
+        meta={"request_id": request_id, "website_name": website_name},
+    )
+
+
+async def notify_aiaas_admin_reply(request_id: int, user_id: str, website_name: str):
+    """Admin replied to an AIaaS request → notify the requester."""
+    await kafka_producer.send(NOTIFICATION_TOPIC, {
+        "event_type": "aiaas_admin_reply",
+        "recipient_user_id": user_id,
+        "title": "Admin Replied to Your AIaaS Request",
+        "message": f"An admin replied to your AIaaS request for \"{website_name}\".",
+        "meta": {"request_id": request_id},
+    })
+
+
 async def notify_aiaas_report_ready(report_id: int, user_id: str, filename: str):
     """AIaaS report generation completed → notify the uploader."""
     await kafka_producer.send(NOTIFICATION_TOPIC, {

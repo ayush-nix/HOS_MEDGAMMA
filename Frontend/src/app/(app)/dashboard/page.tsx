@@ -69,7 +69,7 @@ const iconMap: Record<string, LucideIcon> = {
 };
 
 // Video load timeout (seconds) before reporting failure
-const VIDEO_LOAD_TIMEOUT_MS = 1000;
+const VIDEO_LOAD_TIMEOUT_MS = 4000;
 
 // Memoized Video Background Component
 const VideoBackground = memo(function VideoBackground({
@@ -86,17 +86,29 @@ const VideoBackground = memo(function VideoBackground({
   const videoRef = useRef<HTMLVideoElement>(null);
   const playPromiseRef = useRef<Promise<void> | null>(null);
   const timeoutRef = useRef<NodeJS.Timeout | null>(null);
-  const [shouldLoad, setShouldLoad] = useState(false);
+  // CHANGED: replaced shouldLoad state with a ref so that first-load does not
+  // trigger a React re-render cycle between intersection and play(), which was
+  // causing the video to flash/stutter on first appearance.
+  const hasLoadedRef = useRef(false);
   const [timedOut, setTimedOut] = useState(false);
 
+  // CHANGED: set video.src imperatively on first visibility instead of via
+  // React state + <source> child. This removes the re-render that previously
+  // happened between "card becomes visible" and "video starts playing",
+  // eliminating the seek-to-0 flash on first intersection.
   useEffect(() => {
-    if (isVisible && !shouldLoad) {
-      setShouldLoad(true);
+    if (!isVisible || hasLoadedRef.current) return;
+    const video = videoRef.current;
+    if (!video) return;
+    hasLoadedRef.current = true;
+    if (!video.src || video.src !== videoSrc) {
+      video.src = videoSrc;
+      video.load();
     }
-  }, [isVisible, shouldLoad]);
+  }, [isVisible, videoSrc]);
 
   useEffect(() => {
-    if (!shouldLoad) return;
+    if (!hasLoadedRef.current) return;
     const video = videoRef.current;
     if (!video) return;
 
@@ -141,13 +153,16 @@ const VideoBackground = memo(function VideoBackground({
         if (playPromiseRef.current) {
           try {
             await playPromiseRef.current;
+            // CHANGED: removed video.currentTime = 0 on pause.
+            // Resetting to 0 forced the browser to re-decode from the nearest
+            // keyframe every time the card re-entered the viewport, causing a
+            // visible stutter/flash. Now we just pause and resume in place.
             video.pause();
-            video.currentTime = 0;
           } catch { /* ignore */ }
           playPromiseRef.current = null;
         } else {
           video.pause();
-          video.currentTime = 0;
+          // CHANGED: removed video.currentTime = 0 here too, same reason.
         }
       }
     };
@@ -163,7 +178,17 @@ const VideoBackground = memo(function VideoBackground({
       video.removeEventListener('error', handleError);
       clearTimer();
     };
-  }, [isVisible, videoSrc, shouldLoad, timedOut, onLoadTimeout, cardIndex]);
+  }, [isVisible, videoSrc, timedOut, onLoadTimeout, cardIndex]);
+
+  // Don't mount <video> if it has never been visible — keeps off-screen cards
+  // out of the render tree entirely, saving memory and GPU compositing layers.
+  if (!hasLoadedRef.current && !isVisible) {
+    return (
+      <div className="absolute inset-0 overflow-hidden rounded-lg pointer-events-none z-0">
+        <div className="w-full h-full bg-gradient-to-br from-army-olive/20 to-army-forest/30" />
+      </div>
+    );
+  }
 
   if (timedOut) {
     return (
@@ -178,15 +203,14 @@ const VideoBackground = memo(function VideoBackground({
     <div className="absolute inset-0 overflow-hidden rounded-lg pointer-events-none z-0">
       <video
         ref={videoRef}
-        className="w-full h-full object-cover object-center opacity-100 contrast-125 saturate-125 brightness-105"
+        className="w-full h-full object-cover object-center brightness-100"
         muted
         loop
         playsInline
         preload="none"
-      >
-        {shouldLoad && <source src={videoSrc} type="video/mp4" />}
-      </video>
-      <div className="absolute inset-0 bg-black/30" />
+        disablePictureInPicture
+      />
+      <div className="absolute inset-0 bg-black/10" />
     </div>
   );
 });
@@ -417,40 +441,24 @@ const createTools = (userRole: string | null, isSubadmin: boolean = false) => [
   },
   ...(userRole !== "admin"
     ? [
-      {
-        iconName: "MessageCircle",
-        title: "My Feedback",
-        description:
-          "View your submitted feedback and continue conversations with admins.",
-        features: [
-          "View your feedback",
-          "Track status updates",
-          "Continue conversations",
-          "Download attachments",
-        ],
-        path: "/my-feedback",
-        color: "army-card border-army-olive/30",
-        tags: ["feedback", "messages", "conversation", "support", "help"],
-        videoSrc: "/videos/tools-cards/LLM-chat.mp4",
-      },
-    ...(userRole == 'admin' ? [] :
-       [ {
-        iconName: "MessageCircle",
-        title: "My Feedback",
-        description:
-          "View your submitted feedback and continue conversations with admins.",
-        features: [
-          "View your feedback",
-          "Track status updates",
-          "Continue conversations",
-          "Download attachments",
-        ],
-        path: "/my-feedback",
-        color: "army-card border-army-olive/30",
-        tags: ["feedback", "messages", "conversation", "support", "help"],
-        videoSrc: "/videos/tools-cards/LLM-chat.mp4",
-      },]
-  ),
+      ...(userRole == 'admin' ? [] :
+        [{
+          iconName: "MessageCircle",
+          title: "My Feedback",
+          description:
+            "View your submitted feedback and continue conversations with admins.",
+          features: [
+            "View your feedback",
+            "Track status updates",
+            "Continue conversations",
+            "Download attachments",
+          ],
+          path: "/my-feedback",
+          color: "army-card border-army-olive/30",
+          tags: ["feedback", "messages", "conversation", "support", "help"],
+          videoSrc: "/videos/tools-cards/LLM-chat.mp4",
+        },]
+      ),
       {
         iconName: "Bot",
         title: "Request AIaaS",
@@ -585,6 +593,14 @@ const Dashboard = () => {
       window.open('https://jigyasa.army.mil', '_blank');
     }
   };
+
+  // Reset to page 1 on every fresh login (sessionStorage cleared on tab/browser close).
+  useEffect(() => {
+    if (!sessionStorage.getItem("dashboard_session_init")) {
+      sessionStorage.setItem("dashboard_session_init", "1");
+      setCurrentPage(0);
+    }
+  }, [setCurrentPage]);
 
   // Check disclaimer
   useEffect(() => {
@@ -771,7 +787,7 @@ const Dashboard = () => {
           return { ...prev, ...updated };
         });
       },
-      { threshold: 0.35 }
+      { threshold: 0.15 }
     );
 
     cardRefs.current.forEach((el) => el && observer.observe(el));
@@ -1121,7 +1137,7 @@ const Dashboard = () => {
                         onMouseLeave={() => setHoveredCard(null)}
                       >
                         <Card
-                          className={`group ${tool.color} border-2 hover:shadow-xl transition-all duration-300 overflow-hidden h-full relative min-h-[300px] md:min-h-[320px] flex flex-col`}
+                          className={`group ${tool.color} border-2 hover:shadow-xl transition-shadow duration-300 overflow-hidden h-full relative min-h-[300px] md:min-h-[320px] flex flex-col`}
                         >
                           <VideoBackground
                             isVisible={visibleVideos[globalIndex] ?? false}
@@ -1132,7 +1148,7 @@ const Dashboard = () => {
                           <div className="absolute top-0 left-0 w-full h-1 rank-stripes opacity-60 z-10" />
 
                           <CardHeader className="relative z-20 p-4 space-y-3">
-                            <div className="absolute inset-0 bg-gradient-to-br from-black/50 via-black/30 to-black/20 backdrop-blur-[1px] h-[120%]" />
+                            <div className="absolute inset-0 bg-gradient-to-br from-black/45 via-black/25 to-black/10 h-[120%]" />
                             <div className="absolute inset-0 rounded-t-lg" />
 
                             <div className="relative flex items-start gap-3">
@@ -1160,7 +1176,7 @@ const Dashboard = () => {
                             </CardDescription>
 
                             {tool.features && (
-                              <div className="relative space-y-2 bg-white/20 text-white font-medium text-sm shadow-sm hover:shadow-md transition-all duration-200 border border-white/30 hover:border-white/50 backdrop-blur-none rounded-lg w-max px-3 py-2 hover:backdrop-blur">
+                              <div className="relative space-y-2 bg-white/20 text-white font-medium text-sm shadow-sm hover:shadow-md transition-shadow duration-200 border border-white/30 hover:border-white/50 rounded-lg w-max px-3 py-2">
                                 <h4 className="text-xs font-bold text-white/90 uppercase tracking-wider drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)]">
                                   Key Features
                                 </h4>
@@ -1184,7 +1200,7 @@ const Dashboard = () => {
                           </CardHeader>
 
                           <CardFooter className="relative z-20 p-4 pt-0 mt-auto">
-                            <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-black/20 to-transparent backdrop-blur-[1px] rounded-b-lg" />
+                            <div className="absolute inset-0 bg-gradient-to-t from-black/55 via-black/15 to-transparent rounded-b-lg" />
                             <div className="absolute inset-0 bg-white/5 rounded-b-lg" />
 
                             <div className="w-full relative">

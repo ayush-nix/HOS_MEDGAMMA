@@ -31,7 +31,7 @@ from db.session import get_db, SessionLocal
 from db.aiaas_models import AIaaSRequest
 from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
-from api.v1.utils.logging_helper import track_service_utilization
+from api.v1.utils.logging_helper import track_service_utilization, send_to_logger
 
 class QueryRequest(BaseModel):
     query: str
@@ -1517,11 +1517,12 @@ async def query(
         await asyncio.gather(
             _persist_chat(),
             _create_feedback(),
-            log_request(
-                str(current_user.id),
-                "milbot",
-                {"query": data.query, "domain": data.domain},
-                {"answer": result.get("answer", "")},
+            send_to_logger(
+                user_id=str(current_user.id),
+                service_name="milbot",
+                request_data={"query": data.query, "domain": data.domain},
+                response_data={"answer": result.get("answer", "")},
+                execution_time=round((time.perf_counter() - request_start) * 1000, 2),
             ),
             return_exceptions=True,
         )

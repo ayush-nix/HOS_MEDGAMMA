@@ -31,16 +31,20 @@ const ChatPage = () => {
   const router = useRouter();
   const [isChatStarted, setIsChatStarted] = useState(false);
   const isInitialAutoStart = useRef(true);
+  // Set to true before the async login-create so loadHistory doesn't override it
+  const sessionCreatedByLogin = useRef(false);
 
   useEffect(() => {
-    // Auto-start a new chat if arriving after login or session timeout
     if (!isInitialAutoStart.current) return;
     isInitialAutoStart.current = false;
     (async () => {
       try {
         const entrySource = sessionStorage.getItem('entrySource');
-        if (entrySource === 'login' || entrySource === 'sessionLoggedOut') {
+        const isNewLogin = sessionStorage.getItem('newLogin_chat') === 'true';
+        if (entrySource === 'login' || entrySource === 'sessionLoggedOut' || isNewLogin) {
           sessionStorage.removeItem('entrySource');
+          sessionStorage.removeItem('newLogin_chat');
+          sessionCreatedByLogin.current = true; // flag before async so loadHistory sees it
           try {
             const response = await axios.post(createChatSession, null, { withCredentials: true });
             const chat_id = response.data.chat_id;
@@ -49,6 +53,7 @@ const ChatPage = () => {
             createNewSession(selectedModel, chat_id);
             setIsChatStarted(true);
           } catch (error: unknown) {
+            sessionCreatedByLogin.current = false;
             if (error instanceof AxiosError && error.response?.status === 401) {
               sessionLoggedOut(error, toast, router);
             } else {
@@ -64,6 +69,7 @@ const ChatPage = () => {
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
   useEffect(() => {
     const loadHistory = async () => {
       try {
@@ -93,7 +99,6 @@ const ChatPage = () => {
             model: selectedModel.id,
           }));
 
-          // Use saved name if available, otherwise derive from first user message
           const title = c.name
             ? c.name
             : (() => {
@@ -103,7 +108,7 @@ const ChatPage = () => {
           const updatedAt = messages.length > 0 ? messages[messages.length - 1].timestamp : created;
 
           return {
-            id: c.chat_id,  
+            id: c.chat_id,
             title,
             messages,
             createdAt: created,
@@ -115,7 +120,30 @@ const ChatPage = () => {
         const nonEmptySessions = sessions.filter((s) => s.messages.length > 0);
         setChatSessions(nonEmptySessions);
 
-        // Optionally focus the most recent session with messages
+        // Login already created a fresh session — just load history into sidebar, don't switch
+        if (sessionCreatedByLogin.current) return;
+
+        const runningSessionId = useChatStore.getState().currentSessionId;
+        const hasRunningSession = Boolean(runningSessionId);
+
+        // No running session (even if history exists) — auto-create a blank session
+        if (!hasRunningSession) {
+          try {
+            const res = await axios.post(createChatSession, null, { withCredentials: true });
+            const chat_id = res.data.chat_id;
+            setChatId(chat_id);
+            clearCurrentSession();
+            createNewSession(selectedModel, chat_id);
+            setIsChatStarted(true);
+          } catch (err: unknown) {
+            if (err instanceof AxiosError && err.response?.status === 401) {
+              sessionLoggedOut(err, toast, router);
+            }
+          }
+          return;
+        }
+
+        // Revisit within the same running session — restore the most recent session
         const recent = [...nonEmptySessions]
           .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime())[0];
         if (recent) setCurrentSession(recent.id);
@@ -138,17 +166,12 @@ const ChatPage = () => {
   return (
     <DashboardLayout title="AI CHAT" description="Chat with your models">
       <div className="flex bg-background max-h-[84dvh] h-[84dvh] rounded-lg overflow-hidden">
-        {/* Main Content Area */}
         <div className="flex flex-1 h-full">
-          {/* Main Chat Area */}
           <div className="flex-1 flex flex-col h-full ">
-            {/* Scrollable Chat Interface */}
             <div className="flex-1 min-h-0">
               <ChatInterface isChatStarted={isChatStarted} />
             </div>
           </div>
-
-          {/* Right Sidebar */}
           <div className="flex-shrink-0 h-full">
             <ChatSidebar setIsChatStarted={setIsChatStarted} />
           </div>

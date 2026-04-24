@@ -139,8 +139,10 @@ const Compendium = () => {
       // Auto-start a new chat if arriving after login or session timeout
       try {
         const entrySource = sessionStorage.getItem('entrySource');
-        if (entrySource === 'login' || entrySource === 'sessionLoggedOut') {
+        const isNewLogin = sessionStorage.getItem('newLogin_sop') === 'true';
+        if (entrySource === 'login' || entrySource === 'sessionLoggedOut' || isNewLogin) {
           sessionStorage.removeItem('entrySource');
+          sessionStorage.removeItem('newLogin_sop');
           // Start a completely fresh SOP chat session
           (async () => {
             try {
@@ -162,14 +164,15 @@ const Compendium = () => {
 
       // If there are existing category sessions, allow user to continue
       const hasExistingSessions = Object.keys(store.categorySessions).length > 0;
+      const hasRunningSession = Boolean(store.chatId);
 
-      if (hasExistingSessions && store.hasStartedNewChat) {
+      if (hasExistingSessions && store.hasStartedNewChat && hasRunningSession) {
         // User has existing chats and was in a session, welcome them back
         toast({
           title: 'Welcome back!',
           description: 'You can continue with existing chats or start a new one',
         });
-      } else if (hasExistingSessions && !store.hasStartedNewChat) {
+      } else if (hasExistingSessions && !store.hasStartedNewChat && hasRunningSession) {
         // User has saved chats but wasn't in an active session
         useSOPStore.setState({ hasStartedNewChat: true });
         toast({
@@ -178,10 +181,17 @@ const Compendium = () => {
         });
       } else {
         useSOPStore.setState({ hasStartedNewChat: false, selectedCategory: null });
-        toast({
-          title: 'Please click "New Chat" to start a new chat',
-          description: 'You can then select a category to access its knowledge base',
-        });
+        // No running session (even if history exists) — auto-create one
+        (async () => {
+          try {
+            const res = await axios.post(`${createSOPChat}`, null, { withCredentials: true });
+            const newChatId = res.data.chat_id;
+            setChatId(newChatId);
+            useSOPStore.setState({ hasStartedNewChat: true });
+          } catch (error) {
+            sessionLoggedOut(error, toast, router);
+          }
+        })();
       }
 
       isInitialLoad.current = false;

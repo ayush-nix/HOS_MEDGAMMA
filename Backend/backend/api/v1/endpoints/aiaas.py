@@ -15,6 +15,9 @@ import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
+from zoneinfo import ZoneInfo
+
+IST = ZoneInfo("Asia/Kolkata")
 from pathlib import Path
 from typing import List, Optional
 
@@ -99,6 +102,18 @@ class AIaaSApproveRequest(BaseModel):
 
 class AIaaSRejectRequest(BaseModel):
     admin_notes: str | None = None
+
+
+class AIaaSCommentCreate(BaseModel):
+    message: str
+
+
+class AIaaSCommentCreate(BaseModel):
+    message: str
+
+
+class AIaaSAdminReply(BaseModel):
+    message: str
 
 
 class WidgetSessionRequest(BaseModel):
@@ -210,6 +225,7 @@ async def list_all_requests(
             "approved_features": r.approved_features,
             "admin_notes": r.admin_notes,
             "milbot_domain_name": r.milbot_domain_name,
+            "conversation": r.conversation or [],
             "created_at": r.created_at.isoformat() if r.created_at else None,
             "updated_at": r.updated_at.isoformat() if r.updated_at else None,
         }
@@ -241,6 +257,7 @@ async def list_my_requests(
             "admin_notes": r.admin_notes,
             "milbot_domain_name": r.milbot_domain_name,
             "widget_token": r.widget_token,
+            "conversation": r.conversation or [],
             "created_at": r.created_at.isoformat() if r.created_at else None,
             "updated_at": r.updated_at.isoformat() if r.updated_at else None,
         }
@@ -456,6 +473,90 @@ async def revoke_request(
 
     logger.info("AIaaS request revoked", extra={"request_id": request_id, "user": req.requester_user_id})
     return {"message": "Access revoked", "request_id": req.id}
+
+
+# ╔══════════════════════════════════════════════════════════════════════════╗
+# ║  REQUEST COMMENTS / THREAD                                             ║
+# ╚══════════════════════════════════════════════════════════════════════════╝
+
+@router.post("/requests/{request_id}/comment", status_code=201)
+async def add_comment(
+    request_id: int,
+    data: AIaaSCommentCreate,
+    current_user: User = Depends(get_current_active_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """User adds a comment / follow-up message to their own AIaaS request."""
+    if not data.message.strip():
+        raise HTTPException(status_code=400, detail="Message cannot be empty")
+
+    stmt = select(AIaaSRequest).where(AIaaSRequest.id == request_id)
+    result = await db.execute(stmt)
+    req = result.scalar_one_or_none()
+    if not req:
+        raise HTTPException(status_code=404, detail="Request not found")
+    if req.requester_user_id != str(current_user.id):
+        raise HTTPException(status_code=403, detail="You can only comment on your own requests")
+
+    from sqlalchemy.orm import attributes as sa_attributes
+    conversation = list(req.conversation) if req.conversation else []
+    conversation.append({
+        "sender": "user",
+        "message": data.message.strip(),
+        "timestamp": datetime.now(IST).strftime("%Y-%m-%d %H:%M:%S"),
+    })
+    req.conversation = conversation
+    sa_attributes.flag_modified(req, "conversation")
+    await db.commit()
+    await db.refresh(req)
+
+    try:
+        await notification_service.notify_aiaas_comment(
+            db, req.id, str(current_user.id), req.website_name
+        )
+    except Exception as e:
+        logger.warning(f"Notification error: {e}")
+
+    return {"message": "Comment added", "conversation": req.conversation}
+
+
+@router.post("/requests/{request_id}/admin-reply", status_code=201)
+async def admin_reply(
+    request_id: int,
+    data: AIaaSAdminReply,
+    current_user: User = Depends(admin_required),
+    db: AsyncSession = Depends(get_db),
+):
+    """Admin adds a reply to an AIaaS request thread."""
+    if not data.message.strip():
+        raise HTTPException(status_code=400, detail="Message cannot be empty")
+
+    stmt = select(AIaaSRequest).where(AIaaSRequest.id == request_id)
+    result = await db.execute(stmt)
+    req = result.scalar_one_or_none()
+    if not req:
+        raise HTTPException(status_code=404, detail="Request not found")
+
+    from sqlalchemy.orm import attributes as sa_attributes
+    conversation = list(req.conversation) if req.conversation else []
+    conversation.append({
+        "sender": "admin",
+        "message": data.message.strip(),
+        "timestamp": datetime.now(IST).strftime("%Y-%m-%d %H:%M:%S"),
+    })
+    req.conversation = conversation
+    sa_attributes.flag_modified(req, "conversation")
+    await db.commit()
+    await db.refresh(req)
+
+    try:
+        await notification_service.notify_aiaas_admin_reply(
+            req.id, req.requester_user_id, req.website_name
+        )
+    except Exception as e:
+        logger.warning(f"Notification error: {e}")
+
+    return {"message": "Reply added", "conversation": req.conversation}
 
 
 # ╔══════════════════════════════════════════════════════════════════════════╗

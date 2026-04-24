@@ -5,13 +5,25 @@ import { useEffect, useState, useRef, useMemo, useCallback } from 'react';
 import { Card, CardHeader, CardTitle, CardContent } from '@/Components/UI/Card';
 import { Button } from '@/Components/UI/Button';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Shield, CheckCircle2, XCircle, Clock, Loader2, ShieldOff, ChevronDown } from 'lucide-react';
+import {
+    Shield, CheckCircle2, XCircle, Clock, Loader2, ShieldOff,
+    ChevronDown, MessageSquare, Send, X,
+} from 'lucide-react';
 import { Badge } from '@/Components/UI/Badge';
 import { toast } from '@/Hooks/useToast';
 import axios from 'axios';
-import { aiaasGetAllRequests, aiaasApproveRequest, aiaasRejectRequest, aiaasRevokeAccess } from '@/lib/constants';
+import {
+    aiaasGetAllRequests, aiaasApproveRequest, aiaasRejectRequest,
+    aiaasRevokeAccess, aiaasAdminReply,
+} from '@/lib/constants';
 import { sessionLoggedOut } from '@/lib/utils';
 import { useRouter } from 'next/navigation';
+
+interface ConversationMessage {
+    sender: 'user' | 'admin';
+    message: string;
+    timestamp: string;
+}
 
 interface AIaaSRequest {
     id: number;
@@ -23,16 +35,40 @@ interface AIaaSRequest {
     approved_features: string[] | null;
     admin_notes: string | null;
     milbot_domain_name: string | null;
+    conversation: ConversationMessage[];
     created_at: string;
     updated_at: string;
 }
 
-/* ── Column filter dropdown component ─────────────────────────── */
+function formatTimestamp(timestamp: string): string {
+    try {
+        const date = new Date(timestamp.replace(' ', 'T'));
+        const now = new Date();
+        const diffMs = now.getTime() - date.getTime();
+        const diffMins = Math.floor(diffMs / 60000);
+        const diffHours = Math.floor(diffMs / 3600000);
+        const diffDays = Math.floor(diffMs / 86400000);
+
+        let relativeTime = '';
+        if (diffMins < 1) relativeTime = 'Just now';
+        else if (diffMins < 60) relativeTime = `${diffMins} ${diffMins === 1 ? 'minute' : 'minutes'} ago`;
+        else if (diffHours < 24) relativeTime = `${diffHours} ${diffHours === 1 ? 'hour' : 'hours'} ago`;
+        else if (diffDays < 7) relativeTime = `${diffDays} ${diffDays === 1 ? 'day' : 'days'} ago`;
+
+        const day = String(date.getDate()).padStart(2, '0');
+        const month = String(date.getMonth() + 1).padStart(2, '0');
+        const year = String(date.getFullYear()).slice(-2);
+        const formattedDate = `${day}-${month}-${year}`;
+
+        return relativeTime ? `${relativeTime} • ${formattedDate}` : formattedDate;
+    } catch {
+        return timestamp;
+    }
+}
+
+/* ── Column filter dropdown ─────────────────────────────────────────────── */
 function ColumnFilterDropdown({
-    label,
-    options,
-    value,
-    onChange,
+    label, options, value, onChange,
 }: {
     label: string;
     options: string[];
@@ -43,7 +79,6 @@ function ColumnFilterDropdown({
     const ref = useRef<HTMLDivElement>(null);
     const [search, setSearch] = useState('');
 
-    // Close on outside click
     useEffect(() => {
         const handler = (e: MouseEvent) => {
             if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
@@ -52,9 +87,7 @@ function ColumnFilterDropdown({
         return () => document.removeEventListener('mousedown', handler);
     }, []);
 
-    const filtered = options.filter((o) =>
-        o.toLowerCase().includes(search.toLowerCase())
-    );
+    const filtered = options.filter((o) => o.toLowerCase().includes(search.toLowerCase()));
 
     return (
         <div ref={ref} className="relative inline-flex items-center gap-1">
@@ -109,6 +142,158 @@ function ColumnFilterDropdown({
     );
 }
 
+/* ── Conversation Thread Modal ──────────────────────────────────────────── */
+function ThreadModal({
+    request,
+    onClose,
+    onReplySent,
+}: {
+    request: AIaaSRequest;
+    onClose: () => void;
+    onReplySent: () => void;
+}) {
+    const [replyText, setReplyText] = useState('');
+    const [sending, setSending] = useState(false);
+    const scrollRef = useRef<HTMLDivElement>(null);
+    const router = useRouter();
+
+    useEffect(() => {
+        if (scrollRef.current) {
+            scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+        }
+    }, []);
+
+    const sendReply = async () => {
+        if (!replyText.trim()) {
+            toast({ title: 'Required', description: 'Please type a reply before sending.', variant: 'destructive' });
+            return;
+        }
+        try {
+            setSending(true);
+            await axios.post(
+                aiaasAdminReply(request.id),
+                { message: replyText.trim() },
+                { withCredentials: true }
+            );
+            toast({ title: 'Sent', description: 'Reply sent to user.' });
+            setReplyText('');
+            onReplySent();
+        } catch (error) {
+            sessionLoggedOut(error, toast, router);
+        } finally {
+            setSending(false);
+        }
+    };
+
+    const conversation = request.conversation || [];
+
+    return (
+        /* Backdrop */
+        <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm"
+            onClick={onClose}
+        >
+            {/* Modal panel */}
+            <motion.div
+                initial={{ opacity: 0, scale: 0.95 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.95 }}
+                transition={{ duration: 0.15 }}
+                className="relative bg-white rounded-xl shadow-2xl w-full max-w-lg mx-4 flex flex-col max-h-[80vh]"
+                onClick={(e) => e.stopPropagation()}
+            >
+                {/* Header */}
+                <div className="flex items-start justify-between px-5 py-4 border-b border-gray-100">
+                    <div>
+                        <h2 className="font-bold text-army-forest font-serif text-base">{request.website_name}</h2>
+                        <p className="text-xs text-gray-400 mt-0.5">
+                            User: <span className="font-mono">{request.requester_user_id}</span>
+                            {' · '}
+                            <span className={`font-semibold ${request.status === 'approved' ? 'text-green-600' : request.status === 'rejected' ? 'text-red-500' : request.status === 'revoked' ? 'text-gray-500' : 'text-yellow-600'}`}>
+                                {request.status}
+                            </span>
+                        </p>
+                    </div>
+                    <button
+                        onClick={onClose}
+                        className="p-1 rounded hover:bg-gray-100 transition-colors text-gray-400 hover:text-gray-700"
+                    >
+                        <X size={18} />
+                    </button>
+                </div>
+
+                {/* Thread */}
+                <div
+                    ref={scrollRef}
+                    className="flex-1 overflow-y-auto px-5 py-4 space-y-3 scrollbar-thin scrollbar-thumb-army-olive/30 scrollbar-track-transparent"
+                >
+                    {/* Original purpose */}
+                    <div className="border-l-4 border-blue-400 pl-3">
+                        <div className="flex items-center gap-2 mb-0.5">
+                            <span className="text-xs font-semibold text-blue-600">User</span>
+                            <span className="text-xs text-gray-400">{formatTimestamp(request.created_at)}</span>
+                        </div>
+                        <p className="text-sm text-gray-700 whitespace-pre-wrap">{request.purpose || '(no purpose specified)'}</p>
+                        {request.admin_notes && (
+                            <p className="text-xs text-gray-400 mt-1 italic">Note: {request.admin_notes}</p>
+                        )}
+                    </div>
+
+                    {conversation.length === 0 && (
+                        <p className="text-xs text-gray-400 text-center py-2">No comments yet. Be the first to reply.</p>
+                    )}
+
+                    {conversation.map((msg, idx) => (
+                        <div
+                            key={`${idx}-${msg.timestamp}`}
+                            className={`border-l-4 pl-3 ${msg.sender === 'admin' ? 'border-green-400' : 'border-blue-400'}`}
+                        >
+                            <div className="flex items-center gap-2 mb-0.5">
+                                <span className={`text-xs font-semibold ${msg.sender === 'admin' ? 'text-green-600' : 'text-blue-600'}`}>
+                                    {msg.sender === 'admin' ? 'Admin' : 'User'}
+                                </span>
+                                <span className="text-xs text-gray-400">{formatTimestamp(msg.timestamp)}</span>
+                            </div>
+                            <p className="text-sm text-gray-700 whitespace-pre-wrap">{msg.message}</p>
+                        </div>
+                    ))}
+                </div>
+
+                {/* Reply box */}
+                <div className="border-t border-gray-100 px-5 py-4 space-y-2">
+                    <textarea
+                        value={replyText}
+                        onChange={(e) => setReplyText(e.target.value)}
+                        onKeyDown={(e) => {
+                            if (e.key === 'Enter' && !e.shiftKey) {
+                                e.preventDefault();
+                                sendReply();
+                            }
+                        }}
+                        placeholder="Type a reply… (Enter to send, Shift+Enter for new line)"
+                        rows={3}
+                        className="w-full rounded-md bg-gray-50 border border-gray-200 px-3 py-2 text-sm focus:border-army-olive focus:outline-none resize-none"
+                        autoFocus
+                    />
+                    <div className="flex justify-end">
+                        <Button
+                            size="sm"
+                            disabled={sending}
+                            onClick={sendReply}
+                            className="bg-army-olive text-white hover:bg-army-forest"
+                        >
+                            {sending ? <Loader2 className="animate-spin mr-1.5" size={14} /> : <Send size={14} className="mr-1.5" />}
+                            Send Reply
+                        </Button>
+                    </div>
+                </div>
+            </motion.div>
+        </div>
+    );
+}
+
+
+/* ── Main page ──────────────────────────────────────────────────────────── */
 export default function AIaaSAdmin() {
     const [requests, setRequests] = useState<AIaaSRequest[]>([]);
     const [loading, setLoading] = useState(true);
@@ -122,6 +307,9 @@ export default function AIaaSAdmin() {
     const [filterWebsite, setFilterWebsite] = useState('');
     const [filterFeature, setFilterFeature] = useState('');
     const [filterStatus, setFilterStatus] = useState('');
+
+    // Thread modal
+    const [threadModal, setThreadModal] = useState<AIaaSRequest | null>(null);
 
     const fetchRequests = useCallback(async () => {
         try {
@@ -185,6 +373,21 @@ export default function AIaaSAdmin() {
         }
     };
 
+    const handleReplySent = useCallback(async () => {
+        try {
+            const res = await axios.get(aiaasGetAllRequests, { withCredentials: true });
+            const refreshed: AIaaSRequest[] = res.data;
+            setRequests(refreshed);
+            // Sync modal with fresh data
+            setThreadModal(prev => {
+                if (!prev) return null;
+                return refreshed.find(r => r.id === prev.id) ?? prev;
+            });
+        } catch (error) {
+            sessionLoggedOut(error, toast, router);
+        }
+    }, [router]);
+
     const statusConfig: Record<string, { color: string; icon: typeof Clock }> = {
         pending: { color: 'bg-yellow-100 text-yellow-800 border-yellow-200', icon: Clock },
         approved: { color: 'bg-green-100 text-green-800 border-green-200', icon: CheckCircle2 },
@@ -192,7 +395,6 @@ export default function AIaaSAdmin() {
         revoked: { color: 'bg-gray-100 text-gray-800 border-gray-200', icon: ShieldOff },
     };
 
-    /* ── Derived dropdown options from actual data ─────────────── */
     const userOptions = useMemo(() => [...new Set(requests.map(r => r.requester_user_id))].sort(), [requests]);
     const websiteOptions = useMemo(() => [...new Set(requests.map(r => r.website_name))].sort(), [requests]);
     const featureOptions = useMemo(() => {
@@ -202,7 +404,6 @@ export default function AIaaSAdmin() {
     }, [requests]);
     const statusOptions = useMemo(() => [...new Set(requests.map(r => r.status))].sort(), [requests]);
 
-    /* ── Filtered rows ────────────────────────────────────────── */
     const filteredRequests = useMemo(() => {
         return requests.filter((r) => {
             if (filterUser && r.requester_user_id !== filterUser) return false;
@@ -248,38 +449,19 @@ export default function AIaaSAdmin() {
                                         <thead className="sticky top-0 bg-white z-10">
                                             <tr className="border-b border-gray-200 text-left">
                                                 <th className="py-3 px-2">
-                                                    <ColumnFilterDropdown
-                                                        label="User"
-                                                        options={userOptions}
-                                                        value={filterUser}
-                                                        onChange={setFilterUser}
-                                                    />
+                                                    <ColumnFilterDropdown label="User" options={userOptions} value={filterUser} onChange={setFilterUser} />
                                                 </th>
                                                 <th className="py-3 px-2">
-                                                    <ColumnFilterDropdown
-                                                        label="Website/App"
-                                                        options={websiteOptions}
-                                                        value={filterWebsite}
-                                                        onChange={setFilterWebsite}
-                                                    />
+                                                    <ColumnFilterDropdown label="Website/App" options={websiteOptions} value={filterWebsite} onChange={setFilterWebsite} />
                                                 </th>
                                                 <th className="py-3 px-2">
-                                                    <ColumnFilterDropdown
-                                                        label="Feature"
-                                                        options={featureOptions}
-                                                        value={filterFeature}
-                                                        onChange={setFilterFeature}
-                                                    />
+                                                    <ColumnFilterDropdown label="Feature" options={featureOptions} value={filterFeature} onChange={setFilterFeature} />
                                                 </th>
                                                 <th className="py-3 px-2 font-semibold text-gray-600">Purpose</th>
                                                 <th className="py-3 px-2">
-                                                    <ColumnFilterDropdown
-                                                        label="Status"
-                                                        options={statusOptions}
-                                                        value={filterStatus}
-                                                        onChange={setFilterStatus}
-                                                    />
+                                                    <ColumnFilterDropdown label="Status" options={statusOptions} value={filterStatus} onChange={setFilterStatus} />
                                                 </th>
+                                                <th className="py-3 px-2 font-semibold text-gray-600">Thread</th>
                                                 <th className="py-3 px-2 font-semibold text-gray-600">Action</th>
                                             </tr>
                                         </thead>
@@ -288,6 +470,7 @@ export default function AIaaSAdmin() {
                                                 {filteredRequests.map((req, idx) => {
                                                     const config = statusConfig[req.status] || statusConfig.pending;
                                                     const StatusIcon = config.icon;
+                                                    const convCount = (req.conversation || []).length;
                                                     return (
                                                         <motion.tr
                                                             key={req.id}
@@ -311,10 +494,7 @@ export default function AIaaSAdmin() {
                                                             </td>
                                                             <td className="py-3 px-2">
                                                                 {req.purpose ? (
-                                                                    <span 
-                                                                        className="text-xs text-gray-600 truncate block max-w-[200px] cursor-default" 
-                                                                        title={req.purpose}
-                                                                    >
+                                                                    <span className="text-xs text-gray-600 truncate block max-w-[200px] cursor-default" title={req.purpose}>
                                                                         {req.purpose}
                                                                     </span>
                                                                 ) : (
@@ -327,6 +507,23 @@ export default function AIaaSAdmin() {
                                                                     {req.status}
                                                                 </Badge>
                                                             </td>
+                                                            {/* Thread button */}
+                                                            <td className="py-3 px-2">
+                                                                <button
+                                                                    onClick={() => setThreadModal(req)}
+                                                                    className="flex items-center gap-1 text-xs text-army-olive hover:text-army-forest font-medium transition-colors"
+                                                                >
+                                                                    <MessageSquare size={14} />
+                                                                    {convCount > 0 ? (
+                                                                        <span className="bg-army-olive/10 text-army-olive px-1.5 py-0.5 rounded-full text-[10px] font-semibold">
+                                                                            {convCount}
+                                                                        </span>
+                                                                    ) : (
+                                                                        <span className="text-gray-400">Reply</span>
+                                                                    )}
+                                                                </button>
+                                                            </td>
+                                                            {/* Action buttons */}
                                                             <td className="py-3 px-2">
                                                                 {req.status === 'pending' && (
                                                                     <div className="flex gap-2">
@@ -371,7 +568,7 @@ export default function AIaaSAdmin() {
                                             </AnimatePresence>
                                             {filteredRequests.length === 0 && !loading && (
                                                 <tr>
-                                                    <td colSpan={6} className="text-center py-8 text-gray-400 text-sm">
+                                                    <td colSpan={7} className="text-center py-8 text-gray-400 text-sm">
                                                         No requests match the current filters.
                                                     </td>
                                                 </tr>
@@ -384,6 +581,17 @@ export default function AIaaSAdmin() {
                     </Card>
                 </motion.div>
             </div>
-        </DashboardLayout >
+
+            {/* Thread modal */}
+            <AnimatePresence>
+                {threadModal && (
+                    <ThreadModal
+                        request={threadModal}
+                        onClose={() => setThreadModal(null)}
+                        onReplySent={handleReplySent}
+                    />
+                )}
+            </AnimatePresence>
+        </DashboardLayout>
     );
 }

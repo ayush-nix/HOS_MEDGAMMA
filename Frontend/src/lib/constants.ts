@@ -169,6 +169,8 @@ export const aiaasGetReportStatus = (id: number) => `/api/backend/aiaas/reports/
 export const aiaasDownloadReport = (id: number) => `/api/backend/aiaas/reports/${id}/download`;
 export const aiaasGetUsersAccess = "/api/backend/aiaas/users-access";
 export const aiaasRevokeAccess = (id: number) => `/api/backend/aiaas/requests/${id}/revoke`;
+export const aiaasAddComment = (id: number) => `/api/backend/aiaas/requests/${id}/comment`;
+export const aiaasAdminReply = (id: number) => `/api/backend/aiaas/requests/${id}/admin-reply`;
 
 // Maintenance mode
 export const maintenanceStatus = "/api/v1/auth/maintenance/status";

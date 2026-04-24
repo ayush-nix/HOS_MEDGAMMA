@@ -279,8 +279,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ className, isChatStarted 
           withCredentials: true,
           headers: {
             'Content-Type': 'multipart/form-data',
-          },
-          timeout: 30000,
+          }
         }
       );
       

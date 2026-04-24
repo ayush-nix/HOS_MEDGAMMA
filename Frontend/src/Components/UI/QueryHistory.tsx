@@ -297,7 +297,7 @@ const QueryHistory: React.FC<QueryHistoryProps> = ({ onClose, onLoadSession }) =
                               {displayLabel}
                             </span>
                           </div>
-                          <p className="text-sm line-clamp-2"> <ReactMarkdown>{displayContent}</ReactMarkdown></p>
+                          <span className="text-sm line-clamp-2"> <ReactMarkdown>{displayContent}</ReactMarkdown></span>
                           <div className="flex items-center justify-between mt-2">
                             <span className="text-xs text-muted-foreground">
                               {session.history.length}{' '}

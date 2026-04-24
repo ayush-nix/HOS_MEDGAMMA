@@ -17,7 +17,7 @@ oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/login")
 
 # In-memory cache for last activity updates (user_id -> last_update_time)
 _last_activity_cache: dict[str, datetime] = {}
-_ACTIVITY_UPDATE_THRESHOLD_SECONDS = 60  # Only update DB if last update was >60s ago
+_ACTIVITY_UPDATE_THRESHOLD_SECONDS = 300  # Only update DB if last update was >5m ago
 
 
 async def get_current_user(
@@ -67,8 +67,11 @@ async def get_current_user(
     
     if last_update is None or (now - last_update).total_seconds() > _ACTIVITY_UPDATE_THRESHOLD_SECONDS:
         user.last_activity_at = now
-        await db.commit()
-        _last_activity_cache[user.id] = now
+        try:
+            await db.commit()
+            _last_activity_cache[user.id] = now
+        except Exception:
+            await db.rollback()
     
     return user
 

@@ -17,6 +17,7 @@ class AIaaSRequest(Base):
     admin_notes = Column(Text, nullable=True)
     widget_token = Column(String, nullable=True, unique=True, index=True)  # UUID for widget auth
     milbot_domain_name = Column(String, nullable=True)
+    conversation = Column(JSON, nullable=True)  # list of {sender, message, timestamp} dicts
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 

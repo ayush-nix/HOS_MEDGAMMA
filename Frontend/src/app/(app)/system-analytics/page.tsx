@@ -11,6 +11,7 @@ import { TopActiveUsersWidget } from "@/Components/analytics/TopActiveUsersWidge
 import { ServicesWidget } from "@/Components/analytics/ServicesWidget";
 import { ActiveUsersWidget } from "@/Components/analytics/ActiveUsersWidget";
 import { PersonalWidget } from "@/Components/analytics/PersonalWidget";
+import { GpuUtilizationWidget } from "@/Components/analytics/GpuUtilizationWidget";
 import DashboardLayout from "@/Components/Layout/DashboardLayout";
 import ProcessingOverlay from "@/Components/UI/ProcessingOverlay";
 import { toast } from "@/Hooks/useToast";
@@ -20,19 +21,22 @@ import { getAnalyticsDashboard, getTotalActiveUsers } from "@/lib/constants";
 
 export default function AnalyticsDashboardPage() {
   const [data, setData] = useState({
-    // userGrowth: [],
-    // servicePopularity: [],
     totalQueries: 0,
-    // inferenceSpeed: [],
-    // latestFeedback: [],
-    // topUsers: [],
-    // uptimeStats: [],
     totalUsers: 0,
   });
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     let isMounted = true;
+
+    const extractTotalUsers = (payload: unknown): number => {
+      if (typeof payload === "number") return payload;
+      if (payload && typeof payload === "object") {
+        const maybeCount = (payload as { count?: unknown }).count;
+        if (typeof maybeCount === "number") return maybeCount;
+      }
+      return 0;
+    };
     
     const fetchAnalytics = async () => {
       try {
@@ -44,20 +48,9 @@ export default function AnalyticsDashboardPage() {
         ]);
 
         if (isMounted) {
-          const totalUsersValue =
-            typeof totalRes.data === "number"
-              ? totalRes.data
-              : (totalRes.data?.count ?? totalRes.data?.total ?? 0);
-
           setData({
-            // userGrowth: analyticsRes.data.user_growth || [],
-            // servicePopularity: analyticsRes.data.service_popularity || [],
             totalQueries: analyticsRes.data.total_queries || 0,
-            // inferenceSpeed: analyticsRes.data.inference_speed || [],
-            // latestFeedback: analyticsRes.data.latest_feedback || [],
-            // topUsers: analyticsRes.data.top_users || [],
-            // uptimeStats: analyticsRes.data.uptime_stats || [],
-            totalUsers: Number(totalUsersValue) || 0,
+            totalUsers: extractTotalUsers(totalRes.data),
           });
         }
       } catch (_err) {
@@ -90,6 +83,10 @@ export default function AnalyticsDashboardPage() {
         {/* KPI Cards */}
         <SummaryCards totalUsers={data.totalUsers} totalQueries={data.totalQueries} />
 
+        <div className="grid grid-cols-1 gap-6">
+          <GpuUtilizationWidget />
+        </div>
+
         {/* Dynamic Interactive Widgets */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <HitsWidget />
@@ -111,9 +108,6 @@ export default function AnalyticsDashboardPage() {
           <TopActiveUsersWidget />
         </div>
 
-        {/* <div className="grid grid-cols-1 pb-10">
-          <LatestFeedbackList data={data.latestFeedback} />
-        </div> */}
       </div>
     </DashboardLayout>
   );

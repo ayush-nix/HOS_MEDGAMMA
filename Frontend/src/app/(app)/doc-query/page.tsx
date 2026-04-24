@@ -105,11 +105,27 @@ const DocumentQuery = () => {
       // Auto-start a new chat if arriving after login or session timeout
       try {
         const entrySource = sessionStorage.getItem("entrySource");
-        if (entrySource === "login" || entrySource === "sessionLoggedOut") {
+        const isNewLogin = sessionStorage.getItem("newLogin_docQuery") === "true";
+        if (entrySource === "login" || entrySource === "sessionLoggedOut" || isNewLogin) {
           sessionStorage.removeItem("entrySource");
-          startNewChat();
+          sessionStorage.removeItem("newLogin_docQuery");
+          // Clear persisted state so the UI shows fresh immediately
+          useDocQueryStore.getState().clearSession();
           isInitialLoad.current = false;
-          return; // Skip the normal onboarding toasts
+          // Create fresh session — always send empty chat_id to avoid stale-ID rejections
+          (async () => {
+            try {
+              const formData = new FormData();
+              formData.append("chat_id", "");
+              const res = await axios.post(`${createChat}`, formData, { withCredentials: true });
+              const newChatId = res.data.chat_id;
+              setChatId(newChatId);
+              startNewChatStore();
+            } catch (error) {
+              sessionLoggedOut(error, toast, router);
+            }
+          })();
+          return; // Skip the normal onboarding logic
         }
       } catch {}
 
@@ -118,15 +134,16 @@ const DocumentQuery = () => {
       // If there are existing files/chat, allow user to continue
       const hasExistingData =
         store.chatHistory.length > 0 || store.uploadedFiles.length > 0;
+      const hasRunningSession = Boolean(store.chatId);
 
-      if (hasExistingData && store.hasStartedNewChat) {
+      if (hasExistingData && store.hasStartedNewChat && hasRunningSession) {
         // User has existing content and was in a session, welcome them back
         toast({
           title: "Welcome back!",
           description:
             "You can continue with your existing session or start a new one",
         });
-      } else if (hasExistingData && !store.hasStartedNewChat) {
+      } else if (hasExistingData && !store.hasStartedNewChat && hasRunningSession) {
         // User has saved content but wasn't in an active session
         setHasStartedNewChat(true);
         toast({
@@ -134,12 +151,19 @@ const DocumentQuery = () => {
           description: "You can continue with your documents or start fresh",
         });
       } else {
-        setHasStartedNewChat(false);
-        toast({
-          title: 'Please click "New Chat" to start',
-          description:
-            "You can then upload documents and start asking questions",
-        });
+        // No running session (even if history exists) — auto-create one
+        (async () => {
+          try {
+            const formData = new FormData();
+            formData.append("chat_id", "");
+            const res = await axios.post(`${createChat}`, formData, { withCredentials: true });
+            const newChatId = res.data.chat_id;
+            setChatId(newChatId);
+            startNewChatStore();
+          } catch (error) {
+            sessionLoggedOut(error, toast, router);
+          }
+        })();
       }
 
       isInitialLoad.current = false;
@@ -452,6 +476,7 @@ const DocumentQuery = () => {
             error.response?.data?.detail ||
             "Chat limit reached. Please delete one old session before creating a new chat.",
           variant: "destructive",
+          duration: Infinity,
         });
         return;
       }

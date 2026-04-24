@@ -42,6 +42,8 @@ active_connections: dict[str, list[WebSocket]] = {}
 
 # Presence WebSocket connections for analytics dashboard
 presence_connections: list[WebSocket] = []
+# Cached active user snapshot to avoid per-client DB polling in heartbeat loops
+presence_active_users_snapshot: list[str] = []
 
 # Lock for thread-safe operations on active_connections
 active_connections_lock = asyncio.Lock()
@@ -69,33 +71,38 @@ async def check_inactive_users():
                 result = await db.execute(stmt, {"cutoff": cutoff_time})
                 inactive_users = [row[0] for row in result.fetchall()]
                 
+                users_to_deactivate: list[str] = []
                 for user_id in inactive_users:
                     # Skip if user has active WebSocket connection
                     if user_id in active_connections and active_connections[user_id]:
                         continue
-                    
-                    # Mark user as inactive and close session
+
+                    users_to_deactivate.append(user_id)
+
+                if users_to_deactivate:
+                    now_utc = datetime.now(timezone.utc)
+                    # Mark inactive users in bulk to reduce transaction overhead
                     stmt_hist = sql_update(UserSessionHistory).where(
                         and_(
-                            UserSessionHistory.user_id == user_id,
+                            UserSessionHistory.user_id.in_(users_to_deactivate),
                             UserSessionHistory.logout_time == None
                         )
-                    ).values(
-                        logout_time=datetime.now(timezone.utc)
-                    )
+                    ).values(logout_time=now_utc)
                     await db.execute(stmt_hist)
-                    
-                    stmt_user = sql_update(User).where(User.id == user_id).values(
+
+                    stmt_user = sql_update(User).where(User.id.in_(users_to_deactivate)).values(
                         is_active=False,
                         current_session_id=None,
-                        last_logout_at=datetime.now(timezone.utc)
+                        last_logout_at=now_utc
                     )
                     await db.execute(stmt_user)
                     await db.commit()
-                    
-                    logger.info("User marked inactive due to 30-minute inactivity timeout", user_id=user_id)
-                
-                if inactive_users:
+
+                    logger.info(
+                        "Users marked inactive due to 30-minute inactivity timeout",
+                        count=len(users_to_deactivate),
+                    )
+
                     await broadcast_presence_update()
                     
         except Exception as e:
@@ -217,6 +224,8 @@ async def websocket_presence_endpoint(websocket: WebSocket):
             """)
             result = await db_session.execute(query)
             active_users = [row[0] for row in result.fetchall()]
+            global presence_active_users_snapshot
+            presence_active_users_snapshot = active_users
             
             await websocket.send_text(json.dumps({
                 "active_users": active_users
@@ -231,18 +240,10 @@ async def websocket_presence_endpoint(websocket: WebSocket):
                 await asyncio.wait_for(websocket.receive_text(), timeout=45.0)
                 
             except asyncio.TimeoutError:
-                # Periodic heartbeat/sync
-                async with SessionLocal() as db_session:
-                    query = text("""
-                        SELECT id FROM users 
-                        WHERE current_session_id IS NOT NULL AND is_active = True
-                    """)
-                    result = await db_session.execute(query)
-                    active_users = [row[0] for row in result.fetchall()]
-                    
-                    await websocket.send_text(json.dumps({
-                        "active_users": active_users
-                    }))
+                # Periodic heartbeat uses cached snapshot to avoid one DB query per client
+                await websocket.send_text(json.dumps({
+                    "active_users": presence_active_users_snapshot
+                }))
                     
             except WebSocketDisconnect:
                 logger.info("Presence WebSocket client disconnected normally")
@@ -274,6 +275,8 @@ async def broadcast_presence_update():
             """)
             result = await db_session.execute(query)
             active_users = [row[0] for row in result.fetchall()]
+            global presence_active_users_snapshot
+            presence_active_users_snapshot = active_users
             
             message = json.dumps({"active_users": active_users})
             
