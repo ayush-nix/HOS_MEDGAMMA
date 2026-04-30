@@ -281,6 +281,16 @@ body {
   background: var(--scrollbar-thumb-hover);
 }
 
+.scrollbar-hide {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.scrollbar-hide::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+}
+
 /* Indian Army Animated Background */
 .army-background {
   background: linear-gradient(

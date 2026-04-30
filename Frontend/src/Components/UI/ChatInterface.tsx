@@ -1,9 +1,24 @@
 import React, { useState, useRef, useEffect } from 'react';
-import Image from 'next/image';
 import { Button } from './Button';
 import { Textarea } from './TextArea';
 import { ScrollArea } from './scroll-area';
-import { Send, User, Bot, Copy, Check, Image as ImageIcon, X, ZoomIn, Download } from 'lucide-react';
+import {
+  Send,
+  User,
+  Bot,
+  Copy,
+  Check,
+  Image as ImageIcon,
+  X,
+  ZoomIn,
+  Download,
+  Sparkles,
+  RotateCcw,
+  Square,
+  Eraser,
+  Pencil,
+  Paperclip,
+} from 'lucide-react';
 import { useChatStore, ChatApiResponse } from '@/lib/stores/chatStore';
 import { cn } from '@/lib/utils';
 import ReactMarkdown from 'react-markdown';
@@ -33,7 +48,6 @@ interface ImageModalProps {
   onClose: () => void;
 }
 
-// Image Modal Component for full-screen view
 const ImageModal: React.FC<ImageModalProps> = ({ src, alt, onClose }) => {
   useEffect(() => {
     const handleEsc = (e: KeyboardEvent) => {
@@ -49,24 +63,22 @@ const ImageModal: React.FC<ImageModalProps> = ({ src, alt, onClose }) => {
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/90 flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 p-4"
       onClick={onClose}
     >
-      <div className="relative max-w-[90vw] max-h-[90vh]">
-        <Image
-          src={src}
-          alt={alt}
-          fill
-          className="object-contain rounded-lg"
-          onClick={(e) => e.stopPropagation()}
-        />
-        <button
-          onClick={onClose}
-          className="absolute -top-10 right-0 text-white hover:text-gray-300 transition-colors"
-        >
-          <X size={24} />
-        </button>
-      </div>
+      <button
+        onClick={onClose}
+        className="absolute right-6 top-6 z-10 text-white hover:text-gray-300 transition-colors"
+      >
+        <X size={28} />
+      </button>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={src}
+        alt={alt}
+        className="max-h-[90vh] max-w-[90vw] rounded-lg object-contain"
+        onClick={(e) => e.stopPropagation()}
+      />
     </div>
   );
 };
@@ -79,6 +91,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ className, isChatStarted 
     selectedModel,
     availableModels,
     addMessage,
+    truncateMessagesAfter,
     setIsLoading,
     setSessionLoading,
     setSelectedModel,
@@ -90,16 +103,26 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ className, isChatStarted 
   const [copiedMessageId, setCopiedMessageId] = useState<string | null>(null);
   const [selectedImages, setSelectedImages] = useState<ImageFile[]>([]);
   const [isUploading, setIsUploading] = useState(false);
+  const [isRegenerating, setIsRegenerating] = useState(false);
   const [imageLoadErrors, setImageLoadErrors] = useState<Set<string>>(new Set());
   const [modalImage, setModalImage] = useState<{ src: string; alt: string } | null>(null);
+  const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
+  const [editingValue, setEditingValue] = useState('');
+  const abortControllerRef = useRef<AbortController | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const scrollAreaRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
   const scrollToBottom = () => {
     if (messagesEndRef.current) {
-      messagesEndRef.current.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      messagesEndRef.current.scrollIntoView({ behavior: 'smooth', block: 'end' });
     }
+  };
+
+  const queueScrollToBottom = () => {
+    requestAnimationFrame(() => {
+      requestAnimationFrame(scrollToBottom);
+    });
   };
 
   useEffect(() => {
@@ -155,32 +178,53 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ className, isChatStarted 
     });
   };
 
+  const ALLOWED_TYPES = ['image/png', 'image/jpeg', 'image/jpg', 'image/gif', 'image/webp', 'image/svg+xml', 'image/bmp'];
+  const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10 MB
+
   const handleImageSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || []);
-    const imageFiles = files.filter(file => file.type.startsWith('image/'));
-    
+    const imageFiles = files.filter(file => ALLOWED_TYPES.includes(file.type));
+
     if (imageFiles.length === 0) {
       toast({
         title: 'Invalid file type',
-        description: 'Please select image files (PNG, JPEG, etc.)',
+        description: 'Only PNG, JPEG, GIF, WebP, SVG and BMP images are allowed.',
         variant: 'destructive',
       });
       return;
     }
 
-    // Limit to 5 images per message
-    if (selectedImages.length + imageFiles.length > 5) {
+    if (imageFiles.length < files.length) {
+      toast({
+        title: 'Some files skipped',
+        description: 'Only image files (PNG, JPEG, GIF, WebP, SVG, BMP) are accepted.',
+      });
+    }
+
+    const oversized = imageFiles.filter(f => f.size > MAX_FILE_SIZE);
+    if (oversized.length > 0) {
+      toast({
+        title: 'File too large',
+        description: `${oversized.map(f => f.name).join(', ')} exceed${oversized.length === 1 ? 's' : ''} the 10 MB limit. Please compress or resize.`,
+        variant: 'destructive',
+      });
+      const valid = imageFiles.filter(f => f.size <= MAX_FILE_SIZE);
+      if (valid.length === 0) return;
+    }
+
+    const validFiles = imageFiles.filter(f => f.size <= MAX_FILE_SIZE);
+
+    if (selectedImages.length + validFiles.length > 5) {
       toast({
         title: 'Too many images',
-        description: 'Maximum 5 images per message',
+        description: 'Maximum 5 images per message.',
         variant: 'destructive',
       });
       return;
     }
 
-    // Convert images to data URLs for persistence
     const newImages: ImageFile[] = [];
-    for (const file of imageFiles) {
+    for (const file of validFiles) {
       try {
         const dataUrl = await fileToDataUrl(file);
         newImages.push({
@@ -200,8 +244,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ className, isChatStarted 
     }
 
     setSelectedImages(prev => [...prev, ...newImages]);
-    
-    // Clear file input
+
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
     }
@@ -218,7 +261,20 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ className, isChatStarted 
   const canChat = !!currentSession;
   const currentSessionLoading = currentSession?.isLoading || false;
 
-  const sendMessageToAPI = async (messageText: string, images: ImageFile[]) => {
+  const getLastUserMessage = () => {
+    if (!currentSession) return null;
+    const messages = [...currentSession.messages].reverse();
+    const lastUserMessage = messages.find((m) => m.role === 'user' && m.content?.trim());
+    return lastUserMessage || null;
+  };
+
+  const sendMessageToAPI = async (
+    messageText: string,
+    images: ImageFile[],
+    options: { addUserMessage?: boolean } = {}
+  ) => {
+    const { addUserMessage = true } = options;
+
     if (!currentSession) {
       toast({
         title: 'No active chat',
@@ -235,20 +291,26 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ className, isChatStarted 
       });
       return;
     }
+    if (currentSessionLoading) {
+      toast({
+        title: 'Response in progress',
+        description: 'Please wait for the current answer to finish before sending another question.',
+      });
+      return;
+    }
     const sessionId = currentSession.id;
-    
-    // Create a copy of images to use in the API call
-    const imagesToSend = [...images];
-    
-    // Add user message with images - store data URLs for persistence
-    addMessage(sessionId, { 
-      role: 'user', 
-      content: messageText,
-      images: imagesToSend.map(img => img.dataUrl || img.preview),
-      model: selectedModel.id 
-    });
 
-    // Add loading message
+    const imagesToSend = [...images];
+
+    if (addUserMessage) {
+      addMessage(sessionId, {
+        role: 'user',
+        content: messageText,
+        images: imagesToSend.map(img => img.dataUrl || img.preview),
+        model: selectedModel.id
+      });
+    }
+
     const loadingMessage = {
       role: 'assistant' as const,
       content: '',
@@ -256,9 +318,11 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ className, isChatStarted 
       model: selectedModel.id,
     };
     addMessage(sessionId, loadingMessage);
+    queueScrollToBottom();
     setSessionLoading(sessionId, true);
     setIsLoading(true);
     setIsUploading(true);
+    abortControllerRef.current = new AbortController();
 
     try {
       // Create form data for multipart upload
@@ -277,6 +341,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ className, isChatStarted 
         formData,
         {
           withCredentials: true,
+          signal: abortControllerRef.current.signal,
           headers: {
             'Content-Type': 'multipart/form-data',
           }
@@ -286,6 +351,20 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ className, isChatStarted 
       const apiResponse: ChatApiResponse = response.data;
       handleApiResponse(sessionId, apiResponse);
     } catch (error) {
+      if (axios.isCancel(error)) {
+        const cancelledResponse: ChatApiResponse = {
+          answer: 'Response stopped. You can regenerate to try again.',
+          query_type: 'error',
+          history: [],
+        };
+        handleApiResponse(sessionId, cancelledResponse);
+        toast({
+          title: 'Generation stopped',
+          description: 'AI response has been cancelled.',
+        });
+        return;
+      }
+
       let errorMessage =
         'Sorry, I encountered an error while processing your request. Please try again.';
       let toastTitle = 'Error';
@@ -338,6 +417,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ className, isChatStarted 
         variant: 'destructive',
       });
     } finally {
+      abortControllerRef.current = null;
       setSessionLoading(sessionId, false);
       setIsLoading(false);
       setIsUploading(false);
@@ -347,6 +427,83 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ className, isChatStarted 
         textareaRef.current?.focus();
       }, 500);
     }
+  };
+
+  const handleStopGeneration = () => {
+    if (!abortControllerRef.current || !currentSessionLoading) return;
+    abortControllerRef.current.abort();
+  };
+
+  const handleRegenerateResponse = async () => {
+    if (!canChat || currentSessionLoading || !currentSession) return;
+    const lastUserMessage = getLastUserMessage();
+    if (!lastUserMessage) {
+      toast({
+        title: 'No prompt to regenerate',
+        description: 'Send a message first, then you can regenerate the response.',
+        variant: 'destructive',
+      });
+      return;
+    }
+
+    truncateMessagesAfter(currentSession.id, lastUserMessage.id);
+
+    setIsRegenerating(true);
+    try {
+      await sendMessageToAPI(lastUserMessage.content, [], { addUserMessage: false });
+    } finally {
+      setIsRegenerating(false);
+    }
+  };
+
+  const startEditMessage = (messageId: string, currentContent: string) => {
+    const latestUserMessage = getLastUserMessage();
+    if (!latestUserMessage || latestUserMessage.id !== messageId) return;
+
+    setEditingMessageId(messageId);
+    setEditingValue(currentContent);
+  };
+
+  const cancelEditMessage = () => {
+    setEditingMessageId(null);
+    setEditingValue('');
+  };
+
+  const submitEditMessage = async () => {
+    if (!currentSession || !editingMessageId) return;
+    const latestUserMessage = getLastUserMessage();
+    if (!latestUserMessage || latestUserMessage.id !== editingMessageId) {
+      cancelEditMessage();
+      return;
+    }
+
+    const newContent = editingValue.trim();
+    if (!newContent) {
+      toast({
+        title: 'Empty message',
+        description: 'Please enter a message before saving.',
+        variant: 'destructive',
+      });
+      return;
+    }
+
+    if (currentSessionLoading) {
+      toast({
+        title: 'Response in progress',
+        description: 'Please wait for the current answer to finish before sending the edited question.',
+      });
+      return;
+    }
+
+    if (latestUserMessage.content.trim() === newContent) {
+      cancelEditMessage();
+      return;
+    }
+
+    setEditingMessageId(null);
+    setEditingValue('');
+    await sendMessageToAPI(newContent, []);
+    queueScrollToBottom();
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -369,6 +526,13 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ className, isChatStarted 
       });
       return;
     }
+    if (currentSessionLoading) {
+      toast({
+        title: 'Response in progress',
+        description: 'Please wait for the current answer to finish before sending another question.',
+      });
+      return;
+    }
 
     const messageText = input.trim();
     const imagesToSend = [...selectedImages];
@@ -386,6 +550,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ className, isChatStarted 
       });
       return;
     }
+    if (currentSessionLoading) return;
 
     await sendMessageToAPI(suggestion, []);
   };
@@ -394,6 +559,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ className, isChatStarted 
     date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
   const showWelcome = !currentSession || currentSession.messages.length === 0;
+  const latestUserMessageId = getLastUserMessage()?.id;
 
   const handleImageError = (imageUrl: string) => {
     setImageLoadErrors(prev => new Set(prev).add(imageUrl));
@@ -425,15 +591,14 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ className, isChatStarted 
     }
   };
 
-  // Component to render images in a single horizontal line
   const MessageImages = ({ images }: { images: string[] }) => {
     if (!images || images.length === 0) return null;
-    
+
     return (
       <div className="flex flex-row gap-3 mb-3 overflow-x-auto pb-2 custom-scrollbar">
         {images.map((img, imgIndex) => {
           const hasError = imageLoadErrors.has(img);
-          
+
           return (
             <div key={imgIndex} className="relative group flex-shrink-0">
               {hasError ? (
@@ -443,17 +608,15 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ className, isChatStarted 
                 </div>
               ) : (
                 <>
-                  <Image
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
                     src={img}
                     alt={`Uploaded ${imgIndex + 1}`}
-                    width={128}
-                    height={128}
                     className="w-32 h-32 rounded-lg object-cover cursor-pointer transition-all duration-200 hover:opacity-90 hover:shadow-lg border-2 border-transparent hover:border-army-olive"
                     onError={() => handleImageError(img)}
                     onClick={() => setModalImage({ src: img, alt: `Image ${imgIndex + 1}` })}
                     loading="lazy"
                   />
-                  {/* Image action buttons overlay */}
                   <div className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity flex gap-1">
                     <button
                       onClick={(e) => {
@@ -476,7 +639,6 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ className, isChatStarted 
                       <Download size={14} />
                     </button>
                   </div>
-                  {/* Image counter badge for multiple images */}
                   {images.length > 1 && (
                     <div className="absolute bottom-2 right-2 bg-black/60 text-white text-xs px-2 py-0.5 rounded-full">
                       {imgIndex + 1}/{images.length}
@@ -493,10 +655,63 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ className, isChatStarted 
 
   return (
     <>
-      <div className={cn('flex flex-col h-full bg-background border border-gray-300 dark:border-transparent rounded-xl', className)}>
+      <div
+        className={cn(
+          'flex h-full min-h-0 flex-col overflow-hidden rounded-2xl border border-border/70 bg-background shadow-sm',
+          className
+        )}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/70 bg-muted/30 px-5 py-3">
+          <div className="flex items-center gap-3">
+            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-gradient-to-br from-army-olive to-army-forest text-white shadow-sm">
+              <Sparkles size={16} />
+            </div>
+            <div>
+              <h2 className="text-sm font-semibold tracking-wide text-foreground">AI Assistant</h2>
+              <p className="text-xs text-muted-foreground">
+                {selectedModel.description ? `${selectedModel.description} model active` : 'Chat-ready assistant'}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setInput('')}
+              disabled={!input.trim() || currentSessionLoading}
+              className="h-9 rounded-lg px-3 text-xs"
+            >
+              <Eraser size={14} className="mr-1.5" />
+              Clear draft
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={handleRegenerateResponse}
+              disabled={currentSessionLoading || !canChat || isRegenerating}
+              className="h-9 rounded-lg px-3 text-xs hidden"
+            >
+              <RotateCcw size={14} className="mr-1.5" />
+              {isRegenerating ? 'Regenerating...' : 'Regenerate'}
+            </Button>
+            {currentSessionLoading && (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={handleStopGeneration}
+                className="h-9 rounded-lg border-red-300 bg-red-50 px-3 text-xs text-red-700 hover:bg-red-100 dark:border-red-700 dark:bg-red-900/30 dark:text-red-100"
+              >
+                <Square size={12} className="mr-1.5 fill-current" />
+                Stop
+              </Button>
+            )}
+          </div>
+        </div>
+
         <ScrollArea
           ref={scrollAreaRef}
-          className="flex-1 p-4 overflow-y-auto custom-scrollbar max-h-[85dvh] h-[85dvh]"
+          className="custom-scrollbar min-h-0 flex-1 overflow-y-auto p-5"
         >
           <div className="max-w-4xl mx-auto space-y-6">
             {showWelcome ? (
@@ -547,46 +762,87 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ className, isChatStarted 
                   )}
                   <div
                     className={cn(
-                      'max-w-[85%] rounded-xl p-4 relative shadow-sm',
+                      'group relative max-w-[85%] rounded-2xl border p-4 shadow-sm',
                       message.role === 'user'
-                        ? 'bg-gradient-to-r from-army-olive to-army-forest text-white'
+                        ? 'border-army-olive/30 bg-gradient-to-r from-army-olive to-army-forest text-white'
                         : message.isError
-                          ? 'bg-red-50 dark:bg-red-950/30 text-red-900 dark:text-red-100 border-2 border-red-200 dark:border-red-800'
-                          : 'bg-card text-card-foreground border border-border/50'
+                          ? 'border-red-200 bg-red-50 text-red-900 dark:border-red-800 dark:bg-red-950/30 dark:text-red-100'
+                          : 'border-border/70 bg-card text-card-foreground'
                     )}
                   >
                     {message.loading ? (
                       <ChatLoader />
                     ) : (
                       <div className="space-y-2">
-                        {/* Display images in horizontal line */}
                         {message.images && message.images.length > 0 && (
                           <MessageImages images={message.images} />
                         )}
-                        
-                        {message.content && message.content.trim() && (
-                          <>
-                            {message.role === 'assistant' ? (
-                              <div className="prose prose-sm max-w-none dark:prose-invert">
-                                <div className="markdown-content">
-                                  <ReactMarkdown 
-                                    remarkPlugins={[remarkGfm]}
-                                    rehypePlugins={[rehypeRaw]}
-                                  >
-                                    {String(message.content || '')}
-                                  </ReactMarkdown>
+
+                        {message.role === 'user' && editingMessageId === message.id ? (
+                          <div className="space-y-2">
+                            <Textarea
+                              value={editingValue}
+                              onChange={(e) => setEditingValue(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' && !e.shiftKey) {
+                                  e.preventDefault();
+                                  void submitEditMessage();
+                                }
+                                if (e.key === 'Escape') {
+                                  e.preventDefault();
+                                  cancelEditMessage();
+                                }
+                              }}
+                              className="min-h-16 w-full resize-none rounded-lg border border-white/30 bg-white/10 text-sm text-white placeholder:text-white/60 focus:border-white/60"
+                              rows={3}
+                              autoFocus
+                            />
+                            <div className="flex items-center justify-end gap-2">
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                className="h-7 px-2 text-xs text-white/80 hover:bg-white/10 hover:text-white"
+                                onClick={cancelEditMessage}
+                              >
+                                Cancel
+                              </Button>
+                              <Button
+                                type="button"
+                                size="sm"
+                                className="h-7 rounded-md bg-white px-3 text-xs font-medium text-army-forest hover:bg-white/90"
+                                onClick={submitEditMessage}
+                                disabled={currentSessionLoading || !editingValue.trim()}
+                              >
+                                Ask as new
+                              </Button>
+                            </div>
+                          </div>
+                        ) : (
+                          message.content && message.content.trim() && (
+                            <>
+                              {message.role === 'assistant' ? (
+                                <div className="prose prose-sm max-w-none dark:prose-invert">
+                                  <div className="markdown-content">
+                                    <ReactMarkdown
+                                      remarkPlugins={[remarkGfm]}
+                                      rehypePlugins={[rehypeRaw]}
+                                    >
+                                      {String(message.content || '')}
+                                    </ReactMarkdown>
+                                  </div>
                                 </div>
-                              </div>
-                            ) : (
-                              <p className="text-sm leading-relaxed font-medium whitespace-pre-wrap">
-                                {String(message.content || '')}
-                              </p>
-                            )}
-                          </>
+                              ) : (
+                                <p className="text-sm leading-relaxed font-medium whitespace-pre-wrap">
+                                  {String(message.content || '')}
+                                </p>
+                              )}
+                            </>
+                          )
                         )}
                       </div>
                     )}
-                    <div className="flex items-center justify-between mt-2">
+                    <div className="mt-2 flex items-center justify-between gap-2">
                       <p
                         className={cn(
                           'text-xs',
@@ -595,21 +851,38 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ className, isChatStarted 
                       >
                         {formatTime(message.timestamp)}
                       </p>
-                      {message.role === 'assistant' && !message.loading && message.content && (
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="h-6 px-2 hover:bg-muted-foreground/10 text-muted-foreground hover:text-foreground"
-                          onClick={() => handleCopyMessage(message.content, message.id)}
-                        >
-                          <span className="text-xs mr-1">Copy</span>
-                          {copiedMessageId === message.id ? (
-                            <Check size={10} className="text-green-600" />
-                          ) : (
-                            <Copy size={10} />
-                          )}
-                        </Button>
-                      )}
+                      <div className="flex items-center gap-1">
+                        {message.role === 'user' &&
+                          message.id === latestUserMessageId &&
+                          !message.loading &&
+                          editingMessageId !== message.id && (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="h-6 px-2 text-white/80 opacity-0 transition-opacity hover:bg-white/10 hover:text-white group-hover:opacity-100"
+                            onClick={() => startEditMessage(message.id, message.content)}
+                            disabled={currentSessionLoading}
+                            title="Edit latest question and ask as new"
+                          >
+                            <Pencil size={12} />
+                          </Button>
+                        )}
+                        {message.role === 'assistant' && !message.loading && message.content && (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="h-6 px-2 text-muted-foreground hover:bg-muted-foreground/10 hover:text-foreground"
+                            onClick={() => handleCopyMessage(message.content, message.id)}
+                          >
+                            <span className="mr-1 text-xs">Copy</span>
+                            {copiedMessageId === message.id ? (
+                              <Check size={10} className="text-green-600" />
+                            ) : (
+                              <Copy size={10} />
+                            )}
+                          </Button>
+                        )}
+                      </div>
                     </div>
                   </div>
                   {message.role === 'user' && (
@@ -624,19 +897,17 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ className, isChatStarted 
           </div>
         </ScrollArea>
         
-        <div className="sticky bottom-0 border-t border-gray-300 dark:border-border bg-background/98 backdrop-blur-md supports-[backdrop-filter]:bg-background/80 shadow-lg">
+        <div className="border-t border-border/70 bg-background">
           <div className="mx-auto p-4">
-            {/* Image Preview Area - Horizontal line */}
             {selectedImages.length > 0 && (
-              <div className="flex flex-row gap-3 mb-4 pb-3 border-b border-gray-200 dark:border-border overflow-x-auto">
+              <div className="mb-3 flex flex-row gap-3 overflow-x-auto border-b border-border/70 pb-3">
                 {selectedImages.map((image, index) => (
                   <div key={image.id} className="relative group flex-shrink-0">
                     <div className="relative">
-                      <Image
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
                         src={image.preview}
                         alt={`Preview ${index + 1}`}
-                        width={80}
-                        height={80}
                         className="w-20 h-20 rounded-lg object-cover border-2 border-army-olive shadow-sm hover:shadow-md transition-shadow"
                       />
                       {!isUploading && (
@@ -651,85 +922,110 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ className, isChatStarted 
                       )}
                     </div>
                     <p className="text-xs text-center mt-1 text-muted-foreground truncate max-w-20">
-                      {image.file.name.length > 15 
-                        ? `${image.file.name.substring(0, 12)}...` 
+                      {image.file.name.length > 15
+                        ? `${image.file.name.substring(0, 12)}...`
                         : image.file.name}
                     </p>
                   </div>
                 ))}
               </div>
             )}
-            
-            <div className="flex gap-4 items-end">
-              <div className="max-w-[20dvw] truncate flex-shrink-0">
-                <ModelSelector
-                  selectedModel={selectedModel}
-                  availableModels={availableModels}
-                  onModelChange={setSelectedModel}
-                  showLabel={true}
-                />
-              </div>
-              
-              <form onSubmit={handleSubmit} className="flex gap-3 flex-1">
-                {/* Image Upload Button */}
-                <input
-                  type="file"
-                  ref={fileInputRef}
-                  accept="image/png, image/jpeg, image/jpg, image/gif, image/webp"
-                  multiple
-                  className="hidden"
-                  onChange={handleImageSelect}
-                  disabled={currentSessionLoading || !canChat || isUploading}
-                />
 
+            <form
+              onSubmit={handleSubmit}
+              className="flex items-end gap-2 rounded-2xl border border-border/70 bg-card p-2 shadow-sm focus-within:border-army-olive focus-within:ring-2 focus-within:ring-army-olive/20"
+            >
+              <input
+                type="file"
+                ref={fileInputRef}
+                accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml,image/bmp"
+                multiple
+                className="hidden"
+                onChange={handleImageSelect}
+                disabled={currentSessionLoading || !canChat || isUploading}
+              />
+
+              {selectedModel?.multiModal && (
                 <Button
                   type="button"
+                  variant="ghost"
                   onClick={() => fileInputRef.current?.click()}
-                  className="relative h-12 w-12 rounded-xl border-2 border-gray-300 dark:border-border flex items-center justify-center hover:bg-army-olive/10 transition-colors"
+                  className="relative h-10 w-10 shrink-0 rounded-xl text-muted-foreground hover:bg-army-olive/10 hover:text-army-forest"
                   disabled={currentSessionLoading || !canChat || isUploading || selectedImages.length >= 5}
-                  title={selectedImages.length >= 5 ? "Maximum 5 images reached" : "Upload images"}
+                  title={selectedImages.length >= 5 ? "Maximum 5 images reached" : "Attach images"}
                 >
-                  <ImageIcon size={18} />
+                  <Paperclip size={18} />
                   {selectedImages.length > 0 && (
-                    <span className="absolute -top-1 -right-1 bg-army-olive text-white text-xs rounded-full w-5 h-5 flex items-center justify-center">
+                    <span className="absolute -top-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full bg-army-olive text-xs text-white">
                       {selectedImages.length}
                     </span>
                   )}
                 </Button>
+              )}
 
-                {/* Textarea */}
-                <Textarea
-                  ref={textareaRef}
-                  value={input}
-                  onChange={(e) => setInput(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && !e.shiftKey) {
-                      e.preventDefault();
-                      void handleSubmit(e as unknown as React.FormEvent);
-                    }
-                  }}
-                  placeholder={`Message ${selectedModel?.description || 'AI'}... ${selectedImages.length > 0 ? `(${selectedImages.length} image${selectedImages.length > 1 ? 's' : ''} selected)` : ''}`}
-                  disabled={currentSessionLoading || !canChat || isUploading}
-                  rows={1}
-                  className="flex-1 px-4 rounded-xl border-2 border-gray-300 dark:border-border focus:border-army-olive transition-colors min-h-12 max-h-40 resize-none overflow-y-auto"
-                />
+              <Textarea
+                ref={textareaRef}
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault();
+                    void handleSubmit(e as unknown as React.FormEvent);
+                  }
+                }}
+                placeholder={
+                  selectedModel?.multiModal
+                    ? selectedImages.length > 0
+                      ? `Ask about your image${selectedImages.length > 1 ? 's' : ''}... (${selectedImages.length} selected)`
+                      : 'Attach an image and type your question...'
+                    : `Message ${selectedModel?.description || 'AI'}...`
+                }
+                disabled={currentSessionLoading || !canChat || isUploading}
+                rows={1}
+                className="min-h-10 max-h-40 flex-1 resize-none overflow-y-auto border-0 bg-transparent px-2 py-2 shadow-none focus:border-0 focus-visible:ring-0"
+              />
 
-                {/* Send Button */}
+              <div className="flex shrink-0 items-end gap-2">
+                <div className="hidden sm:block">
+                  <ModelSelector
+                    selectedModel={selectedModel}
+                    availableModels={availableModels}
+                    onModelChange={(model) => {
+                      setSelectedModel(model);
+                      if (!model.multiModal) {
+                        setSelectedImages([]);
+                      }
+                    }}
+                    showLabel={false}
+                  />
+                </div>
+
                 <Button
                   type="submit"
-                  disabled={(!input.trim() ) || currentSessionLoading || !canChat || isUploading}
-                  className="bg-gradient-to-r from-army-olive to-army-forest hover:opacity-90 transition-all h-12 px-6 rounded-xl shadow-md"
+                  disabled={
+                    !input.trim() ||
+                    (selectedModel?.multiModal === true && selectedImages.length === 0) ||
+                    currentSessionLoading ||
+                    !canChat ||
+                    isUploading
+                  }
+                  className="h-10 rounded-xl bg-gradient-to-r from-army-olive to-army-forest px-4 shadow-md transition-all hover:opacity-90"
+                  title={
+                    selectedModel?.multiModal && selectedImages.length === 0
+                      ? "Attach an image to send with Model 3"
+                      : "Send message"
+                  }
                 >
                   {isUploading ? (
-                    <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                    <div className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
                   ) : (
-                    <Send size={18} />
+                    <Send size={16} />
                   )}
                 </Button>
-              </form>
-            </div>
-            
-            <p className="text-xs text-muted-foreground mt-3 text-center font-medium">
+              </div>
+            </form>
+
+            <p className="mt-2 text-center text-xs text-muted-foreground">
               AI models can make mistakes. Consider checking important information.
               {selectedImages.length > 0 && ` • ${selectedImages.length} image${selectedImages.length > 1 ? 's' : ''} ready to send`}
             </p>

@@ -304,7 +304,7 @@ const Sidebar = () => {
           </motion.button>
         </div>
 
-        <nav className="p-2 flex-1 overflow-y-auto overflow-x-hidden scrollbar-thin scrollbar-thumb-white/20 scrollbar-track-transparent hover:scrollbar-thumb-white/30">
+        <nav className="p-2 flex-1 overflow-y-auto overflow-x-hidden scrollbar-hide">
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}

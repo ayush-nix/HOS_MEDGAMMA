@@ -3,9 +3,65 @@ import { useNotificationStore } from '../store/useNotificationStore';
 
 export const useNotificationWebSocket = (userId: string | null) => {
     const socketRef = useRef<WebSocket | null>(null);
+    const retryTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const retryAttemptRef = useRef(0);
+    const reconnectLockRef = useRef(false);
     const { addNotification, setUnreadCount } = useNotificationStore();
 
     const userIdRef = useRef<string | null>(null);
+
+    const clearRetryTimer = useCallback(() => {
+        if (retryTimeoutRef.current) {
+            clearTimeout(retryTimeoutRef.current);
+            retryTimeoutRef.current = null;
+        }
+    }, []);
+
+    const isSessionStillValid = useCallback(async () => {
+        try {
+            const response = await fetch('/api/v1/auth/me', {
+                method: 'GET',
+                credentials: 'include',
+                cache: 'no-store',
+            });
+            return response.status === 200;
+        } catch {
+            // Network hiccup or temporary backend unreachability.
+            // Treat as transient and allow reconnect with backoff.
+            return true;
+        }
+    }, []);
+
+    const scheduleReconnect = useCallback(async () => {
+        if (reconnectLockRef.current) return;
+        reconnectLockRef.current = true;
+
+        try {
+            if (!userIdRef.current) return;
+
+            const isAuthorized = await isSessionStillValid();
+            if (!isAuthorized) {
+                clearRetryTimer();
+                retryAttemptRef.current = 0;
+                console.warn('Notification WS: auth/session invalid, reconnect halted.');
+                return;
+            }
+
+            const retryDelayMs = Math.min(30000, 5000 * (2 ** retryAttemptRef.current));
+            retryAttemptRef.current += 1;
+            clearRetryTimer();
+
+            console.log(`Notification WebSocket closed. Retrying in ${Math.round(retryDelayMs / 1000)}s...`);
+            retryTimeoutRef.current = setTimeout(() => {
+                reconnectLockRef.current = false;
+                connect();
+            }, retryDelayMs);
+        } finally {
+            if (!retryTimeoutRef.current) {
+                reconnectLockRef.current = false;
+            }
+        }
+    }, [clearRetryTimer, isSessionStillValid]);
 
     const connect = useCallback(() => {
         if (!userId) return;
@@ -17,6 +73,9 @@ export const useNotificationWebSocket = (userId: string | null) => {
                 socketRef.current.close();
                 socketRef.current = null;
             }
+            clearRetryTimer();
+            retryAttemptRef.current = 0;
+            reconnectLockRef.current = false;
         }
         userIdRef.current = userId;
 
@@ -31,6 +90,9 @@ export const useNotificationWebSocket = (userId: string | null) => {
 
         socket.onopen = () => {
             console.log('Notification WebSocket connected');
+            retryAttemptRef.current = 0;
+            reconnectLockRef.current = false;
+            clearRetryTimer();
         };
 
         socket.onmessage = (event) => {
@@ -62,8 +124,8 @@ export const useNotificationWebSocket = (userId: string | null) => {
 
         socket.onclose = (event) => {
             if (userIdRef.current === userId) {
-                console.log(`Notification WebSocket closed (code: ${event.code}). Retrying in 5s...`);
-                setTimeout(connect, 5000);
+                console.log(`Notification WebSocket closed (code: ${event.code}).`);
+                void scheduleReconnect();
             } else {
                 console.log('Notification WebSocket closed due to user change.');
             }
@@ -76,16 +138,19 @@ export const useNotificationWebSocket = (userId: string | null) => {
         };
 
         socketRef.current = socket;
-    }, [userId, addNotification, setUnreadCount]);
+    }, [userId, addNotification, setUnreadCount, clearRetryTimer, scheduleReconnect]);
 
     useEffect(() => {
         connect();
         return () => {
+            clearRetryTimer();
+            retryAttemptRef.current = 0;
+            reconnectLockRef.current = false;
             if (socketRef.current) {
                 socketRef.current.close();
             }
         };
-    }, [connect]);
+    }, [connect, clearRetryTimer]);
 
     return socketRef.current;
 };

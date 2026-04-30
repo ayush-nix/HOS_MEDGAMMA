@@ -133,7 +133,10 @@ const MILBotSelector: React.FC<MILBotSelectorProps> = ({
         domains: cat.domains.filter(
           (bot) =>
             bot.name.toLowerCase().includes(q) ||
-            bot.description.toLowerCase().includes(q)
+            bot.description.toLowerCase().includes(q) ||
+            (bot.files || []).some((file) =>
+              file.filename.toLowerCase().includes(q)
+            )
         ),
       }))
       .filter((cat) => cat.domains.length > 0);
@@ -211,7 +214,7 @@ const MILBotSelector: React.FC<MILBotSelectorProps> = ({
           <div className="relative flex-1">
             <Search className="absolute left-2.5 top-1/2  -translate-y-1/2 h-4 w-4 text-muted-foreground" />
             <Input
-              placeholder="Search bots..."
+              placeholder="Search by bot name or filename..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="pl-8 h-9"
@@ -241,7 +244,7 @@ const MILBotSelector: React.FC<MILBotSelectorProps> = ({
 
         {filteredCategories.length === 0 && searchQuery && (
           <div className="text-center py-6 text-muted-foreground text-sm">
-            No bots found for &quot;{searchQuery}&quot;
+            No bots or filenames found for &quot;{searchQuery}&quot;
           </div>
         )}
 

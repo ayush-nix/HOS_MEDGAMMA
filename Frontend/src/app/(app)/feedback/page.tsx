@@ -50,7 +50,7 @@ export default function FeedbackPage() {
   const [service, setService] = useState<'all' | string>('all');
   const [status, setStatus] = useState<'all' | string>('all');
   const [currentPage, setCurrentPage] = useState(1);
-  const LIMIT = 20;
+  const [limit, setLimit] = useState(20);
   const [expandedRows, setExpandedRows] = useState<Set<number>>(new Set());
   const [editingFeedback, setEditingFeedback] = useState<{
     id: number;
@@ -88,12 +88,18 @@ export default function FeedbackPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const fetchFeedback = async (page: number = 1, selectedService: string = service, selectedStatus: string = status) => {
+  const fetchFeedback = async (
+    page: number = 1,
+    selectedService: string = service,
+    selectedStatus: string = status,
+    limitOverride?: number
+  ) => {
     setIsProcessing(true);
-    const offset = (page - 1) * LIMIT;
+    const activeLimit = limitOverride || limit;
+    const offset = (page - 1) * activeLimit;
     try {
       const params: Record<string, string | number> = {
-        limit: LIMIT,
+        limit: activeLimit,
         offset: offset
       };
       if (selectedService !== 'all') {
@@ -429,7 +435,7 @@ export default function FeedbackPage() {
         description="Fetching feedback from the server..."
       />
 
-      <div className="space-y-4">
+      <div className="space-y-4 h-[calc(100vh-110px)] flex flex-col overflow-hidden">
         <motion.div
           className="bg-gradient-to-r from-army-olive/10 to-army-forest/10
                      dark:from-army-olive/30 dark:to-army-forest/30
@@ -512,13 +518,13 @@ export default function FeedbackPage() {
           </Button>
         </div>
 
-        <div className="border rounded-md border-army-olive/40 bg-card dark:bg-black/30">
+        <div className="border rounded-md border-army-olive/40 bg-card dark:bg-black/30 flex-1 min-h-0 flex flex-col">
           {feedback.length === 0 ? (
             <div className="p-4 text-center text-army-forest font-semibold">
               No feedback available.
             </div>
           ) : (
-            <div className="overflow-auto">
+            <div className="flex-1 min-h-0 overflow-x-auto overflow-y-auto">
               <table className="min-w-full text-sm">
                 <thead className="bg-army-olive/90 dark:bg-army-olive sticky top-0 z-10">
                   <tr>
@@ -696,11 +702,36 @@ export default function FeedbackPage() {
           )}
 
           {feedback.length > 0 && (
-            <div className="bg-army-olive/5 border-t border-army-olive/20 px-4 py-3 flex items-center justify-between">
+            <div className="bg-army-olive/5 border-t border-army-olive/20 px-4 py-3 grid grid-cols-3 items-center">
               <div className="text-xs font-semibold text-army-steel">
                 Page <span className="text-army-olive">{currentPage}</span>
               </div>
-              <div className="flex gap-2">
+
+              <div className="flex items-center justify-center gap-2 whitespace-nowrap">
+                <span className="text-[10px] font-bold text-army-steel uppercase">Records Per Page:</span>
+                <Select
+                  value={limit.toString()}
+                  onValueChange={(val) => {
+                    const newLimit = parseInt(val, 10);
+                    setLimit(newLimit);
+                    setCurrentPage(1);
+                    fetchFeedback(1, service, status, newLimit);
+                  }}
+                >
+                  <SelectTrigger className="h-8 text-xs min-w-[72px] border-army-olive/30 shadow-sm bg-white/50 dark:bg-black/20">
+                    <SelectValue placeholder="20" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="10">10</SelectItem>
+                    <SelectItem value="20">20</SelectItem>
+                    <SelectItem value="50">50</SelectItem>
+                    <SelectItem value="100">100</SelectItem>
+                    <SelectItem value="200">200</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="flex gap-2 justify-end">
                 <Button
                   variant="outline"
                   size="sm"
@@ -714,7 +745,7 @@ export default function FeedbackPage() {
                   variant="outline"
                   size="sm"
                   className="h-8 border-army-olive/30 text-army-olive"
-                  disabled={feedback.length < LIMIT || isProcessing}
+                  disabled={feedback.length < limit || isProcessing}
                   onClick={() => fetchFeedback(currentPage + 1, service, status)}
                 >
                   Next <ChevronRight className="w-4 h-4 ml-1" />

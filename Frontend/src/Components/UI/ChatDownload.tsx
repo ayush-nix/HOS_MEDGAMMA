@@ -25,6 +25,7 @@ interface ChatDownloadProps {
   sessionTitle?: string;
   disabled?: boolean;
   className?: string;
+  compact?: boolean;
 }
 
 const ChatDownload: React.FC<ChatDownloadProps> = ({
@@ -32,6 +33,7 @@ const ChatDownload: React.FC<ChatDownloadProps> = ({
   sessionTitle = "Chat Session",
   disabled = false,
   className = "",
+  compact = false,
 }) => {
   const [isGeneratingPDF, setIsGeneratingPDF] = useState(false);
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
@@ -187,34 +189,51 @@ const ChatDownload: React.FC<ChatDownloadProps> = ({
 
 
   const hasMessages = completedMessages.length > 0;
+  const dropdownWidth = 120;
 
   return (
     <div className={`relative ${className}`} ref={dropdownRef}>
       <Button
-        variant="outline"
+        variant={compact ? "ghost" : "outline"}
         size="sm"
         onClick={() => {
           if (!isDropdownOpen && dropdownRef.current) {
             const rect = dropdownRef.current.getBoundingClientRect();
-            setDropdownPos({ top: rect.bottom + 4, left: rect.left });
+            const preferredLeft = compact ? rect.right - dropdownWidth : rect.left;
+            const maxLeft = window.innerWidth - dropdownWidth - 8;
+            setDropdownPos({
+              top: rect.bottom + 4,
+              left: Math.max(8, Math.min(preferredLeft, maxLeft)),
+            });
           }
           setIsDropdownOpen(!isDropdownOpen);
         }}
         disabled={disabled || !hasMessages || isGeneratingPDF}
-        className="flex items-center gap-1"
+        className={cn(
+          "flex items-center gap-1",
+          compact && "h-6 w-6 rounded-md p-0 hover:bg-muted"
+        )}
+        title="Download chat"
+        aria-label="Download chat"
       >
         {isGeneratingPDF ? (
-          <>
+          compact ? (
             <Loader2 className="h-3 w-3 animate-spin" />
-            Generating...
-          </>
+          ) : (
+            <>
+              <Loader2 className="h-3 w-3 animate-spin" />
+              Generating...
+            </>
+          )
         ) : (
           <>
-            <Download className="h-3 w-3" />
-            <ChevronDown className={cn(
-              "h-3 w-3 transition-transform",
-              isDropdownOpen && "rotate-180"
-            )} />
+            <Download className={cn(compact ? "h-3 w-3" : "h-3 w-3")} />
+            {!compact && (
+              <ChevronDown className={cn(
+                "h-3 w-3 transition-transform",
+                isDropdownOpen && "rotate-180"
+              )} />
+            )}
           </>
         )}
       </Button>

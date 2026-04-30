@@ -8,7 +8,6 @@ export interface ChatMessage {
   timestamp: Date;
   loading?: boolean;
   model?: string;
-  images?: string[];
   isError?: boolean;
   /** Data URLs or preview URLs for user-attached images */
   images?: string[];
@@ -37,6 +36,7 @@ export interface LLMModel {
   id: string;
   name: string;
   description?: string;
+  multiModal?: boolean;
 }
 
 interface ChatState {
@@ -61,6 +61,7 @@ interface ChatState {
   setCurrentSession: (sessionId: string) => void;
   addMessage: (sessionId: string, message: Omit<ChatMessage, 'id' | 'timestamp'>) => void;
   updateMessage: (sessionId: string, messageId: string, updates: Partial<ChatMessage>) => void;
+  truncateMessagesAfter: (sessionId: string, messageId: string) => void;
   deleteSession: (sessionId: string) => void;
   setSelectedModel: (model: LLMModel) => void;
   setIsLoading: (loading: boolean) => void;
@@ -78,6 +79,7 @@ const defaultModels: LLMModel[] = [
   // { id: 'llama4:16x17b', name: 'Model 1', description: 'Reasoning' },
   { id: 'gpt-oss:120b', name: 'Model 2', description: 'Deep Reasoning' },
   // { id: 'mistral:7b', name: 'mistral:7b', description: 'Faster response' },
+  { id: 'llama3.2-vision:90b', name: 'Model 3', description: 'Multi Modal', multiModal: true },
 ];
 
 const hasMessages = (session: ChatSession) => session.messages.length > 0;
@@ -180,6 +182,28 @@ export const useChatStore = create<ChatState>()(
           messages: targetSession.messages.map((msg) =>
             msg.id === messageId ? { ...msg, ...updates } : msg
           ),
+          updatedAt: new Date(),
+        };
+
+        set((state) => ({
+          currentSession:
+            state.currentSessionId === sessionId ? updatedSession : state.currentSession,
+          chatSessions: state.chatSessions.map((session) =>
+            session.id === sessionId ? updatedSession : session
+          ),
+        }));
+      },
+
+      truncateMessagesAfter: (sessionId: string, messageId: string) => {
+        const targetSession = get().chatSessions.find((s) => s.id === sessionId);
+        if (!targetSession) return;
+
+        const targetIndex = targetSession.messages.findIndex((m) => m.id === messageId);
+        if (targetIndex === -1) return;
+
+        const updatedSession = {
+          ...targetSession,
+          messages: targetSession.messages.slice(0, targetIndex + 1),
           updatedAt: new Date(),
         };
 

@@ -1,7 +1,5 @@
 import React from 'react';
 import { Button } from './Button';
-import { ScrollArea } from './scroll-area';
-import { Card } from './Card';
 import { MessageSquare, Plus, Trash2, Clock, ChevronLeft, ChevronRight, Pencil } from 'lucide-react';
 import { useChatStore } from '@/lib/stores/chatStore';
 import ChatDownload from './ChatDownload';
@@ -143,7 +141,7 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({ className, setIsChatStarted }
   };
 
   return (
-    <div className={cn('flex h-full overflow-y-auto custom-scrollbar', className)}>
+    <div className={cn('flex h-full shrink-0 overflow-hidden custom-scrollbar', className)}>
       <ConfirmDialog
         isOpen={confirmDialog.isOpen}
         onClose={() => setConfirmDialog({ ...confirmDialog, isOpen: false })}
@@ -156,39 +154,39 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({ className, setIsChatStarted }
       {/* Sidebar */}
       <div
         className={cn(
-          'transition-all duration-300 ease-in-out bg-card border-l border-border flex flex-col h-full max-h-[95vh]',
-          sidebarOpen ? 'max-w-80 min-w-80 w-80 overflow-x-hidden' : 'w-0 overflow-y-hidden'
+          'flex h-full flex-shrink-0 flex-col overflow-hidden rounded-2xl border border-border/70 bg-background shadow-sm transition-all duration-300 ease-in-out',
+          sidebarOpen ? 'w-[24rem] min-w-[24rem] max-w-[24rem]' : 'w-0 min-w-0 border-0'
         )}
       >
         {/* Header */}
-        <div className="p-3 border-b border-border">
+        <div className="border-b border-border/70 bg-muted/30 p-3">
           <div className="flex items-center justify-between mb-2">
-            <h2 className="text-base font-semibold flex items-center gap-2">
-              <MessageSquare size={18} className="text-primary" />
+            <h2 className="flex items-center gap-2 text-sm font-semibold tracking-wide text-foreground">
+              <MessageSquare size={16} className="text-army-olive" />
               Chat History
             </h2>
             <Button
               variant="ghost"
               size="sm"
               onClick={() => setSidebarOpen(false)}
-              className="h-7 w-7 p-0"
+              className="h-7 w-7 rounded-lg p-0 text-muted-foreground hover:bg-muted hover:text-foreground"
             >
               <ChevronRight size={14} />
             </Button>
           </div>
           <Button
             onClick={handleNewChat}
-            className="w-full bg-gradient-to-r from-army-olive to-army-forest hover:opacity-90 transition-all"
+            className="w-full rounded-xl bg-gradient-to-r from-army-olive to-army-forest transition-all hover:opacity-90"
           >
             <Plus size={16} className="mr-2" />
             New Chat
           </Button>
         </div>
 
-        {/* Chat Sessions List */}
+        {/* Native scroll: Radix ScrollArea’s scrollbar sat beside the viewport, breaking horizontal balance. */}
 
-        <ScrollArea className="flex-1 p-2 max-h-[calc(95vh-140px)] max-w-80 w-80 overflow-y-hidden">
-          <div className="space-y-2 overflow-y-hidden w-[312px] pr-2">
+        <div className="custom-scrollbar flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-3 py-2">
+          <div className="space-y-2">
             {visibleSessions.length === 0 ? (
               <div className="text-center py-8">
                 <MessageSquare size={48} className="mx-auto text-muted-foreground mb-3" />
@@ -202,20 +200,20 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({ className, setIsChatStarted }
               visibleSessions
                 .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime())
                 .map((session) => (
-                  <Card
+                  <div
                     key={session.id}
                     className={cn(
-                      'p-3 transition-all duration-200 group cursor-pointer rounded-lg',
+                      'group cursor-pointer rounded-xl border p-2.5 transition-all duration-200 w-full box-border ',
                       currentSessionId === session.id
-                        ? 'bg-army-olive/10 border-army-olive/30 shadow-md'
-                        : 'hover:bg-muted/50 hover:border-army-olive/20 hover:shadow-sm'
+                        ? 'border-army-olive/40 bg-army-olive/10 shadow-sm'
+                        : 'border-border/70 bg-card hover:border-army-olive/30 hover:bg-muted/50 hover:shadow-sm'
                     )}
                     onClick={() => setCurrentSession(session.id)}
                   >
-                    <div className="space-y-2 overflow-hidden">
+                    <div className="space-y-2 overflow-hidden ">
                       {/* Title */}
-                      <div className="flex items-center gap-1">
-                        <div className="min-w-0 flex-1">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0 flex-1 overflow-hidden">
                           {editingSessionId === session.id ? (
                             <input
                               ref={inputRef}
@@ -227,26 +225,44 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({ className, setIsChatStarted }
                               }}
                               onBlur={() => handleSaveRename(session.id)}
                               onClick={(e) => e.stopPropagation()}
-                              className="font-medium text-sm w-full bg-transparent border-b border-primary outline-none"
+                              className="w-full min-w-0 border-b border-army-olive bg-transparent text-sm font-medium outline-none"
                               autoFocus
                             />
                           ) : (
-                            <h3 className="font-medium text-sm truncate max-w-[150px]">
+                            <h3 className="truncate text-sm font-medium">
                               {session.title}
                             </h3>
                           )}
                         </div>
-                        <div className="flex items-center gap-1 flex-shrink-0">
+                        <div className={cn(
+                          "flex flex-shrink-0 items-center gap-0.5 transition-opacity duration-200 text-muted-foreground",
+                          currentSessionId === session.id ? "opacity-100" : "opacity-0 group-hover:opacity-100"
+                        )}>
                           {editingSessionId !== session.id && (
                             <Button
                               variant="ghost"
                               size="sm"
                               onClick={(e) => handleStartRename(e, session.id, session.title)}
-                              className="h-6 w-6 p-0 opacity-0 group-hover:opacity-100 hover:bg-muted"
+                              className="h-6 w-6 rounded-md p-0 hover:bg-muted hover:text-foreground transition-colors"
+                              title="Rename chat"
+                              aria-label="Rename chat"
                             >
-                              <Pencil size={10} />
+                              <Pencil size={12} />
                             </Button>
                           )}
+                          <div onClick={(e) => e.stopPropagation()}>
+                            <ChatDownload
+                              messages={
+                                session?.messages.map((msg) => ({
+                                  ...msg,
+                                  content: msg.content,
+                                })) || []
+                              }
+                              sessionTitle={session?.title || 'LLM Chat'}
+                              disabled={!session || session.messages.length === 0}
+                              compact
+                            />
+                          </div>
                           <Button
                             variant="ghost"
                             size="sm"
@@ -254,15 +270,17 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({ className, setIsChatStarted }
                               e.stopPropagation();
                               handleDeleteChat(session.id);
                             }}
-                            className="h-6 w-6 p-0 opacity-0 group-hover:opacity-100 hover:bg-destructive hover:text-destructive-foreground"
+                            className="h-6 w-6 rounded-md p-0 hover:bg-destructive hover:text-destructive-foreground transition-colors"
+                            title="Delete chat"
+                            aria-label="Delete chat"
                           >
-                            <Trash2 size={10} />
+                            <Trash2 size={12} />
                           </Button>
                         </div>
                       </div>
 
                       {/* Metadata */}
-                      <div className="flex items-center justify-between text-xs text-muted-foreground">
+                      <div className="flex items-center text-xs text-muted-foreground">
                         <div className="flex items-center gap-1">
                           <Clock size={10} />
                           <span>{formatRelativeTime(session.updatedAt)}</span>
@@ -270,19 +288,6 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({ className, setIsChatStarted }
                         {/* <Badge variant="outline" className={cn('text-xs')}>
                           {session.model.replace('model-', 'GPT-').replace('claude-3-', 'Claude ')}
                         </Badge> */}
-                        <div onClick={(e) => e.stopPropagation()}>
-                          <ChatDownload
-                            messages={
-                              session?.messages.map((msg) => ({
-                                ...msg,
-                                content: msg.content,
-                              })) || []
-                            }
-                            sessionTitle={session?.title || 'LLM Chat'}
-                            disabled={!session || session.messages.length === 0}
-                            className="opacity-0 group-hover:opacity-100 pr-3"
-                          />
-                        </div>
                       </div>
 
                       {/* Message count */}
@@ -307,11 +312,11 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({ className, setIsChatStarted }
                         </p>
                       )}
                     </div>
-                  </Card>
+                  </div>
                 ))
             )}
           </div>
-        </ScrollArea>
+        </div>
       </div>
 
       {!sidebarOpen && (
@@ -319,7 +324,7 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({ className, setIsChatStarted }
           variant="ghost"
           size="sm"
           onClick={() => setSidebarOpen(true)}
-          className="h-12 w-12 p-0 fixed top-1/2 -translate-y-1/2 right-4 z-50 bg-card border-2 border-army-olive/20 shadow-lg hover:bg-army-olive/10 hover:border-army-olive/40 transition-all duration-200 rounded-full"
+          className="fixed right-4 top-1/2 z-50 h-11 w-11 -translate-y-1/2 rounded-full border border-border/70 bg-background p-0 shadow-md transition-all duration-200 hover:border-army-olive/40 hover:bg-army-olive/10"
         >
           <ChevronLeft size={18} className="text-army-olive" />
         </Button>
