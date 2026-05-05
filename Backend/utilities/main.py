@@ -1,8 +1,9 @@
 from fastapi import FastAPI, UploadFile, File, Form, BackgroundTasks
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.responses import FileResponse, StreamingResponse, JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pdf2docx import Converter
 from PIL import Image, ImageDraw, ImageFont
+import json
 import os
 import uuid
 import pikepdf
@@ -38,8 +39,11 @@ def save_upload(file: UploadFile) -> str:
 
 @app.post("/convert/pdf-to-docx")
 async def pdf_to_docx(file: UploadFile = File(...), background_tasks: BackgroundTasks = None):
-    if not file.filename.endswith(".pdf"):
-        return {"error": "Only PDF files are supported."}
+    if not file.filename.lower().endswith(".pdf"):
+        return JSONResponse(
+            status_code=400,
+            content={"error": "Invalid file type. Please upload a PDF file only."}
+        )
 
     input_path = save_upload(file)
     output_path = input_path.replace(".pdf", ".docx")
@@ -48,8 +52,8 @@ async def pdf_to_docx(file: UploadFile = File(...), background_tasks: Background
         cv = Converter(input_path)
         cv.convert(output_path, start=0, end=None)
         cv.close()
-
-        background_tasks.add_task(os.remove, output_path)
+        if background_tasks:
+            background_tasks.add_task(os.remove, output_path)
         return FileResponse(
             output_path,
             filename=os.path.basename(output_path),
@@ -61,8 +65,12 @@ async def pdf_to_docx(file: UploadFile = File(...), background_tasks: Background
 
 @app.post("/convert/docx-to-pdf")
 async def docx_to_pdf_endpoint(file: UploadFile = File(...), background_tasks: BackgroundTasks = None):
-    if not file.filename.endswith(".docx"):
-        return {"error": "Only DOCX files are supported."}
+    allowedextension = [".docx", ".doc"]
+    if not file.filename.lower().endswith(allowedextension):
+        return JSONResponse(
+            status_code=400,
+            content={"error": "Invalid file type. Please upload a DOCX file only."}
+        )
 
     os.makedirs(UPLOAD_DIR, exist_ok=True)
     input_path = os.path.join(UPLOAD_DIR, file.filename)
@@ -84,17 +92,24 @@ async def docx_to_pdf_endpoint(file: UploadFile = File(...), background_tasks: B
 
         return FileResponse(output_path, filename=os.path.basename(output_path), media_type="application/pdf")
     
-    except:
-        return {"error": "Conversion from docx to PDF failed"}
+    except Exception as e:
+        return JSONResponse(
+            status_code=500,
+            content={"error": f"Conversion from DOCX to PDF failed: {str(e)}"}
+        )
 
     finally:
-        os.remove(input_path)
+        if os.path.exists(input_path):
+            os.remove(input_path)
 
 
 @app.post("/pdf/compress")
 async def compress_pdf(file: UploadFile = File(...), background_tasks: BackgroundTasks = None):
     if not file.filename.lower().endswith(".pdf"):
-        return {"error": "Only PDF files are supported."}
+        return JSONResponse(
+            status_code=400,
+            content={"error": "Invalid file type. Please upload a PDF file only."}
+        )
     
     input_path = os.path.join(UPLOAD_DIR, f"{uuid.uuid4()}.pdf")
     output_path = input_path.replace(".pdf", "_compressed.pdf")
@@ -163,6 +178,12 @@ async def compress_pdf(file: UploadFile = File(...), background_tasks: Backgroun
             
 @app.post("/pdf/add-password")
 async def add_password_pdf(file: UploadFile = File(...), password: str = Form(...), background_tasks: BackgroundTasks = None):
+    if not file.filename.lower().endswith(".pdf"):
+        return JSONResponse(
+            status_code=400,
+            content={"error": "Invalid file type. Please upload a PDF file only."}
+        )
+    
     input_path = save_upload(file)
     output_path = input_path.replace(".pdf", "_protected.pdf")
 
@@ -184,27 +205,270 @@ async def add_password_pdf(file: UploadFile = File(...), password: str = Form(..
         os.remove(input_path)
 
 
+@app.post("/pdf/watermark")
+async def add_watermark_pdf(file: UploadFile = File(...), text: str = Form(...), background_tasks: BackgroundTasks = None):
+    if not file.filename.lower().endswith(".pdf"):
+        return JSONResponse(
+            status_code=400,
+            content={"error": "Invalid file type. Please upload a PDF file only."}
+        )
+    
+    input_path = save_upload(file)
+    output_path = input_path.replace(".pdf", "_watermarked.pdf")
+
+    try:
+        doc = fitz.open(input_path)
+        # Cache for watermark docs by (width, height, text)
+        wm_cache = {}
+        
+        for page in doc:
+            rect = page.rect
+            cache_key = (rect.width, rect.height, text)
+            
+            if cache_key not in wm_cache:
+                fontsize = rect.width / 10
+                center = fitz.Point(rect.width / 2, rect.height / 2)
+                # Estimate text width (Helvetica avg char width ≈ 0.6 × fontsize)
+                text_width = len(text) * fontsize * 0.6
+                start = fitz.Point(center.x - text_width / 2, center.y + fontsize / 2)
+                
+                wm_doc = fitz.open()
+                wm_page = wm_doc.new_page(width=rect.width, height=rect.height)
+                wm_page.insert_text(
+                    start,
+                    text,
+                    fontsize=fontsize,
+                    fontname="helv",
+                    color=(0.5, 0.5, 0.5),
+                    fill_opacity=0.3,
+                    morph=(center, fitz.Matrix(45)),
+                )
+                wm_cache[cache_key] = wm_doc
+            
+            page.show_pdf_page(rect, wm_cache[cache_key], 0, overlay=True)
+
+        doc.save(output_path)
+        doc.close()
+        # Close all cached wm docs
+        for wm in wm_cache.values():
+            wm.close()
+
+        if background_tasks:
+            background_tasks.add_task(os.remove, output_path)
+        return FileResponse(output_path, filename=os.path.basename(output_path), media_type="application/pdf")
+    except Exception as e:
+        if os.path.exists(output_path):
+            os.remove(output_path)
+        return JSONResponse(status_code=500, content={"error": f"Failed to add watermark: {str(e)}"})
+    finally:
+        if os.path.exists(input_path):
+            os.remove(input_path)
+
+
+@app.post("/pdf/organize")
+async def organize_pdf(
+    files: list[UploadFile] = File(...),
+    instructions: str = Form(...),
+    background_tasks: BackgroundTasks = None
+):
+    # Validate all files are PDFs
+    invalid_files = [f.filename for f in files if not f.filename.lower().endswith(".pdf")]
+    if invalid_files:
+        return JSONResponse(
+            status_code=400,
+            content={
+                "error": f"Invalid file type(s) detected. Please upload PDF files only. Invalid files: {', '.join(invalid_files)}"
+            }
+        )
+    
+    saved_files = [save_upload(file) for file in files]
+    output_path = os.path.join(UPLOAD_DIR, f"{uuid.uuid4()}_organized.pdf")
+    source_docs = []
+    organized_doc = None
+
+    try:
+        try:
+            organize_instructions = json.loads(instructions)
+        except json.JSONDecodeError:
+            return JSONResponse(
+                status_code=400,
+                content={"error": "Invalid organize instructions payload."}
+            )
+
+        if not isinstance(organize_instructions, list) or not organize_instructions:
+            return JSONResponse(
+                status_code=400,
+                content={"error": "No organize instructions were provided."}
+            )
+
+        source_docs = [fitz.open(path) for path in saved_files]
+        organized_doc = fitz.open()
+
+        for item in organize_instructions:
+            if not isinstance(item, dict):
+                return JSONResponse(
+                    status_code=400,
+                    content={"error": "Each organize instruction must be an object."}
+                )
+
+            file_idx = item.get("fileIdx")
+            page_idx = item.get("pageIdx")
+            rotation = item.get("rotation", 0)
+
+            if not isinstance(file_idx, int) or file_idx < 0 or file_idx >= len(source_docs):
+                return JSONResponse(
+                    status_code=400,
+                    content={"error": f"Invalid source file index: {file_idx}."}
+                )
+
+            if not isinstance(page_idx, int) or page_idx < 0 or page_idx >= source_docs[file_idx].page_count:
+                return JSONResponse(
+                    status_code=400,
+                    content={"error": f"Invalid page index: {page_idx}."}
+                )
+
+            try:
+                normalized_rotation = int(rotation) % 360
+            except (TypeError, ValueError):
+                return JSONResponse(
+                    status_code=400,
+                    content={"error": f"Invalid page rotation: {rotation}."}
+                )
+
+            if normalized_rotation not in (0, 90, 180, 270):
+                return JSONResponse(
+                    status_code=400,
+                    content={"error": "Page rotation must be one of 0, 90, 180, or 270 degrees."}
+                )
+
+            organized_doc.insert_pdf(source_docs[file_idx], from_page=page_idx, to_page=page_idx)
+
+            if normalized_rotation:
+                inserted_page = organized_doc.load_page(organized_doc.page_count - 1)
+                inserted_page.set_rotation(normalized_rotation)
+
+        if organized_doc.page_count == 0:
+            return JSONResponse(
+                status_code=400,
+                content={"error": "No pages were added to the organized PDF."}
+            )
+
+        organized_doc.save(output_path, garbage=3, deflate=True)
+
+        if background_tasks:
+            background_tasks.add_task(os.remove, output_path)
+
+        return FileResponse(output_path, filename="organized.pdf", media_type="application/pdf")
+
+    except Exception as e:
+        if os.path.exists(output_path):
+            os.remove(output_path)
+
+        return JSONResponse(
+            status_code=500,
+            content={"error": f"Failed to organize PDF: {str(e)}"}
+        )
+
+    finally:
+        if organized_doc is not None:
+            organized_doc.close()
+
+        for doc in source_docs:
+            doc.close()
+
+        for file_path in saved_files:
+            if os.path.exists(file_path):
+                os.remove(file_path)
+
+
 @app.post("/pdf/merge")
 async def merge_pdfs(files: list[UploadFile] = File(...), background_tasks: BackgroundTasks = None):
+    # Validate all files are PDFs
+    invalid_files = [f.filename for f in files if not f.filename.lower().endswith(".pdf")]
+    if invalid_files:
+        return JSONResponse(
+            status_code=400,
+            content={
+                "error": f"Invalid file type(s) detected. Please upload PDF files only. Invalid files: {', '.join(invalid_files)}"
+            }
+        )
+    
     saved_files = [save_upload(f) for f in files]
     output_path = os.path.join(UPLOAD_DIR, f"{uuid.uuid4()}_merged.pdf")
 
     try:
         merged = pikepdf.Pdf.new()
-        for pdf_path in saved_files:
-            with pikepdf.open(pdf_path) as src:
-                merged.pages.extend(src.pages)
+        protected_files = []
+        
+        for idx, pdf_path in enumerate(saved_files):
+            filename = files[idx].filename
+            try:
+                # Try opening the PDF normally first
+                with pikepdf.open(pdf_path) as src:
+                    merged.pages.extend(src.pages)
+            except pikepdf.PasswordError:
+                # File is password-protected
+                protected_files.append(filename)
+            except Exception as e:
+                # Other errors while processing
+                for f in saved_files:
+                    if os.path.exists(f):
+                        os.remove(f)
+                return JSONResponse(
+                    status_code=400,
+                    content={
+                        "error": f"Error processing PDF '{filename}': {str(e)}"
+                    }
+                )
+        
+        # If any files were protected, return error
+        if protected_files:
+            for f in saved_files:
+                if os.path.exists(f):
+                    os.remove(f)
+            
+            protected_list = ", ".join(protected_files)
+            return JSONResponse(
+                status_code=400,
+                content={
+                    "error": f"Cannot merge: The following PDF(s) are password-protected: {protected_list}. Please remove password protection from these files and try again.",
+                    "protected_files": protected_files
+                }
+            )
+        
+        # Save merged PDF
         merged.save(output_path)
 
-        background_tasks.add_task(os.remove, output_path)
+        if background_tasks:
+            background_tasks.add_task(os.remove, output_path)
+        
         return FileResponse(output_path, filename="merged.pdf", media_type="application/pdf")
+    
+    except Exception as e:
+        # Catch any unexpected errors
+        for f in saved_files:
+            if os.path.exists(f):
+                os.remove(f)
+        return JSONResponse(
+            status_code=500,
+            content={
+                "error": f"Merge operation failed: {str(e)}"
+            }
+        )
     finally:
         for f in saved_files:
-            os.remove(f)
+            if os.path.exists(f):
+                os.remove(f)
 
 
 @app.post("/convert/pdf-to-jpeg")
 async def pdf_to_jpg_zip(file: UploadFile = File(...), background_tasks: BackgroundTasks = None):
+    if not file.filename.lower().endswith(".pdf"):
+        return JSONResponse(
+            status_code=400,
+            content={"error": "Invalid file type. Please upload a PDF file only."}
+        )
+    
     input_path = save_upload(file)
     zip_buffer = io.BytesIO()
 
@@ -230,6 +494,17 @@ async def pdf_to_jpg_zip(file: UploadFile = File(...), background_tasks: Backgro
 
 @app.post("/convert/jpeg-to-pdf")
 async def images_to_pdf(files: list[UploadFile] = File(...), background_tasks: BackgroundTasks = None):
+    # Validate all files are supported image formats
+    supported_extensions = ('.jpg', '.jpeg', '.png', '.gif', '.bmp', '.webp')
+    invalid_files = [f.filename for f in files if not f.filename.lower().endswith(supported_extensions)]
+    if invalid_files:
+        return JSONResponse(
+            status_code=400,
+            content={
+                "error": f"Invalid file type(s) detected. Please upload image files only (JPG, JPEG, PNG, GIF, BMP, WebP). Invalid files: {', '.join(invalid_files)}"
+            }
+        )
+    
     saved_files = [save_upload(f) for f in files]
     output_path = os.path.join(UPLOAD_DIR, f"{uuid.uuid4()}_images.pdf")
 
@@ -262,7 +537,10 @@ def ppt_to_pdf_libreoffice(input_path: str, output_dir: str):
 @app.post("/convert/ppt-to-pdf")
 async def convert_ppt(file: UploadFile = File(...), background_tasks: BackgroundTasks = None):
     if not (file.filename.lower().endswith(".pptx") or file.filename.lower().endswith(".ppt")):
-        return {"error": "Only .pptx or .ppt files are supported"}
+        return JSONResponse(
+            status_code=400,
+            content={"error": "Invalid file type. Please upload a PPT or PPTX file only."}
+        )
 
     input_path = save_upload(file)
     output_pdf_path = os.path.splitext(input_path)[0] + ".pdf"

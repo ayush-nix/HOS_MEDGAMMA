@@ -1,40 +1,163 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, {
+  useState,
+  useRef,
+  useEffect,
+  useCallback,
+} from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/Components/UI/Card';
 import { Button } from '@/Components/UI/Button';
-import { FileText, Download, Eye, EyeOff, Loader2, AlertCircle } from 'lucide-react';
+import {
+  FileText,
+  Download,
+  Eye,
+  Loader2,
+  AlertCircle,
+  ZoomIn,
+  ZoomOut,
+  Maximize,
+  ChevronLeft,
+  ChevronRight,
+  RotateCcw,
+} from 'lucide-react';
 import DashboardLayout from '@/Components/Layout/DashboardLayout';
 import { toast } from '@/Hooks/useToast';
 import { wordToPdf } from '@/lib/constants';
 import axios from 'axios';
 import ProcessingOverlay from '@/Components/UI/ProcessingOverlay';
 import UtilityFileUpload from '@/Components/UI/UtilityFileUpload';
+import { Document, Page, pdfjs } from 'react-pdf';
+import 'react-pdf/dist/Page/TextLayer.css';
+import 'react-pdf/dist/Page/AnnotationLayer.css';
+import { validateFile } from '@/lib/utilityHelpers';
+
+pdfjs.GlobalWorkerOptions.workerSrc =
+  new URL('pdfjs-dist/build/pdf.worker.min.mjs', import.meta.url).toString();
+
+/* ─────────────────────────── types ─────────────────────────── */
+
+interface DragState {
+  active: boolean;
+  startX: number;
+  startY: number;
+  scrollLeft: number;
+  scrollTop: number;
+}
+
+/* ─────────────────────────── component ─────────────────────────── */
 
 const WordToPdf = () => {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
-  const [showPreview, setShowPreview] = useState(false);
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [convertedFileUrl, setConvertedFileUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const handleFileSelect = (file: File | null) => {
-    if (previewUrl) {
-      URL.revokeObjectURL(previewUrl);
-    }
+  /* ── preview state ── */
+  const [numPages, setNumPages] = useState(0);
+  const [pageNumber, setPageNumber] = useState(1);
+  const [zoom, setZoom] = useState(0.8);
+  const [pdfError, setPdfError] = useState<string | null>(null);
 
-    setSelectedFile(file);
-    setError(null);
-    setConvertedFileUrl(null);
-    setPreviewUrl(null);
+  const viewerRef = useRef<HTMLDivElement | null>(null);
+  const dragRef = useRef<DragState>({
+    active: false,
+    startX: 0,
+    startY: 0,
+    scrollLeft: 0,
+    scrollTop: 0,
+  });
 
-    if (file) {
-      const url = URL.createObjectURL(file);
-      setPreviewUrl(url);
-    }
+  /* ── cleanup on unmount ── */
+  useEffect(() => {
+    return () => {
+      setConvertedFileUrl(prev => { if (prev) URL.revokeObjectURL(prev); return null; });
+    };
+  }, []);
+
+  /* ── zoom via Ctrl+scroll ── */
+  useEffect(() => {
+    const container = viewerRef.current;
+    if (!container) return;
+
+    const onWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey) return;
+      e.preventDefault();
+      setZoom(z => Math.min(Math.max(z - e.deltaY * 0.001, 0.5), 3));
+    };
+
+    container.addEventListener('wheel', onWheel, { passive: false });
+    return () => container.removeEventListener('wheel', onWheel);
+  }, []);
+
+  /* ── keyboard page navigation ── */
+  useEffect(() => {
+    if (!numPages) return;
+
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'ArrowRight') setPageNumber(p => Math.min(numPages, p + 1));
+      if (e.key === 'ArrowLeft')  setPageNumber(p => Math.max(1, p - 1));
+    };
+
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [numPages]);
+
+  /* ── drag-to-pan ── */
+  const handleMouseDown = (e: React.MouseEvent) => {
+    const container = viewerRef.current;
+    if (!container) return;
+    dragRef.current = {
+      active: true,
+      startX: e.pageX - container.offsetLeft,
+      startY: e.pageY - container.offsetTop,
+      scrollLeft: container.scrollLeft,
+      scrollTop: container.scrollTop,
+    };
   };
 
+  const handleMouseUp    = () => { dragRef.current.active = false; };
+  const handleMouseLeave = () => { dragRef.current.active = false; };
+
+  const handleMouseMove = (e: React.MouseEvent) => {
+    const drag = dragRef.current;
+    if (!drag.active || !viewerRef.current) return;
+    e.preventDefault();
+    const x = e.pageX - viewerRef.current.offsetLeft;
+    const y = e.pageY - viewerRef.current.offsetTop;
+    viewerRef.current.scrollLeft = drag.scrollLeft - (x - drag.startX);
+    viewerRef.current.scrollTop  = drag.scrollTop  - (y - drag.startY);
+  };
+
+  /* ── file select ── */
+  const handleFileSelect = useCallback((file: File | null) => {
+    setConvertedFileUrl(prev => { if (prev) URL.revokeObjectURL(prev); return null; });
+    setError(null);
+    setPdfError(null);
+    setPageNumber(1);
+    setNumPages(0);
+
+    if (file) {
+      // Validate file extension and size
+      const validation = validateFile(file, ['.docx']);
+      if (!validation.valid) {
+        setError(validation.error || 'Invalid file');
+        toast({
+          title: 'Invalid file',
+          description: validation.error,
+          variant: 'destructive',
+        });
+        setSelectedFile(null);
+        return;
+      }
+      
+      setSelectedFile(file);
+    } else {
+      setSelectedFile(null);
+    }
+  }, []);
+
+  /* ── convert ── */
   const handleConvert = async () => {
     if (!selectedFile) {
       toast({
@@ -47,6 +170,7 @@ const WordToPdf = () => {
 
     setIsProcessing(true);
     setError(null);
+    setPdfError(null);
 
     try {
       const formData = new FormData();
@@ -57,19 +181,42 @@ const WordToPdf = () => {
         withCredentials: true,
       });
 
-      const blob = new Blob([response.data], {
-        type: 'application/pdf',
+      const blob = new Blob([response.data], { type: 'application/pdf' });
+
+      setConvertedFileUrl(prev => {
+        if (prev) URL.revokeObjectURL(prev);
+        return URL.createObjectURL(blob);
       });
-      const url = URL.createObjectURL(blob);
-      setConvertedFileUrl(url);
+
+      // Reset preview state for new PDF
+      setPageNumber(1);
+      setNumPages(0);
+      setZoom(0.8);
 
       toast({
         title: 'Conversion successful',
         description: 'Word document has been converted to PDF format.',
       });
     } catch (err) {
-      const errorMessage =
-        err instanceof Error ? err.message : 'Failed to convert Word document. Please try again.';
+      let errorMessage = 'Failed to convert Word document. Please try again.';
+      
+      // Handle axios error responses
+      if (axios.isAxiosError(err)) {
+        if (err.response?.status === 400 || err.response?.status === 500) {
+          if (err.response.data instanceof Blob) {
+            const text = await err.response.data.text();
+            try {
+              const jsonData = JSON.parse(text);
+              errorMessage = jsonData.error || errorMessage;
+            } catch {
+              errorMessage = text || errorMessage;
+            }
+          } else if (typeof err.response.data === 'object' && 'error' in err.response.data) {
+            errorMessage = (err.response.data as { error: string }).error;
+          }
+        }
+      }
+      
       setError(errorMessage);
       toast({
         title: 'Conversion failed',
@@ -81,36 +228,33 @@ const WordToPdf = () => {
     }
   };
 
-  const handleDownload = () => {
+  /* ── download ── */
+  const handleDownload = useCallback(() => {
     if (!convertedFileUrl) return;
-
     const a = document.createElement('a');
     a.href = convertedFileUrl;
     a.download = selectedFile?.name.replace(/\.(docx?|doc)$/i, '.pdf') || 'converted.pdf';
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
-
     toast({
       title: 'Download started',
       description: 'Your PDF document is being downloaded.',
     });
-  };
+  }, [convertedFileUrl, selectedFile]);
 
-  const resetForm = () => {
-    if (previewUrl) {
-      URL.revokeObjectURL(previewUrl);
-    }
-    if (convertedFileUrl) {
-      URL.revokeObjectURL(convertedFileUrl);
-    }
-
+  /* ── reset ── */
+  const resetForm = useCallback(() => {
+    setConvertedFileUrl(prev => { if (prev) URL.revokeObjectURL(prev); return null; });
     setSelectedFile(null);
-    setConvertedFileUrl(null);
-    setPreviewUrl(null);
     setError(null);
-    setShowPreview(false);
-  };
+    setPdfError(null);
+    setPageNumber(1);
+    setNumPages(0);
+    setZoom(0.8);
+  }, []);
+
+  /* ─────────────── render ─────────────── */
 
   return (
     <DashboardLayout
@@ -122,7 +266,10 @@ const WordToPdf = () => {
         title="Converting Word to PDF"
         description="Processing your document, please wait..."
       />
+
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 h-[83dvh]">
+
+        {/* ── LEFT: upload + controls ── */}
         <Card className="flex flex-col">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
@@ -139,28 +286,6 @@ const WordToPdf = () => {
               title="Choose a DOCX file"
               description="Upload your DOCX document for conversion"
             />
-
-            <div className="flex items-center justify-between p-3 bg-muted/30 dark:bg-army-olive/10 rounded-lg">
-              <span className="text-sm font-medium">Preview Document</span>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setShowPreview(!showPreview)}
-                disabled={!selectedFile}
-              >
-                {showPreview ? (
-                  <>
-                    <EyeOff className="h-4 w-4 mr-2" />
-                    Hide Preview
-                  </>
-                ) : (
-                  <>
-                    <Eye className="h-4 w-4 mr-2" />
-                    Show Preview
-                  </>
-                )}
-              </Button>
-            </div>
 
             {error && (
               <div className="flex items-center gap-2 text-sm text-destructive bg-destructive/5 p-3 rounded-lg">
@@ -188,7 +313,8 @@ const WordToPdf = () => {
                   </>
                 )}
               </Button>
-              <Button onClick={resetForm} variant="outline" disabled={isProcessing}>
+              <Button onClick={resetForm} variant="outline" disabled={isProcessing} className="gap-1.5 text-muted-foreground hover:text-destructive hover:border-destructive/50 transition-colors">
+                <RotateCcw className="h-3.5 w-3.5" />
                 Reset
               </Button>
             </div>
@@ -202,41 +328,140 @@ const WordToPdf = () => {
           </CardContent>
         </Card>
 
-        <Card className="flex flex-col">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Eye className="h-5 w-5 text-army-olive" />
-              Document Preview
-            </CardTitle>
-            <CardDescription>View your Word document before conversion</CardDescription>
+        {/* ── RIGHT: preview ── */}
+        <Card className="flex flex-col overflow-hidden bg-gradient-to-b from-card to-card/80 border border-border/60 shadow-lg shadow-black/10 dark:shadow-black/30">
+          <CardHeader className="border-b border-border/40 pb-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <CardTitle className="flex items-center gap-2">
+                  <Eye className="h-5 w-5 text-army-olive" />
+                  Document Preview
+                </CardTitle>
+                <CardDescription className="mt-1">
+                  {convertedFileUrl
+                    ? 'Scroll, zoom or drag to explore'
+                    : selectedFile
+                    ? 'Convert your document to preview the PDF'
+                    : 'Upload a Word document to get started'}
+                </CardDescription>
+              </div>
+            </div>
           </CardHeader>
-          <CardContent className="flex-1">
-            {!showPreview || !previewUrl ? (
-              <div className="h-full flex items-center justify-center text-center text-muted-foreground">
-                <div className="space-y-3">
-                  <FileText className="h-12 w-12 mx-auto opacity-50" />
-                  <div>
-                    <p className="font-medium">No preview available</p>
-                    <p className="text-sm">Upload a Word document and enable preview to view</p>
-                  </div>
-                </div>
+
+          <CardContent className="flex flex-col h-full gap-3 pt-4">
+            {/* zoom + pagination toolbar */}
+            <div className="flex items-center justify-between shrink-0">
+              <div className="flex gap-1 items-center">
+                <Button
+                  size="sm" variant="outline"
+                  onClick={() => setZoom(z => Math.min(3, z + 0.2))}
+                  className="h-7 w-7 p-0 border-border/50 hover:bg-muted/70"
+                >
+                  <ZoomIn size={13} />
+                </Button>
+                <Button
+                  size="sm" variant="outline"
+                  onClick={() => setZoom(z => Math.max(0.5, z - 0.2))}
+                  className="h-7 w-7 p-0 border-border/50 hover:bg-muted/70"
+                >
+                  <ZoomOut size={13} />
+                </Button>
+                <Button
+                  size="sm" variant="outline"
+                  onClick={() => setZoom(0.8)}
+                  title="Reset zoom"
+                  className="h-7 w-7 p-0 border-border/50 hover:bg-muted/70"
+                >
+                  <Maximize size={13} />
+                </Button>
+                <span className="text-xs text-muted-foreground px-1.5 tabular-nums">
+                  {Math.round(zoom * 100)}%
+                </span>
               </div>
-            ) : (
-              <div className="h-full w-full flex items-center justify-center bg-muted/30 dark:bg-army-olive/10 rounded-lg">
-                <div className="text-center space-y-3">
-                  <FileText className="h-16 w-16 mx-auto text-army-olive opacity-50" />
-                  <div>
-                    <p className="font-medium">Word Document Selected</p>
-                    <p className="text-sm text-muted-foreground">{selectedFile?.name}</p>
-                    <p className="text-xs text-muted-foreground mt-2">
-                      Preview not available for Word documents
-                    </p>
-                  </div>
+
+              {numPages > 0 && (
+                <div className="flex items-center gap-1">
+                  <Button
+                    size="sm" variant="outline"
+                    disabled={pageNumber <= 1}
+                    onClick={() => setPageNumber(p => p - 1)}
+                    className="h-7 w-7 p-0 border-border/50 hover:bg-muted/70"
+                  >
+                    <ChevronLeft size={13} />
+                  </Button>
+                  <span className="text-xs w-16 text-center text-muted-foreground tabular-nums">
+                    {pageNumber} / {numPages}
+                  </span>
+                  <Button
+                    size="sm" variant="outline"
+                    disabled={pageNumber >= numPages}
+                    onClick={() => setPageNumber(p => p + 1)}
+                    className="h-7 w-7 p-0 border-border/50 hover:bg-muted/70"
+                  >
+                    <ChevronRight size={13} />
+                  </Button>
                 </div>
-              </div>
-            )}
+              )}
+            </div>
+
+            {/* scrollable PDF viewer */}
+            <div
+              ref={viewerRef}
+              className={`flex-1 overflow-auto rounded-xl border border-border/30 bg-gradient-to-br from-muted/40 to-muted/20 p-4 select-none shadow-inner
+                ${convertedFileUrl ? 'cursor-grab active:cursor-grabbing' : ''}
+              `}
+              onMouseDown={handleMouseDown}
+              onMouseUp={handleMouseUp}
+              onMouseLeave={handleMouseLeave}
+              onMouseMove={handleMouseMove}
+            >
+              {convertedFileUrl ? (
+                <div className="inline-block border border-border/40 rounded-xl bg-white dark:bg-zinc-900 shadow-xl shadow-black/15 p-2 min-w-fit">
+                  <Document
+                    file={convertedFileUrl}
+                    onLoadSuccess={({ numPages }) => {
+                      setNumPages(numPages);
+                      setPageNumber(1);
+                    }}
+                    onLoadError={() => setPdfError('Failed to load PDF preview.')}
+                    loading={
+                      <div className="flex items-center justify-center h-48 w-48">
+                        <Loader2 className="animate-spin h-6 w-6 text-muted-foreground" />
+                      </div>
+                    }
+                  >
+                    <Page
+                      pageNumber={pageNumber}
+                      scale={zoom}
+                      renderTextLayer={false}
+                      renderAnnotationLayer={false}
+                    />
+                  </Document>
+                  {pdfError && (
+                    <p className="text-destructive text-xs p-2">{pdfError}</p>
+                  )}
+                </div>
+              ) : selectedFile ? (
+                <div className="flex flex-col items-center justify-center h-full gap-3 text-muted-foreground">
+                  <div className="p-4 rounded-full bg-muted/50 border border-border/40">
+                    <FileText size={28} className="opacity-40" />
+                  </div>
+                  <p className="text-sm opacity-60 font-medium">{selectedFile.name}</p>
+                  <p className="text-xs opacity-40">Convert to PDF to preview</p>
+                </div>
+              ) : (
+                <div className="flex flex-col items-center justify-center h-full gap-3 text-muted-foreground">
+                  <div className="p-4 rounded-full bg-muted/50 border border-border/40">
+                    <Eye size={28} className="opacity-40" />
+                  </div>
+                  <p className="text-sm opacity-60">No document selected</p>
+                  <p className="text-xs opacity-40">Upload a Word document to get started</p>
+                </div>
+              )}
+            </div>
           </CardContent>
         </Card>
+
       </div>
     </DashboardLayout>
   );

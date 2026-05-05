@@ -54,9 +54,9 @@ const generateSimulatedAnswer = (
 
 const DocumentQuery = () => {
   const { toast } = useToast();
-  const [currentQuestion, setCurrentQuestion] = useState("");
-  const [isDocumentPanelCollapsed, setIsDocumentPanelCollapsed] =
-    useState<boolean>(false);
+  const [currentQuestion, setCurrentQuestion] = useState('');
+  const [isLoading, setIsLoading] = useState(false);
+  const [isDocumentPanelCollapsed, setIsDocumentPanelCollapsed] = useState<boolean>(false);
   const [isEditingChatName, setIsEditingChatName] = useState(false);
   const [tempChatName, setTempChatName] = useState("");
   const [uploadProgress, setUploadProgress] = useState({
@@ -328,7 +328,8 @@ const DocumentQuery = () => {
   };
 
   const handleQuestionSubmit = async (question: string) => {
-    if (!question.trim() || uploadedFiles.length === 0) return;
+    if (!question.trim() || uploadedFiles.length === 0 || isLoading) return;
+    setIsLoading(true);
 
     // Auto-rename chat on first non-synopsis user question if name is still default
     const currentName = useDocQueryStore.getState().chatName;
@@ -435,6 +436,8 @@ const DocumentQuery = () => {
         clearSession();
         sessionLoggedOut(error, toast, router);
       }
+    } finally {
+      setIsLoading(false);
     }
   };
 
@@ -763,7 +766,8 @@ const DocumentQuery = () => {
                   disabled={
                     !hasStartedNewChat ||
                     uploadedFiles.length === 0 ||
-                    uploadedFiles.some((f) => f.isProcessing)
+                    uploadedFiles.some((f) => f.isProcessing) ||
+                    isLoading
                   }
                   currentQuestion={currentQuestion}
                   setCurrentQuestion={setCurrentQuestion}

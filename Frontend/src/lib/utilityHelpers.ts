@@ -1,0 +1,159 @@
+import axios from 'axios';
+
+/**
+ * Common utilities for PDF/file conversion operations
+ */
+
+export interface ConversionOptions {
+  endpoint: string;
+  fileName: string;
+  mimeType: string;
+  withCredentials?: boolean;
+}
+
+export interface ConversionResult {
+  url: string;
+  blob: Blob;
+}
+
+/**
+ * Generic file conversion handler
+ */
+export const convertFile = async (
+  file: File | File[],
+  options: ConversionOptions
+): Promise<ConversionResult> => {
+  try {
+    const formData = new FormData();
+
+    if (Array.isArray(file)) {
+      file.forEach((f) => formData.append('files', f));
+    } else {
+      formData.append('file', file);
+    }
+
+    const response = await axios.post(options.endpoint, formData, {
+      responseType: 'blob',
+      withCredentials: options.withCredentials ?? true,
+    });
+
+    const blob = new Blob([response.data], { type: options.mimeType });
+    const url = URL.createObjectURL(blob);
+
+    return { url, blob };
+  } catch (error) {
+    const message =
+      error instanceof Error
+        ? error.message
+        : `Failed to convert file. Please try again.`;
+    throw new Error(message);
+  }
+};
+
+/**
+ * Download file from object URL
+ */
+export const downloadFile = (url: string, fileName: string): void => {
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+};
+
+/**
+ * Extract file extension from filename
+ */
+export const getFileExtension = (fileName: string): string => {
+  return fileName.substring(fileName.lastIndexOf('.') + 1).toLowerCase();
+};
+
+/**
+ * Format file size for display
+ */
+export const formatFileSize = (bytes: number): string => {
+  const mb = bytes / (1024 * 1024);
+  return mb >= 0.1 ? `${mb.toFixed(2)} MB` : `${(bytes / 1024).toFixed(1)} KB`;
+};
+
+/**
+ * Calculate reduction percentage
+ */
+export const calculateReduction = (original: number, compressed: number): string => {
+  if (original === 0) return '0%';
+  return `${(((original - compressed) / original) * 100).toFixed(1)}%`;
+};
+
+/**
+ * Revoke object URL safely
+ */
+export const revokeUrl = (url: string | null): null => {
+  if (url) URL.revokeObjectURL(url);
+  return null;
+};
+
+/**
+ * Maximum file size in bytes (50MB)
+ */
+export const MAX_FILE_SIZE = 100 * 1024 * 1024; // 100MB in bytes
+
+/**
+ * Validate file extension
+ */
+export const validateFileExtension = (
+  fileName: string,
+  allowedExtensions: string[]
+): { valid: boolean; error?: string } => {
+  const extension = fileName.substring(fileName.lastIndexOf('.')).toLowerCase();
+  
+  if (!allowedExtensions.includes(extension)) {
+    const extensionList = allowedExtensions.join(', ').toUpperCase();
+    return {
+      valid: false,
+      error: `Invalid file type. Please upload ${extensionList} file(s) only.`,
+    };
+  }
+  
+  return { valid: true };
+};
+
+/**
+ * Validate file size
+ */
+export const validateFileSize = (
+  file: File,
+  maxSize: number = MAX_FILE_SIZE
+): { valid: boolean; error?: string } => {
+  if (file.size > maxSize) {
+    const maxSizeMB = maxSize / (1024 * 1024);
+    const fileSizeMB = (file.size / (1024 * 1024)).toFixed(2);
+    return {
+      valid: false,
+      error: `File size (${fileSizeMB}MB) exceeds the maximum allowed size of ${maxSizeMB}MB.`,
+    };
+  }
+  
+  return { valid: true };
+};
+
+/**
+ * Validate file (extension and size)
+ */
+export const validateFile = (
+  file: File,
+  allowedExtensions: string[],
+  maxSize: number = MAX_FILE_SIZE
+): { valid: boolean; error?: string } => {
+  const extensionCheck = validateFileExtension(file.name, allowedExtensions);
+  if (!extensionCheck.valid) {
+    return extensionCheck;
+  }
+  
+  const sizeCheck = validateFileSize(file, maxSize);
+  if (!sizeCheck.valid) {
+    return sizeCheck;
+  }
+  
+  return { valid: true };
+};

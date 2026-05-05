@@ -1,11 +1,16 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, {
+  useState,
+  useRef,
+  useEffect,
+  useCallback,
+} from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/Components/UI/Card';
 import { Button } from '@/Components/UI/Button';
 import { Input } from '@/Components/UI/Input';
 import {
- Image as ImageIcon,
+  Image as ImageIcon,
   Download,
   Loader2,
   AlertCircle,
@@ -13,38 +18,156 @@ import {
   FileText,
   ArrowUp,
   ArrowDown,
+  Eye,
+  ZoomIn,
+  ZoomOut,
+  Maximize,
+  ChevronLeft,
+  ChevronRight,
+  RotateCcw,
 } from 'lucide-react';
 import DashboardLayout from '@/Components/Layout/DashboardLayout';
 import { toast } from '@/Hooks/useToast';
 import { jpegToPdf } from '@/lib/constants';
 import axios from 'axios';
 import ProcessingOverlay from '@/Components/UI/ProcessingOverlay';
+import { Document, Page, pdfjs } from 'react-pdf';
+import 'react-pdf/dist/Page/TextLayer.css';
+import 'react-pdf/dist/Page/AnnotationLayer.css';
+import { validateFile } from '@/lib/utilityHelpers';
+
+pdfjs.GlobalWorkerOptions.workerSrc =
+  new URL('pdfjs-dist/build/pdf.worker.min.mjs', import.meta.url).toString();
+
+/* ─────────────────────────── types ─────────────────────────── */
+
+interface DragState {
+  active: boolean;
+  startX: number;
+  startY: number;
+  scrollLeft: number;
+  scrollTop: number;
+}
+
+/* ─────────────────────────── component ─────────────────────────── */
 
 const JpegToPdf = () => {
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [isProcessing, setIsProcessing] = useState(false);
   const [convertedFileUrl, setConvertedFileUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [showPreview, setShowPreview] = useState(false);
 
+  /* ── preview state (ported from CompressPdf) ── */
+  const [numPages, setNumPages] = useState(0);
+  const [pageNumber, setPageNumber] = useState(1);
+  const [zoom, setZoom] = useState(0.8);
+  const [pdfError, setPdfError] = useState<string | null>(null);
+
+  const viewerRef = useRef<HTMLDivElement | null>(null);
+  const dragRef = useRef<DragState>({
+    active: false,
+    startX: 0,
+    startY: 0,
+    scrollLeft: 0,
+    scrollTop: 0,
+  });
+
+  /* ── cleanup on unmount ── */
+  useEffect(() => {
+    return () => {
+      setConvertedFileUrl(prev => {
+        if (prev) URL.revokeObjectURL(prev);
+        return null;
+      });
+    };
+  }, []);
+
+  /* ── zoom via Ctrl+scroll ── */
+  useEffect(() => {
+    const container = viewerRef.current;
+    if (!container) return;
+
+    const onWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey) return;
+      e.preventDefault();
+      setZoom(z => Math.min(Math.max(z - e.deltaY * 0.001, 0.5), 3));
+    };
+
+    container.addEventListener('wheel', onWheel, { passive: false });
+    return () => container.removeEventListener('wheel', onWheel);
+  }, []);
+
+  /* ── keyboard page navigation ── */
+  useEffect(() => {
+    if (!numPages) return;
+
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'ArrowRight') setPageNumber(p => Math.min(numPages, p + 1));
+      if (e.key === 'ArrowLeft')  setPageNumber(p => Math.max(1, p - 1));
+    };
+
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [numPages]);
+
+  /* ── drag-to-pan ── */
+  const handleMouseDown = (e: React.MouseEvent) => {
+    const container = viewerRef.current;
+    if (!container) return;
+    dragRef.current = {
+      active: true,
+      startX: e.pageX - container.offsetLeft,
+      startY: e.pageY - container.offsetTop,
+      scrollLeft: container.scrollLeft,
+      scrollTop: container.scrollTop,
+    };
+  };
+
+  const handleMouseUp    = () => { dragRef.current.active = false; };
+  const handleMouseLeave = () => { dragRef.current.active = false; };
+
+  const handleMouseMove = (e: React.MouseEvent) => {
+    const drag = dragRef.current;
+    if (!drag.active || !viewerRef.current) return;
+    e.preventDefault();
+    const x = e.pageX - viewerRef.current.offsetLeft;
+    const y = e.pageY - viewerRef.current.offsetTop;
+    viewerRef.current.scrollLeft = drag.scrollLeft - (x - drag.startX);
+    viewerRef.current.scrollTop  = drag.scrollTop  - (y - drag.startY);
+  };
+
+  /* ── file select ── */
   const handleFileSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
     const files = event.target.files;
     if (files) {
-      const imageFiles = Array.from(files).filter((file) =>
-        file.type.match(/^image\/(jpeg|jpg|png)$/i)
-      );
+      const allowedExtensions = ['.jpg', '.jpeg', '.png', '.gif', '.bmp', '.webp'];
+      const validFiles: File[] = [];
+      const invalidFiles: string[] = [];
 
-      if (imageFiles.length !== files.length) {
+      Array.from(files).forEach((file) => {
+        const validation = validateFile(file, allowedExtensions);
+        if (validation.valid) {
+          validFiles.push(file);
+        } else {
+          invalidFiles.push(`${file.name}: ${validation.error}`);
+        }
+      });
+
+      if (invalidFiles.length > 0) {
         toast({
           title: 'Invalid files detected',
-          description: 'Only JPEG, JPG, and PNG files are allowed.',
+          description: invalidFiles[0], // Show first error
           variant: 'destructive',
         });
       }
 
-      setSelectedFiles((prev) => [...prev, ...imageFiles]);
+      if (validFiles.length > 0) {
+        setSelectedFiles((prev) => [...prev, ...validFiles]);
+      }
+      
       setError(null);
       setConvertedFileUrl(null);
+      setPdfError(null);
     }
   };
 
@@ -70,6 +193,7 @@ const JpegToPdf = () => {
     });
   };
 
+  /* ── convert ── */
   const handleConvert = async () => {
     if (selectedFiles.length === 0) {
       toast({
@@ -82,6 +206,7 @@ const JpegToPdf = () => {
 
     setIsProcessing(true);
     setError(null);
+    setPdfError(null);
 
     try {
       const formData = new FormData();
@@ -94,19 +219,42 @@ const JpegToPdf = () => {
         withCredentials: true,
       });
 
-      const blob = new Blob([response.data], {
-        type: 'application/pdf',
+      const blob = new Blob([response.data], { type: 'application/pdf' });
+
+      setConvertedFileUrl(prev => {
+        if (prev) URL.revokeObjectURL(prev);
+        return URL.createObjectURL(blob);
       });
-      const url = URL.createObjectURL(blob);
-      setConvertedFileUrl(url);
+
+      // Reset preview state for new PDF
+      setPageNumber(1);
+      setNumPages(0);
+      setZoom(0.8);
 
       toast({
         title: 'Conversion successful',
         description: `${selectedFiles.length} image(s) have been converted to PDF.`,
       });
     } catch (err) {
-      const errorMessage =
-        err instanceof Error ? err.message : 'Failed to convert images. Please try again.';
+      let errorMessage = 'Failed to convert images. Please try again.';
+      
+      // Handle axios error responses
+      if (axios.isAxiosError(err)) {
+        if (err.response?.status === 400 || err.response?.status === 500) {
+          if (err.response.data instanceof Blob) {
+            const text = await err.response.data.text();
+            try {
+              const jsonData = JSON.parse(text);
+              errorMessage = jsonData.error || errorMessage;
+            } catch {
+              errorMessage = text || errorMessage;
+            }
+          } else if (typeof err.response.data === 'object' && 'error' in err.response.data) {
+            errorMessage = (err.response.data as { error: string }).error;
+          }
+        }
+      }
+      
       setError(errorMessage);
       toast({
         title: 'Conversion failed',
@@ -118,36 +266,37 @@ const JpegToPdf = () => {
     }
   };
 
-  const handleDownload = () => {
+  /* ── download ── */
+  const handleDownload = useCallback(() => {
     if (!convertedFileUrl) return;
-
     const a = document.createElement('a');
     a.href = convertedFileUrl;
     a.download = 'images.pdf';
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
-
     toast({
       title: 'Download started',
       description: 'Your PDF document is being downloaded.',
     });
-  };
+  }, [convertedFileUrl]);
 
-  const resetForm = () => {
-    if (convertedFileUrl) {
-      URL.revokeObjectURL(convertedFileUrl);
-    }
-
+  /* ── reset ── */
+  const resetForm = useCallback(() => {
+    setConvertedFileUrl(prev => { if (prev) URL.revokeObjectURL(prev); return null; });
     setSelectedFiles([]);
-    setConvertedFileUrl(null);
     setError(null);
-    setShowPreview(false);
-  };
+    setPdfError(null);
+    setPageNumber(1);
+    setNumPages(0);
+    setZoom(0.8);
+  }, []);
+
+  /* ─────────────── render ─────────────── */
 
   return (
     <DashboardLayout
-      title="JPEG TO PDF CONVERTER"
+      title="IMAGE TO PDF CONVERTER"
       description="Convert multiple images into a single PDF document"
     >
       <ProcessingOverlay
@@ -155,7 +304,10 @@ const JpegToPdf = () => {
         title="Converting Images to PDF"
         description="Creating your PDF document, please wait..."
       />
+
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 h-[83dvh]">
+
+        {/* ── LEFT: upload + controls ── */}
         <Card className="flex flex-col">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
@@ -270,89 +422,142 @@ const JpegToPdf = () => {
                   </>
                 )}
               </Button>
-              <Button onClick={resetForm} variant="outline" disabled={isProcessing}>
+              <Button onClick={resetForm} variant="outline" disabled={isProcessing} className="gap-1.5 text-muted-foreground hover:text-destructive hover:border-destructive/50 transition-colors">
+                <RotateCcw className="h-3.5 w-3.5" />
                 Reset
               </Button>
             </div>
 
             {convertedFileUrl && (
-              <div className="flex gap-3">
-                <Button onClick={handleDownload} variant="gradient" className="flex-1">
-                  <Download className="h-4 w-4 mr-2" />
-                  Download PDF Document
-                </Button>
-                <Button
-                  onClick={() => setShowPreview(true)}
-                  variant="outline"
-                  className="flex-1"
-                >
-                  <FileText className="h-4 w-4 mr-2" />
-                  Preview
-                </Button>
-              </div>
+              <Button onClick={handleDownload} variant="gradient" className="w-full">
+                <Download className="h-4 w-4 mr-2" />
+                Download PDF Document
+              </Button>
             )}
           </CardContent>
         </Card>
 
-        <Card className="flex flex-col">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <FileText className="h-5 w-5 text-army-olive" />
-              Image Order
-            </CardTitle>
-            <CardDescription>Order of images in the PDF</CardDescription>
+        {/* ── RIGHT: preview ── */}
+        <Card className="flex flex-col overflow-hidden bg-gradient-to-b from-card to-card/80 border border-border/60 shadow-lg shadow-black/10 dark:shadow-black/30">
+          <CardHeader className="border-b border-border/40 pb-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <CardTitle className="flex items-center gap-2">
+                  <FileText className="h-5 w-5 text-army-olive" />
+                  Preview
+                </CardTitle>
+                <CardDescription className="mt-1">
+                  {convertedFileUrl ? 'Scroll, zoom or drag to explore' : 'Convert images to preview the PDF'}
+                </CardDescription>
+              </div>
+            </div>
           </CardHeader>
-          <CardContent className="flex-1">
-            {showPreview && convertedFileUrl ? (
-              <div className="h-full w-full flex flex-col">
-                <div className="flex justify-end mb-2">
+
+          <CardContent className="flex flex-col h-full gap-3 pt-4">
+            {/* zoom + pagination toolbar */}
+            <div className="flex items-center justify-between shrink-0">
+              <div className="flex gap-1 items-center">
+                <Button
+                  size="sm" variant="outline"
+                  onClick={() => setZoom(z => Math.min(3, z + 0.2))}
+                  className="h-7 w-7 p-0 border-border/50 hover:bg-muted/70"
+                >
+                  <ZoomIn size={13} />
+                </Button>
+                <Button
+                  size="sm" variant="outline"
+                  onClick={() => setZoom(z => Math.max(0.5, z - 0.2))}
+                  className="h-7 w-7 p-0 border-border/50 hover:bg-muted/70"
+                >
+                  <ZoomOut size={13} />
+                </Button>
+                <Button
+                  size="sm" variant="outline"
+                  onClick={() => setZoom(0.8)}
+                  title="Reset zoom"
+                  className="h-7 w-7 p-0 border-border/50 hover:bg-muted/70"
+                >
+                  <Maximize size={13} />
+                </Button>
+                <span className="text-xs text-muted-foreground px-1.5 tabular-nums">
+                  {Math.round(zoom * 100)}%
+                </span>
+              </div>
+
+              {numPages > 0 && (
+                <div className="flex items-center gap-1">
                   <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setShowPreview(false)}
+                    size="sm" variant="outline"
+                    disabled={pageNumber <= 1}
+                    onClick={() => setPageNumber(p => p - 1)}
+                    className="h-7 w-7 p-0 border-border/50 hover:bg-muted/70"
                   >
-                    <X className="h-4 w-4 mr-2" />
-                    Close Preview
+                    <ChevronLeft size={13} />
+                  </Button>
+                  <span className="text-xs w-16 text-center text-muted-foreground tabular-nums">
+                    {pageNumber} / {numPages}
+                  </span>
+                  <Button
+                    size="sm" variant="outline"
+                    disabled={pageNumber >= numPages}
+                    onClick={() => setPageNumber(p => p + 1)}
+                    className="h-7 w-7 p-0 border-border/50 hover:bg-muted/70"
+                  >
+                    <ChevronRight size={13} />
                   </Button>
                 </div>
-                <iframe
-                  src={convertedFileUrl}
-                  className="w-full flex-1 rounded-lg border border-border"
-                  title="PDF Preview"
-                />
-              </div>
-            ) : selectedFiles.length === 0 ? (
-              <div className="h-full flex items-center justify-center text-center text-muted-foreground">
-                <div className="space-y-3">
-                  <ImageIcon className="h-12 w-12 mx-auto opacity-50" />
-                  <div>
-                    <p className="font-medium">No files selected</p>
-                    <p className="text-sm">Add images to see the order in PDF</p>
-                  </div>
-                </div>
-              </div>
-            ) : (
-              <div className="space-y-4">
-                <div className="p-4 bg-muted/30 dark:bg-army-olive/10 rounded-lg">
-                  <p className="text-sm text-muted-foreground mb-2">Image Order:</p>
-                  <div className="max-h-[calc(100vh-400px)] overflow-y-auto custom-scrollbar space-y-2 pr-2">
-                    {selectedFiles.map((file, index) => (
-                      <div
-                        key={index}
-                        className="flex items-center gap-3 p-2 bg-background dark:bg-army-olive/20 rounded border border-border"
-                      >
-                        <div className="flex items-center justify-center w-6 h-6 rounded-full bg-army-olive text-white dark:bg-army-arcade-yellow dark:text-black text-xs font-bold">
-                          {index + 1}
-                        </div>
-                        <span className="text-sm truncate flex-1">{file.name}</span>
+              )}
+            </div>
+
+            {/* scrollable PDF viewer */}
+            <div
+              ref={viewerRef}
+              className={`flex-1 overflow-auto rounded-xl border border-border/30 bg-gradient-to-br from-muted/40 to-muted/20 p-4 select-none shadow-inner
+                ${convertedFileUrl ? 'cursor-grab active:cursor-grabbing' : ''}
+              `}
+              onMouseDown={handleMouseDown}
+              onMouseUp={handleMouseUp}
+              onMouseLeave={handleMouseLeave}
+              onMouseMove={handleMouseMove}
+            >
+              {convertedFileUrl ? (
+                <div className="inline-block border border-border/40 rounded-xl bg-white dark:bg-zinc-900 shadow-xl shadow-black/15 p-2 min-w-fit">
+                  <Document
+                    file={convertedFileUrl}
+                    onLoadSuccess={({ numPages }) => {
+                      setNumPages(numPages);
+                      setPageNumber(1);
+                    }}
+                    onLoadError={() => setPdfError('Failed to load PDF preview.')}
+                    loading={
+                      <div className="flex items-center justify-center h-48 w-48">
+                        <Loader2 className="animate-spin h-6 w-6 text-muted-foreground" />
                       </div>
-                    ))}
-                  </div>
+                    }
+                  >
+                    <Page
+                      pageNumber={pageNumber}
+                      scale={zoom}
+                      renderTextLayer={false}
+                      renderAnnotationLayer={false}
+                    />
+                  </Document>
+                  {pdfError && (
+                    <p className="text-destructive text-xs p-2">{pdfError}</p>
+                  )}
                 </div>
-              </div>
-            )}
+              ) : (
+                <div className="flex flex-col items-center justify-center h-full gap-3 text-muted-foreground">
+                  <div className="p-4 rounded-full bg-muted/50 border border-border/40">
+                    <Eye size={28} className="opacity-40" />
+                  </div>
+                  <p className="text-sm opacity-60">No PDF to preview</p>
+                </div>
+              )}
+            </div>
           </CardContent>
         </Card>
+
       </div>
     </DashboardLayout>
   );

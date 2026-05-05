@@ -88,6 +88,7 @@ const Compendium = () => {
   const [showSuggestedQuestions, setShowSuggestedQuestions] = useState(true);
   const [currentBotQuestions, setCurrentBotQuestions] = useState<string[]>([]);
   const [isExpanded, setIsExpanded] = useState(false);
+  const [isLoading, setIsLoading] = useState(false);
 
   const [messageMetadata, setMessageMetadata] = useState<Record<string, { query_id: string }>>({})
   const [showMultiBotModal, setShowMultiBotModal] = useState(false);
@@ -497,6 +498,7 @@ const Compendium = () => {
       if (!selectedCategory || !selectedBot) return;
     }
 
+    setIsLoading(true);
     setShowSuggestedQuestions(false);
 
     const questionMessage = {
@@ -627,6 +629,8 @@ const Compendium = () => {
       } else {
         sessionLoggedOut(error, toast, router);
       }
+    } finally {
+      setIsLoading(false);
     }
   };
 
@@ -1206,7 +1210,8 @@ const Compendium = () => {
                       disabled={
                         (isMultiBotMode 
                           ? !isMultiBotSessionLocked || selectedBots.length === 0
-                          : !hasStartedNewChat || !selectedBot)
+                          : !hasStartedNewChat || !selectedBot) ||
+                        isLoading
                       }
                       currentQuestion={currentQuestion}
                       setCurrentQuestion={handleSetCurrentQuestion}
