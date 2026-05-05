@@ -1,5 +1,6 @@
 from typing import List, Optional, Tuple
 import os
+import logging
 import requests
 import fitz
 from PIL import Image
@@ -36,6 +37,9 @@ from langchain.retrievers import ContextualCompressionRetriever
 from langchain_community.cross_encoders.base import BaseCrossEncoder
 from pydantic import BaseModel, Field
 from typing import Any, List, Tuple
+
+
+logger = logging.getLogger(__name__)
 
 
 def format_chat_history(messages: List[HumanMessage | AIMessage]) -> str:
@@ -96,7 +100,7 @@ def load_document(path: str) -> List[Document]:
             })
         return docs
     elif ext == ".docx":
-        _log("LoadDocument", "Loading DOCX")
+        logger.info(f"Loading DOCX document: {path}")
         loader = UnstructuredWordDocumentLoader(path)
         docs = loader.load()
         for d in docs:
@@ -105,7 +109,7 @@ def load_document(path: str) -> List[Document]:
         return docs
     elif ext == ".doc":
         # LibreOffice conversion avoids "not a zip archive (so not a docx file)" when parsing legacy .doc.
-        _log("LoadDocument", "Converting legacy DOC to DOCX via LibreOffice...")
+        logger.info(f"Converting legacy DOC to DOCX via LibreOffice: {path}")
         import subprocess, tempfile, shutil
         tmp_dir = tempfile.mkdtemp()
         try:
@@ -130,7 +134,7 @@ def load_document(path: str) -> List[Document]:
         finally:
             shutil.rmtree(tmp_dir, ignore_errors=True)
     elif ext == ".pptx":
-        _log("LoadDocument", "Loading PPTX")
+        logger.info(f"Loading PPTX document: {path}")
         loader = UnstructuredPowerPointLoader(path)
         docs = loader.load()
         for d in docs:
@@ -139,7 +143,7 @@ def load_document(path: str) -> List[Document]:
         return docs
     elif ext == ".ppt":
         # Legacy .ppt (binary) — convert to .pptx via LibreOffice first
-        _log("LoadDocument", "Converting legacy PPT to PPTX via LibreOffice...")
+        logger.info(f"Converting legacy PPT to PPTX via LibreOffice: {path}")
         import subprocess, tempfile, shutil
         tmp_dir = tempfile.mkdtemp()
         try:
@@ -154,7 +158,7 @@ def load_document(path: str) -> List[Document]:
             if not converted:
                 raise RuntimeError("LibreOffice produced no .pptx output")
             converted_path = os.path.join(tmp_dir, converted[0])
-            _log("LoadDocument", f"Converted to: {converted_path}")
+            logger.info(f"Converted to: {converted_path}")
             loader = UnstructuredPowerPointLoader(converted_path)
             docs = loader.load()
             for d in docs:
@@ -164,6 +168,7 @@ def load_document(path: str) -> List[Document]:
         finally:
             shutil.rmtree(tmp_dir, ignore_errors=True)
     else:
+        print(f"Loading text file: {path}")
         docs = TextLoader(path, encoding="utf-8").load()
         for d in docs:
             d.page_content = sanitize_text(d.page_content)

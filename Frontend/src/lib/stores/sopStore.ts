@@ -297,6 +297,28 @@ export const useSOPStore = create<SOPState>()(
         }),
 
       loadChatSession: (chatSession) => {
+        // Reconstruct source chunk labels & tooltips from the persisted `context`
+        // list so badges appear on answers loaded from chat history. Page numbers
+        // from PyPDFLoader are 0-indexed in metadata, so display as 1-indexed.
+        const extractSources = (context: any[] | undefined): { chunks: string[]; tooltips: string[] } => { // eslint-disable-line @typescript-eslint/no-explicit-any
+          if (!Array.isArray(context)) return { chunks: [], tooltips: [] };
+          const chunks: string[] = [];
+          const tooltips: string[] = [];
+          for (const item of context) {
+            const source = item?.metadata?.source || '';
+            const pageNum = item?.metadata?.page;
+            const page = typeof pageNum === 'number' ? ` (page ${pageNum + 1})` : '';
+            const base = (source.split('/').pop() || '') + page;
+            if (!base || base === ' (page undefined)') continue;
+            chunks.push(base);
+            tooltips.push(
+              (item?.page_content || '').toString().trim().slice(0, 300) ||
+                'No preview available for this source.'
+            );
+          }
+          return { chunks, tooltips };
+        };
+
         // Skip rendering "give me the synopsis" - only show the answer
         const convertedHistory: SOPChatMessage[] = chatSession.history.flatMap((entry: any, index: number) => { // eslint-disable-line @typescript-eslint/no-explicit-any
           const skipQuestion = isSynopsisQuery(entry.query);
@@ -310,14 +332,21 @@ export const useSOPStore = create<SOPState>()(
               loading: false,
             });
           }
+          let sourceChunks: string[] = entry.sourceChunks || [];
+          let sourceTooltips: string[] = entry.sourceTooltips || [];
+          if (sourceChunks.length === 0) {
+            const extracted = extractSources(entry.context);
+            sourceChunks = extracted.chunks;
+            sourceTooltips = extracted.tooltips;
+          }
           messages.push({
             id: `${chatSession.chat_id}-a-${index}`,
             type: 'answer' as const,
             content: entry.answer,
             timestamp: new Date(entry.timestamp || chatSession.created_at),
             loading: false,
-            sourceChunks: entry.sourceChunks || [],
-            sourceTooltips: entry.sourceTooltips || [],
+            sourceChunks,
+            sourceTooltips,
           });
           return messages;
         });
@@ -347,6 +376,13 @@ export const useSOPStore = create<SOPState>()(
             },
             hasStartedNewChat: true,
             rightPanelView: 'chat',
+            // Exit multi-bot mode when loading a single-bot session, otherwise
+            // getActiveSessionKey would resolve to a stale multi-bot key and
+            // follow-up submissions / source clicks would target the wrong bot.
+            isMultiBotMode: false,
+            selectedBots: [],
+            multiBotSessionId: null,
+            isMultiBotSessionLocked: false,
           }));
         }
       },

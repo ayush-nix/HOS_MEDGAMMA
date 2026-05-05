@@ -1,5 +1,5 @@
 # api/v1/auth/login_security.py
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import update
 from api.v1.auth.models import User
@@ -17,8 +17,9 @@ class LoginSecurity:
         if not user.locked_until:
             return False, ""
         
-        if datetime.now() < user.locked_until:
-            remaining = (user.locked_until - datetime.now()).total_seconds() / 60
+        now = datetime.now(timezone.utc)
+        if now < user.locked_until:
+            remaining = (user.locked_until - now).total_seconds() / 60
             message = f"Account locked. Try again in {int(remaining)} minutes."
             return True, message
         
@@ -34,7 +35,7 @@ class LoginSecurity:
         update_values = {"failed_login_attempts": new_attempts}
         
         if new_attempts >= LoginSecurity.MAX_ATTEMPTS:
-            update_values["locked_until"] = datetime.now() + LoginSecurity.LOCKOUT_DURATION
+            update_values["locked_until"] = datetime.now(timezone.utc) + LoginSecurity.LOCKOUT_DURATION
             logger.warning(
                 "Account locked due to failed attempts",
                 user_id=user.id,

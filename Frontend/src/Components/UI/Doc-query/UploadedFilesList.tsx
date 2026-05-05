@@ -83,14 +83,9 @@ const UploadedFilesList: React.FC<UploadedFilesListProps> = ({
       />
 
       <h4 className="text-sm font-medium text-gray-700 mb-3">Uploaded Files</h4>
-      {files.some(f => f.file.size === 0) && (
-       <p className="text-xs text-red-500 mb-2">
-      One or more files are empty or got refresehd. Please re-upload.
-      </p>
-      )}
 
       <div className="space-y-2 max-h-fit w-full max-w-xs">
-        {files.filter(f => f.file.size > 0).length > 0 && files.filter(f => f.file.size > 0).map((uploadedFile) => (
+        {files.length > 0 && files.map((uploadedFile) => (
           <div
             key={uploadedFile.id}
             className={`flex flex-col items-center justify-between p-1 rounded-lg border transition-colors max-w-xs w-full overflow-hidden ${
@@ -124,7 +119,7 @@ const UploadedFilesList: React.FC<UploadedFilesListProps> = ({
             </div>
 
             <div className="flex gap-1 justify-end">
-              {onFileSelect && uploadedFile.file.size > 0&& !uploadedFile.isProcessing && (
+              {onFileSelect && !uploadedFile.isProcessing && (
                 <Button
                   variant="ghost"
                   size="sm"

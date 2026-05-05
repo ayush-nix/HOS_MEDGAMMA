@@ -36,7 +36,7 @@ async def get_analytics_dashboard_data(
         try:
             total_q_res = await db.execute(text("""
                 SELECT COUNT(*) FROM logs 
-                WHERE service_name NOT IN ('doc_query_ingest', 'sop_compendium_create', 'sop_compendium_upload', 'sop_compendium_upload_published')
+                WHERE service_name NOT IN ('doc_query_ingest', 'sop_compendium_create', 'sop_compendium_upload', 'sop_compendium_upload_published', 'milbot_publish')
             """))
             total_queries = int(total_q_res.scalar() or 0)
         except Exception as log_err:
@@ -48,7 +48,7 @@ async def get_analytics_dashboard_data(
                 SELECT service_name, COUNT(*) as count 
                 FROM logs 
                 WHERE service_name IS NOT NULL AND service_name != ''
-                AND service_name NOT IN ('doc_query_ingest', 'sop_compendium_create', 'sop_compendium_upload', 'sop_compendium_upload_published')
+                AND service_name NOT IN ('doc_query_ingest', 'sop_compendium_create', 'sop_compendium_upload', 'sop_compendium_upload_published', 'milbot_publish')
                 GROUP BY service_name 
                 ORDER BY count DESC 
                 LIMIT 5
@@ -118,40 +118,71 @@ async def get_top_active_users(
     filter: Optional[str] = Query("current_week"),
     start_date: Optional[str] = None,
     end_date: Optional[str] = None,
+    sort_by: Optional[str] = Query("queries"),
     db: AsyncSession = Depends(get_db),
     _: User = Depends(admin_required)
 ):
-    """Returns top 5 users based on cumulative session duration within the period."""
+    """Returns top 5 users based on cumulative session duration or query count within the period."""
     try:
         start_dt, end_dt, _, _ = get_time_range(filter, start_date, end_date)
         
-        query = text("""
-            SELECT ush.user_id,
-                   SUM(GREATEST(0, EXTRACT(EPOCH FROM (
-                       LEAST(COALESCE(ush.logout_time, (NOW() AT TIME ZONE 'UTC')), :end) - 
-                       GREATEST(ush.login_time, :start)
-                   )))) as active_seconds
-            FROM user_session_history ush
-            WHERE ush.login_time <= :end AND COALESCE(ush.logout_time, (NOW() AT TIME ZONE 'UTC')) >= :start
-            GROUP BY ush.user_id
-            ORDER BY active_seconds DESC
-            LIMIT 5;
-        """)
-        res = await db.execute(query, {"start": start_dt, "end": end_dt})
-        
-        data = []
-        for row in res.fetchall():
-            total_seconds = int(row[1] or 0)
+        if sort_by == "time":
+            query = text("""
+                SELECT ush.user_id,
+                       SUM(GREATEST(0, EXTRACT(EPOCH FROM (
+                           LEAST(COALESCE(ush.logout_time AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata', NOW() AT TIME ZONE 'Asia/Kolkata'), :end) - 
+                           GREATEST(ush.login_time AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata', :start)
+                       )))) as active_seconds
+                FROM user_session_history ush
+                WHERE ush.login_time AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata' <= :end 
+                  AND COALESCE(ush.logout_time AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata', NOW() AT TIME ZONE 'Asia/Kolkata') >= :start
+                GROUP BY ush.user_id
+                ORDER BY active_seconds DESC
+                LIMIT 5;
+            """)
+            res = await db.execute(query, {"start": start_dt, "end": end_dt})
+            
+            data = []
+            for row in res.fetchall():
+                total_seconds = int(row[1] or 0)
 
-            hrs = total_seconds // 3600
-            mins = (total_seconds % 3600) // 60
+                hrs = total_seconds // 3600
+                mins = (total_seconds % 3600) // 60
 
-            if total_seconds > 0:
-                data.append({
-                    "user_id": row[0],
-                    "active_hours": round(total_seconds / 3600.0, 2),  # for graph
-                    "active_time": f"{hrs} hour{'s' if hrs != 1 else ''} {mins} minute{'s' if mins != 1 else ''}"
-                })
+                if total_seconds > 0:
+                    data.append({
+                        "user_id": row[0],
+                        "value": round(total_seconds / 3600.0, 2),
+                        "display_value": f"{hrs} hour{'s' if hrs != 1 else ''} {mins} minute{'s' if mins != 1 else ''}",
+                        "metric": "time"
+                    })
+        else:
+            # Default: sort by queries (from logs table, excluding ingest/upload operations)
+            query = text("""
+                SELECT l.user_id,
+                       COUNT(*) as query_count
+                FROM logs l
+                WHERE (l.timestamp AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata') >= :start 
+                  AND (l.timestamp AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata') <= :end
+                    AND l.user_id IS NOT NULL
+                    AND l.service_name IS NOT NULL AND l.service_name != ''
+                    AND l.service_name NOT IN ('doc_query_ingest', 'sop_compendium_create', 'sop_compendium_upload', 'sop_compendium_upload_published', 'milbot_publish')
+                GROUP BY l.user_id
+                ORDER BY query_count DESC
+                LIMIT 5;
+            """)
+            res = await db.execute(query, {"start": start_dt, "end": end_dt})
+            
+            data = []
+            for row in res.fetchall():
+                query_count = int(row[1] or 0)
+                if query_count > 0:
+                    data.append({
+                        "user_id": row[0],
+                        "value": query_count,
+                        "display_value": f"{query_count} quer{'ies' if query_count != 1 else 'y'}",
+                        "metric": "queries"
+                    })
 
         return {"data": data}
     except Exception as e:
@@ -306,7 +337,7 @@ async def get_analytics_services(
             SELECT service_name, COUNT(*) as requests, AVG(execution_time) as avg_response_time
             FROM logs
             WHERE timestamp >= :start AND timestamp <= :end AND service_name IS NOT NULL AND service_name != ''
-            AND service_name NOT IN ('doc_query_ingest', 'sop_compendium_create', 'sop_compendium_upload', 'sop_compendium_upload_published')
+            AND service_name NOT IN ('doc_query_ingest', 'sop_compendium_create', 'sop_compendium_upload', 'sop_compendium_upload_published', 'milbot_publish')
             GROUP BY service_name
             ORDER BY requests DESC
         """)
@@ -325,7 +356,7 @@ async def get_analytics_services(
             SELECT DISTINCT service_name 
             FROM logs 
             WHERE timestamp >= :start AND timestamp <= :end AND service_name IS NOT NULL AND service_name != ''
-            AND service_name NOT IN ('doc_query_ingest', 'sop_compendium_create', 'sop_compendium_upload', 'sop_compendium_upload_published')
+            AND service_name NOT IN ('doc_query_ingest', 'sop_compendium_create', 'sop_compendium_upload', 'sop_compendium_upload_published', 'milbot_publish')
         """)
         services_res = await db.execute(services_q, {"start": start_dt, "end": end_dt})
         unique_services = [row[0] for row in services_res.fetchall()]
@@ -343,7 +374,7 @@ async def get_analytics_services(
                 WHERE timestamp >= :start AND timestamp <= :end 
                     AND service_name IS NOT NULL 
                     AND service_name != ''
-                    AND service_name NOT IN ('doc_query_ingest', 'sop_compendium_create', 'sop_compendium_upload', 'sop_compendium_upload_published')
+                    AND service_name NOT IN ('doc_query_ingest', 'sop_compendium_create', 'sop_compendium_upload', 'sop_compendium_upload_published', 'milbot_publish')
                 GROUP BY 
                     (timestamp AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')::date,
                     service_name
@@ -385,7 +416,7 @@ async def get_personal_analytics(
             SELECT service_name, COUNT(*) as requests
             FROM logs
             WHERE user_id = :user_id AND service_name IS NOT NULL
-            AND service_name NOT IN ('doc_query_ingest', 'sop_compendium_create', 'sop_compendium_upload', 'sop_compendium_upload_published')
+            AND service_name NOT IN ('doc_query_ingest', 'sop_compendium_create', 'sop_compendium_upload', 'sop_compendium_upload_published', 'milbot_publish')
             GROUP BY service_name
         """)
         s_res = await db.execute(services_q, {"user_id": user_id})
@@ -409,14 +440,20 @@ async def get_currently_active_users(
     db: AsyncSession = Depends(get_db),
     _: User = Depends(admin_required)
 ):
-    """Returns a list of email IDs for users currently logged in (based on current_session_id)."""
+    """Returns a list of currently active users with their email and lifetime query count."""
     try:
+        # Get active users with their lifetime query counts
         query = text("""
-            SELECT id FROM users 
-            WHERE current_session_id IS NOT NULL AND is_active = True
+            SELECT u.id, COUNT(l.id) as total_queries
+            FROM users u
+            LEFT JOIN logs l ON u.id = l.user_id
+                AND l.service_name NOT IN ('doc_query_ingest', 'sop_compendium_create', 'sop_compendium_upload', 'sop_compendium_upload_published', 'milbot_publish')
+            WHERE u.current_session_id IS NOT NULL AND u.is_active = True
+            GROUP BY u.id
+            ORDER BY total_queries DESC
         """)
         res = await db.execute(query)
-        active_users = [row[0] for row in res.fetchall()]
+        active_users = [{"email": row[0], "queries": int(row[1] or 0)} for row in res.fetchall()]
         return {"active_users": active_users}
     except Exception as e:
         logger.error(f"Active Users API Error: {str(e)}")

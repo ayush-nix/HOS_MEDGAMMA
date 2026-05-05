@@ -2,7 +2,7 @@ import json
 import asyncio
 import os
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import List, Optional
 import shutil
 import base64
@@ -24,6 +24,14 @@ import asyncio
 from PIL import Image
 # from llm_chatbot.endpoint import QueryRequest
 router = APIRouter()
+
+def _ensure_utc_aware(dt):
+    """Normalize datetimes to timezone-aware UTC for stable API serialization."""
+    if dt is None:
+        return None
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc)
 
 
 # ----------------------------
@@ -157,7 +165,7 @@ def get_dqs(session_id: str):
 async def new_chat(user_id: str, db=Depends(get_db)):
     print("user_id:", user_id)
     chat_id = uuid.uuid4()
-    created_at = datetime.utcnow()
+    created_at = datetime.now(timezone.utc)
     # Do not persist on creation; session is saved lazily on first message.
     return NewChatResponse(chat_id=chat_id, user_id=user_id, created_at=created_at)
 
@@ -371,7 +379,7 @@ async def query_rag(
         await db["chat_sessions"].insert_one({
             "_id": session_id_str,
             "user_id": user_id_clean,
-            "created_at": datetime.utcnow(),
+            "created_at": datetime.now(timezone.utc),
         })
     elif session_doc.get("user_id") != user_id_clean:
         raise HTTPException(status_code=403, detail="Chat session access denied")
@@ -381,7 +389,7 @@ async def query_rag(
         "session_id": session_id_str,
         "role": "user",
         "content": prompt,
-        "timestamp": datetime.utcnow(),
+        "timestamp": datetime.now(timezone.utc),
     })
 
     # Build history from Mongo
@@ -433,7 +441,7 @@ async def query_rag(
         "session_id": session_id_str,
         "role": "assistant",
         "content": response["answer"],
-        "timestamp": datetime.utcnow(),
+        "timestamp": datetime.now(timezone.utc),
     })
 
     # Reload full history
@@ -633,7 +641,7 @@ async def query_rag_stream(
         await db["chat_sessions"].insert_one({
             "_id": session_id_str,
             "user_id": user_id_clean,
-            "created_at": datetime.utcnow(),
+            "created_at": datetime.now(timezone.utc),
         })
     elif session_doc.get("user_id") != user_id_clean:
         raise HTTPException(status_code=403, detail="Chat session access denied")
@@ -643,7 +651,7 @@ async def query_rag_stream(
         "session_id": session_id_str,
         "role": "user",
         "content": prompt,
-        "timestamp": datetime.utcnow(),
+        "timestamp": datetime.now(timezone.utc),
     })
 
     # Build history from Mongo
@@ -705,7 +713,7 @@ async def query_rag_stream(
                     "session_id": session_id_str,
                     "role": "assistant",
                     "content": full_answer,
-                    "timestamp": datetime.utcnow(),
+                    "timestamp": datetime.now(timezone.utc),
                 })
         except asyncio.CancelledError:
             if stream:
@@ -739,7 +747,7 @@ async def get_user_history(user_id: str = Query(...), db=Depends(get_db)):
     chats = []
     async for s in sessions_cursor:
         sid = s.get("_id")
-        created_at = s.get("created_at")
+        created_at = _ensure_utc_aware(s.get("created_at"))
         name = s.get("name")
         msgs_cursor = db["chat_messages"].find({"session_id": sid}).sort("timestamp", 1)
         messages = [MessageModel(role=m.get("role", "user"), content=m.get("content", "")) async for m in msgs_cursor]

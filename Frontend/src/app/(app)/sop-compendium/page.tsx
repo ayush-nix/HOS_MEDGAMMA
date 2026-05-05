@@ -200,6 +200,30 @@ const Compendium = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Rehydrate local `selectedBot` from the persisted Zustand state after events
+  // like duplicating a browser tab or a full page reload. Without this, the
+  // single-bot chat would appear to be loaded (chatHistory, selectedCategory
+  // etc. are persisted) but clicking follow-ups or source chunks would no-op
+  // because `selectedBot` is local component state and starts as `null`.
+  useEffect(() => {
+    if (selectedBot) return;
+    if (isMultiBotMode) return;
+    if (!selectedCategory) return;
+    if (categories.length === 0) return;
+    const botName = selectedCategory.name;
+    for (const cat of categories) {
+      const bot = cat.domains.find((d) => d.name === botName);
+      if (bot) {
+        setSelectedBot({
+          categoryName: cat.category,
+          botName: bot.name,
+          description: bot.description || selectedCategory.description || '',
+        });
+        return;
+      }
+    }
+  }, [categories, selectedCategory, isMultiBotMode, selectedBot]);
+
   const handleSourceClick = async (chunk: string) => {
     if (!selectedBot) return;
 
@@ -1085,7 +1109,7 @@ const Compendium = () => {
                         <div className="flex-1 p-4 overflow-hidden">
                           <SOPChatHistory
                             messages={chatHistory}
-                            onFollowUpClick={handleQuestionSubmit}
+                            onFollowUpClick={handleSetCurrentQuestion}
                             onSourceClick={handleSourceClick}
                             onFeedback={handleFeedback}
                             feedbackEnabled={(messageId) => !!messageMetadata[messageId]}

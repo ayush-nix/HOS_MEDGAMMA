@@ -8,7 +8,9 @@ from .watermark_manager import WatermarkManager
 from .logo_manager import LogoManager
 from .slide_factory import SlideFactory
 from .slidestyler import SlideStyler
-from datetime import datetime
+from datetime import datetime, timezone, timedelta
+
+IST = timezone(timedelta(hours=5, minutes=30))
 
 OUTPUT_DIR = "output"
 os.makedirs(OUTPUT_DIR, exist_ok=True)
@@ -85,7 +87,7 @@ class PPTXGenerator:
                 # Watermark
                 if watermark:
                     self.watermark_manager.add_watermark_to_slide(slide, watermark)
-            now = datetime.now()
+            now = datetime.now(IST)
             timestamp_str = now.strftime("%d-%B-%y-%H:%M:%S")
             filepath = os.path.join(
                 OUTPUT_DIR,

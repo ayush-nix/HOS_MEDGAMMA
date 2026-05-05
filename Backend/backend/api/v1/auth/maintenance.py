@@ -2,11 +2,11 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from pydantic import BaseModel
-from datetime import datetime, timezone
 
 from db.session import get_db
 from api.v1.auth.models import SystemSettings, User
 from api.v1.auth.dependencies import admin_required
+from api.v1.utils.timezone import utc_now, utc_now_iso
 import structlog
 
 logger = structlog.get_logger()
@@ -68,7 +68,7 @@ async def get_maintenance_status():
         "message": _maintenance_cache["message"],
         "updated_by": _maintenance_cache["updated_by"],
         "updated_at": (
-            _maintenance_cache["updated_at"].isoformat()
+            _maintenance_cache["updated_at"].isoformat().replace("+00:00", "Z")
             if _maintenance_cache["updated_at"]
             else None
         ),
@@ -85,7 +85,7 @@ async def configure_maintenance(
     Admin-only endpoint — enables or disables maintenance mode and sets
     the message displayed to users on the maintenance page.
     """
-    now = datetime.now(timezone.utc)
+    now = utc_now()
 
     result = await db.execute(
         select(SystemSettings).where(SystemSettings.key == "maintenance_mode")
@@ -125,5 +125,5 @@ async def configure_maintenance(
         "maintenance_mode": config.maintenance_mode,
         "message": config.message,
         "updated_by": current_user.id,
-        "updated_at": now.isoformat(),
+        "updated_at": now.isoformat().replace("+00:00", "Z"),
     }

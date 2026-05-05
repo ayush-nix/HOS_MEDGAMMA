@@ -7,7 +7,9 @@ import os
 import io
 import base64
 import httpx
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
+
+IST = timezone(timedelta(hours=5, minutes=30))
 import re
 from docx import Document
 from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_TAB_ALIGNMENT, WD_LINE_SPACING
@@ -219,8 +221,7 @@ class SessionResponse(BaseModel):
 def get_session(session_id: str) -> Dict[str, Any]:
     if session_id not in sessions:
         # Auto-populate date from system
-        from datetime import datetime
-        current_date = datetime.now().strftime("%d-%m-%Y")
+        current_date = datetime.now(IST).strftime("%d-%m-%Y")
         
         sessions[session_id] = {
             "data": {
@@ -237,8 +238,7 @@ def get_session(session_id: str) -> Dict[str, Any]:
     else:
         # Ensure date is always set (auto-populate if missing)
         if not sessions[session_id]["data"].get("date"):
-            from datetime import datetime
-            sessions[session_id]["data"]["date"] = datetime.now().strftime("%d-%m-%Y")
+            sessions[session_id]["data"]["date"] = datetime.now(IST).strftime("%d-%m-%Y")
     return sessions[session_id]
 
 
@@ -386,8 +386,7 @@ def get_next_questions(session_data: Dict[str, Any]) -> List[str]:
     
     # Ensure date is set (auto-populate if missing)
     if not data.get("date"):
-        from datetime import datetime
-        data["date"] = datetime.now().strftime("%d-%m-%Y")
+        data["date"] = datetime.now(IST).strftime("%d-%m-%Y")
     
     # Collect ALL missing field questions
     questions = []
@@ -995,7 +994,7 @@ If the user explicitly asks for an empty table or a blank template, then leave t
             p.paragraph_format.space_after = Pt(0)
 
     out_path = os.path.join(
-        SAVE_FOLDER, f"SERVICE_LETTER_{datetime.now().strftime('%Y%m%d_%H%M%S')}.docx"
+        SAVE_FOLDER, f"SERVICE_LETTER_{datetime.now(IST).strftime('%Y%m%d_%H%M%S')}.docx"
     )
     doc.save(out_path)
     return out_path, content_blocks
@@ -1175,8 +1174,7 @@ async def generate_letter(
 
     # Ensure date is set (auto-populate from system if missing)
     if not session["data"].get("date"):
-        from datetime import datetime
-        session["data"]["date"] = datetime.now().strftime("%d-%m-%Y")
+        session["data"]["date"] = datetime.now(IST).strftime("%d-%m-%Y")
 
     # Fetch sender information from database for the current user
     sender_service = get_sender_service()
@@ -1665,7 +1663,7 @@ def _is_per_letter_table_request(text: str) -> bool:
 def _get_reply_session(session_id: str) -> Dict[str, Any]:
     """Get or create a reply-letter session."""
     if session_id not in reply_sessions:
-        current_date = datetime.now().strftime("%d-%m-%Y")
+        current_date = datetime.now(IST).strftime("%d-%m-%Y")
         reply_sessions[session_id] = {
             "data": {
                 "date": current_date,
@@ -1825,7 +1823,7 @@ async def reply_letter_upload(
 
     session["original_letters"].append(original_letter)
 
-    session["data"]["date"] = datetime.now().strftime("%d-%m-%Y")
+    session["data"]["date"] = datetime.now(IST).strftime("%d-%m-%Y")
 
     all_summary_lines = [
         f"**Letter 1** ({first_filename}):",
@@ -2121,7 +2119,7 @@ async def reply_letter_generate(
 
     # Ensure date is set
     if not session["data"].get("date"):
-        session["data"]["date"] = datetime.now().strftime("%d-%m-%Y")
+        session["data"]["date"] = datetime.now(IST).strftime("%d-%m-%Y")
 
     # Build original letters context from ALL uploaded letters
     original_letters = session.get("original_letters", [])

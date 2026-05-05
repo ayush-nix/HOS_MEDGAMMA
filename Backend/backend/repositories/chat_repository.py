@@ -39,7 +39,13 @@ class ChatRepository(BaseRepository):
         filter_query = {"chat_id": chat_id}
         update_query = {"$push": {"files": file_summary.dict()}}
         return await self.update_one(filter_query, update_query)
-    
+
+    async def remove_file_from_chat(self, chat_id: str, filename: str) -> bool:
+        """Remove a file entry from the chat session's files array."""
+        filter_query = {"chat_id": chat_id}
+        update_query = {"$pull": {"files": {"filename": filename}}}
+        return await self.update_one(filter_query, update_query)
+
     async def add_query_to_chat(self, chat_id: str, query_history: Query) -> bool:
         """Add query to chat history."""
         filter_query = {"chat_id": chat_id}

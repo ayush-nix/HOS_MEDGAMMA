@@ -301,7 +301,7 @@ services:
     build:
       context: ./Backend/backend
       dockerfile: Dockerfile
-    image: celery_worker:latest
+    image: backend:latest
     container_name: celery_worker
     command: celery -A core.celery.celery_worker.celery_app worker --loglevel=info
     volumes:
@@ -344,7 +344,7 @@ services:
     build:
       context: ./Backend/backend
       dockerfile: Dockerfile
-    image: celery_beat:latest
+    image: backend:latest
     container_name: celery_beat
     command: celery -A core.celery.celery_worker.celery_app beat --loglevel=info
     restart: always

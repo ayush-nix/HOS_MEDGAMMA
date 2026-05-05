@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 
 import json
-from datetime import datetime
+from datetime import datetime, timezone, timedelta
+
+IST = timezone(timedelta(hours=5, minutes=30))
 from docx import Document
 from docx.shared import Inches, Pt, RGBColor
 from docx.enum.text import WD_ALIGN_PARAGRAPH
@@ -147,7 +149,7 @@ class PerfectFormatGenerator:
         soc = data.get('final_output') or {}
         dj = soc.get("detailed_justification") or {}
         doc = self._setup_document_with_perfect_formatting()
-        today = datetime.today().strftime("%d %b %Y")
+        today = datetime.now(IST).strftime("%d %b %Y")
         
         # Title - PERFECT formatting from source (Paragraph 1)
         title_parts = [
@@ -476,7 +478,7 @@ class PerfectFormatGenerator:
         doc.add_paragraph()
         
         # Get current date
-        current_date = datetime.now().strftime("%d %b %Y")
+        current_date = datetime.now(IST).strftime("%d %b %Y")
         
         date2_parts = [
             ("Dated", False),

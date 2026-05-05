@@ -54,9 +54,16 @@ const DocumentPreview: React.FC<DocumentPreviewProps> = ({ selectedFile, onClose
     if (selectedFile) {
       const fileExtension = selectedFile.file.name.split('.').pop()?.toLowerCase();
       if (fileExtension === 'pdf') {
-        const baseUrl = URL.createObjectURL(selectedFile.file);
-        setBlobBaseUrl(baseUrl);
-        urlToRevoke = baseUrl;
+        // If the File object is empty (e.g., rehydrated from persisted state or loaded
+        // from old chat history), fetch the original file from the backend instead
+        // of creating a blob URL from an empty file.
+        if (selectedFile.file.size === 0) {
+          fetchPdfFromBackend(selectedFile.file.name, chatId);
+        } else {
+          const baseUrl = URL.createObjectURL(selectedFile.file);
+          setBlobBaseUrl(baseUrl);
+          urlToRevoke = baseUrl;
+        }
       } else if (fileExtension === 'txt') {
         setPdfUrl(null);
         loadFileContent(selectedFile.file);
@@ -76,12 +83,14 @@ const DocumentPreview: React.FC<DocumentPreviewProps> = ({ selectedFile, onClose
     };
   }, [selectedFile, chatId]);
 
+  // Never append `#page=N` to the URL we hand to react-pdf. react-pdf ignores
+  // the fragment, but mutating the URL causes <Document /> to treat it as a
+  // new file and re-parse the blob — which resets `numPages`/`pageRefs` and
+  // races the scroll effect below, producing the browser-dependent behavior
+  // where scrolling to the right page only works in some browsers.
   useEffect(() => {
-    if (blobBaseUrl) {
-      const finalUrl = targetPage ? `${blobBaseUrl}#page=${targetPage}` : blobBaseUrl;
-      setPdfUrl(finalUrl);
-    }
-  }, [blobBaseUrl, targetPage]);
+    if (blobBaseUrl) setPdfUrl(blobBaseUrl);
+  }, [blobBaseUrl]);
 
   // Listen for navigation requests from ChatHistory
   useEffect(() => {
@@ -101,16 +110,40 @@ const DocumentPreview: React.FC<DocumentPreviewProps> = ({ selectedFile, onClose
       window.removeEventListener('doc-preview:navigate', handleNavigate as EventListener);
   }, [selectedFile]);
 
+  // Scroll to the requested page when it (or the PDF's page count) changes.
+  // Retries until the target Page's wrapper ref is mounted, because react-pdf
+  // mounts pages asynchronously after the Document parses — different browsers
+  // finish this at different times, which is why the old single-shot scroll
+  // worked in some browsers and not others.
   useEffect(() => {
-    if (targetPage && pageRefs.current[targetPage - 1]) {
-      pageRefs.current[targetPage - 1]?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    if (!targetPage) return;
+    let attempts = 0;
+    let cancelled = false;
 
+    const tryScroll = () => {
+      if (cancelled) return;
       const el = pageRefs.current[targetPage - 1];
-      if (el) {
-        el.classList.add('ring-2', 'ring-brand-purple/50');
-        setTimeout(() => el.classList.remove('ring-2', 'ring-brand-purple/50'), 600);
+      if (!el) {
+        if (attempts++ < 40) {
+          window.setTimeout(tryScroll, 100);
+        }
+        return;
       }
-    }
+      // `block: 'start'` is honored consistently across browsers (unlike
+      // `nearest`). Safari <15.4 falls back to instant for `smooth`, which is
+      // still fine.
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      el.classList.add('ring-2', 'ring-brand-purple/50');
+      window.setTimeout(
+        () => el.classList.remove('ring-2', 'ring-brand-purple/50'),
+        600,
+      );
+    };
+
+    tryScroll();
+    return () => {
+      cancelled = true;
+    };
   }, [targetPage, numPages]);
 
   const loadFileContent = async (file: File) => {

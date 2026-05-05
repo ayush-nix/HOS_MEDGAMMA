@@ -49,7 +49,7 @@ def load_document(path: str) -> List[Document]:
                     )
                 return ocr_docs
         elif ext == ".docx":
-            _log("LoadDocument", "Loading DOCX")
+            logger.info(f"Loading DOCX document: {path}")
             loader = UnstructuredWordDocumentLoader(path)
             docs = loader.load()
             for d in docs:
@@ -58,7 +58,7 @@ def load_document(path: str) -> List[Document]:
             return docs
         elif ext == ".doc":
             # LibreOffice conversion avoids "not a zip archive (so not a docx file)" when parsing legacy .doc.
-            _log("LoadDocument", "Converting legacy DOC to DOCX via LibreOffice...")
+            logger.info(f"Converting legacy DOC to DOCX via LibreOffice: {path}")
             import subprocess, tempfile, shutil
             tmp_dir = tempfile.mkdtemp()
             try:

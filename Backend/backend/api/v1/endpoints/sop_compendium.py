@@ -40,6 +40,23 @@ class QueryRequest(BaseModel):
 logger = logging.getLogger(__name__)
 
 
+async def log_request(user_id: str, service_name: str, request_data: dict, response_data: dict):
+    logger.debug("Sending log payload to logger service", extra={"service_name": service_name, "user_id": user_id})
+    client = _get_logger_http_client()
+    try:
+        await client.post(
+            LOGGER_URL,
+            json={
+                "user_id": user_id,
+                "service_name": service_name,
+                "request": request_data,
+                "response": response_data,
+            },
+        )
+        logger.debug("Log payload sent successfully", extra={"service_name": service_name, "user_id": user_id})
+    except Exception as e:
+        logger.warning("Failed to send request log to logger service", extra={"service_name": service_name, "user_id": user_id, "error": str(e)})
+        
 class AccessLogRoute(APIRoute):
     """Emit access-log style lines for each request hitting this router."""
 
@@ -1192,7 +1209,7 @@ async def _run_publish_job(domain: str, job_id: str, user_id: str):
         try:
             await send_to_logger(
                 user_id=user_id,
-                service_name="sop_compendium_publish",
+                service_name="milbot_publish",
                 request_data={"domain": domain},
                 response_data=result,
                 execution_time=duration
@@ -1421,7 +1438,7 @@ async def query(
 
             # Forward query to SOP compendium service (handles multi-domain internally)
             async with track_service_utilization(
-                service_name="sop_compendium",
+                service_name="milbot",
                 user_id=str(current_user.id),
                 request_data={"query": data.query, "domain": data.domain},
                 background_tasks=background_tasks
@@ -1517,13 +1534,13 @@ async def query(
         await asyncio.gather(
             _persist_chat(),
             _create_feedback(),
-            send_to_logger(
-                user_id=str(current_user.id),
-                service_name="milbot",
-                request_data={"query": data.query, "domain": data.domain},
-                response_data={"answer": result.get("answer", "")},
-                execution_time=round((time.perf_counter() - request_start) * 1000, 2),
-            ),
+            # send_to_logger(
+            #     user_id=str(current_user.id),
+            #     service_name="milbot",
+            #     request_data={"query": data.query, "domain": data.domain},
+            #     response_data={"answer": result.get("answer", "")},
+            #     execution_time=round((time.perf_counter() - request_start) * 1000, 2),
+            # ),
             return_exceptions=True,
         )
         mark_stage("parallel_post_writes", stage_start)

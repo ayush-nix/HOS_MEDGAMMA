@@ -9,6 +9,7 @@ import { getAnalyticsServices } from "@/lib/constants";
 const SERVICE_DISPLAY_NAMES: Record<string, string> = {
   soc_simple: "SOC",
   doc_generator: "SOC for Procurement",
+  milbot: "MIL Bot",
 };
 
 const getServiceDisplayName = (service: string) => {
@@ -16,10 +17,10 @@ const getServiceDisplayName = (service: string) => {
 };
 
 export function ServicesWidget() {
-  const [filter, setFilter] = useState("current_week");
+  const [filter, setFilter] = useState("today");
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
-  const [viewMode, setViewMode] = useState<"numerical" | "graphical">("graphical");
+  const [viewMode, setViewMode] = useState<"numerical" | "graphical">("numerical");
   const [metric, setMetric] = useState<"requests" | "avg_response_time">("requests");
   interface ServiceMetric {
     service: string;

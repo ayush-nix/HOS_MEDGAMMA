@@ -695,7 +695,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ className, isChatStarted 
               <RotateCcw size={14} className="mr-1.5" />
               {isRegenerating ? 'Regenerating...' : 'Regenerate'}
             </Button>
-            {currentSessionLoading && (
+            {/* {currentSessionLoading && (
               <Button
                 type="button"
                 variant="outline"
@@ -705,7 +705,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ className, isChatStarted 
                 <Square size={12} className="mr-1.5 fill-current" />
                 Stop
               </Button>
-            )}
+            )} */}
           </div>
         </div>
 

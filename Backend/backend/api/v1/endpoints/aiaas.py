@@ -226,8 +226,8 @@ async def list_all_requests(
             "admin_notes": r.admin_notes,
             "milbot_domain_name": r.milbot_domain_name,
             "conversation": r.conversation or [],
-            "created_at": r.created_at.isoformat() if r.created_at else None,
-            "updated_at": r.updated_at.isoformat() if r.updated_at else None,
+            "created_at": r.created_at.isoformat().replace("+00:00", "Z") if r.created_at else None,
+            "updated_at": r.updated_at.isoformat().replace("+00:00", "Z") if r.updated_at else None,
         }
         for r in rows
     ]
@@ -258,8 +258,8 @@ async def list_my_requests(
             "milbot_domain_name": r.milbot_domain_name,
             "widget_token": r.widget_token,
             "conversation": r.conversation or [],
-            "created_at": r.created_at.isoformat() if r.created_at else None,
-            "updated_at": r.updated_at.isoformat() if r.updated_at else None,
+            "created_at": r.created_at.isoformat().replace("+00:00", "Z") if r.created_at else None,
+            "updated_at": r.updated_at.isoformat().replace("+00:00", "Z") if r.updated_at else None,
         }
         for r in rows
     ]
@@ -419,8 +419,8 @@ async def list_users_access(
             "website_name": r.website_name,
             "approved_features": r.approved_features,
             "milbot_domain_name": r.milbot_domain_name,
-            "created_at": r.created_at.isoformat() if r.created_at else None,
-            "updated_at": r.updated_at.isoformat() if r.updated_at else None,
+            "created_at": r.created_at.isoformat().replace("+00:00", "Z") if r.created_at else None,
+            "updated_at": r.updated_at.isoformat().replace("+00:00", "Z") if r.updated_at else None,
         }
         for r in rows
     ]
@@ -902,8 +902,8 @@ async def list_reports(
             "status": r.status,
             "error_message": r.error_message,
             "dataset_id": r.dataset_id,
-            "created_at": r.created_at.isoformat() if r.created_at else None,
-            "completed_at": r.completed_at.isoformat() if r.completed_at else None,
+            "created_at": r.created_at.isoformat().replace("+00:00", "Z") if r.created_at else None,
+            "completed_at": r.completed_at.isoformat().replace("+00:00", "Z") if r.completed_at else None,
         }
         for r in rows
     ]
@@ -929,7 +929,7 @@ async def get_report_status(
         "status": report.status,
         "error_message": report.error_message,
         "dataset_id": report.dataset_id,
-        "completed_at": report.completed_at.isoformat() if report.completed_at else None,
+        "completed_at": report.completed_at.isoformat().replace("+00:00", "Z") if report.completed_at else None,
     }
 
 

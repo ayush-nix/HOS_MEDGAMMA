@@ -33,7 +33,8 @@ async def create_log(log: LogCreate, db: AsyncSession = Depends(get_db)):
 
 @router.get("/export-to-csv")
 async def export_logs(db: AsyncSession = Depends(get_db)):
-    result = await db.execute(select(LogEntry))
+    EXCLUDED_SERVICES = ('doc_query_ingest', 'sop_compendium_create', 'sop_compendium_upload', 'sop_compendium_upload_published', 'milbot_publish')
+    result = await db.execute(select(LogEntry).where(LogEntry.service_name.notin_(EXCLUDED_SERVICES)))
     logs = result.scalars().all()
     df = pd.DataFrame([
         {
@@ -59,7 +60,8 @@ async def export_logs(db: AsyncSession = Depends(get_db)):
 
 @router.get("/get-all-logs")
 async def show_all_logs(limit: int = 20, offset: int = 0, db: AsyncSession = Depends(get_db)):
-    result = await db.execute(select(LogEntry).order_by(desc(LogEntry.timestamp)).limit(limit).offset(offset))
+    EXCLUDED_SERVICES = ('doc_query_ingest', 'sop_compendium_create', 'sop_compendium_upload', 'sop_compendium_upload_published', 'milbot_publish')
+    result = await db.execute(select(LogEntry).where(LogEntry.service_name.notin_(EXCLUDED_SERVICES)).order_by(desc(LogEntry.timestamp)).limit(limit).offset(offset))
     logs = result.scalars().all()
     formatted_logs = [
         {
@@ -88,9 +90,11 @@ async def filtered_logs(
 ):
     now = datetime.now(IST)
     start_date = now - timedelta(days=days)
-    start_date_naive = start_date.replace(tzinfo=None)
+    # Convert IST to UTC before stripping tzinfo, since logs.timestamp stores naive UTC
+    start_date_utc = start_date.astimezone(timezone.utc).replace(tzinfo=None)
 
-    query = select(LogEntry).where(LogEntry.timestamp >= start_date_naive)
+    EXCLUDED_SERVICES = ('doc_query_ingest', 'sop_compendium_create', 'sop_compendium_upload', 'sop_compendium_upload_published', 'milbot_publish')
+    query = select(LogEntry).where(LogEntry.timestamp >= start_date_utc, LogEntry.service_name.notin_(EXCLUDED_SERVICES))
 
     if service:
         query = query.where(LogEntry.service_name.in_(service))

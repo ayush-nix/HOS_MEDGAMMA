@@ -1,4 +1,5 @@
 import os
+from datetime import timezone
 from motor.motor_asyncio import AsyncIOMotorClient
 
 
@@ -29,7 +30,11 @@ _mongo_client: AsyncIOMotorClient | None = None
 def _get_client() -> AsyncIOMotorClient:
     global _mongo_client
     if _mongo_client is None:
-        _mongo_client = AsyncIOMotorClient(_build_mongo_uri())
+        _mongo_client = AsyncIOMotorClient(
+            _build_mongo_uri(),
+            tz_aware=True,
+            tzinfo=timezone.utc,
+        )
     return _mongo_client
 
 

@@ -36,7 +36,16 @@ class ChatService:
             raise ValueError(f"Chat {chat_id} not found")
         
         return await self.repository.add_file_to_chat(chat_id, file_summary)
-    
+
+    async def remove_file_from_chat(self, chat_id: str, filename: str) -> bool:
+        """Remove a file from chat metadata."""
+        if not chat_id or not filename:
+            raise ValueError("Chat ID and filename are required")
+        chat = await self.repository.get_chat_by_id(chat_id)
+        if not chat:
+            raise ValueError(f"Chat {chat_id} not found")
+        return await self.repository.remove_file_from_chat(chat_id, filename)
+
     async def add_query_to_chat(self, chat_id: str, query_history: Query) -> bool:
         """Add query to chat with validation."""
         if not chat_id or not query_history.query:

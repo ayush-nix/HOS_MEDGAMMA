@@ -3,7 +3,9 @@ import shutil
 import subprocess
 import tempfile
 import logging
-from datetime import datetime
+from datetime import datetime, timezone, timedelta
+
+IST = timezone(timedelta(hours=5, minutes=30))
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 from fastapi.responses import FileResponse
@@ -81,7 +83,7 @@ async def export_markdown_document(
             detail="Pandoc is not installed on the backend runtime.",
         )
 
-    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    now = datetime.now(IST).strftime("%Y-%m-%d %H:%M:%S")
     source_ip = _resolve_source_ip(request, payload.source_ip)
     watermark_text = f"{now} | {source_ip}"
     title = payload.title.strip() or "Export"

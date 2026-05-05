@@ -1,6 +1,8 @@
 """DOCX generation utilities."""
 import os
-from datetime import datetime
+from datetime import datetime, timezone, timedelta
+
+IST = timezone(timedelta(hours=5, minutes=30))
 from typing import List, Dict, Any
 from docx import Document
 from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_LINE_SPACING
@@ -126,7 +128,7 @@ def build_soc_doc(data: SOCData) -> str:
     station_run = station_para.add_run("Station: New Delhi")
     station_run.font.size = Pt(12)
 
-    current_date = datetime.now().strftime("%d %b %Y")
+    current_date = datetime.now(IST).strftime("%d %b %Y")
     date_para = doc.add_paragraph()
     date_para.paragraph_format.space_before = Pt(0)
     date_para.paragraph_format.space_after = Pt(0)
@@ -137,7 +139,7 @@ def build_soc_doc(data: SOCData) -> str:
     # Save the document
     os.makedirs(Config.SAVE_FOLDER, exist_ok=True)
     out_path = os.path.join(
-        Config.SAVE_FOLDER, f"SOC_{datetime.now().strftime('%Y%m%d_%H%M%S')}.docx"
+        Config.SAVE_FOLDER, f"SOC_{datetime.now(IST).strftime('%Y%m%d_%H%M%S')}.docx"
     )
     doc.save(out_path)
     return out_path

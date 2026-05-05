@@ -11,6 +11,12 @@ import { sessionLoggedOut } from '@/lib/utils';
 import { toast } from '@/Hooks/useToast';
 import { useRouter } from 'next/navigation';
 
+const parsePossiblyNaiveUtc = (value: string): Date => {
+  // If backend sends ISO without timezone (legacy rows), treat as UTC.
+  const hasTimezone = /([zZ]|[+-]\d{2}:\d{2})$/.test(value);
+  return new Date(hasTimezone ? value : `${value}Z`);
+};
+
 const ChatPage = () => {
   const {
     selectedModel,
@@ -89,7 +95,7 @@ const ChatPage = () => {
         };
 
         const sessions: ChatSession[] = data.chats.map((c) => {
-          const created = new Date(c.created_at);
+          const created = parsePossiblyNaiveUtc(c.created_at);
           const messages: ChatMessage[] = (c.messages || []).map((m, idx) => ({
             id: `${c.chat_id}-${idx}`,
             role: m.role,

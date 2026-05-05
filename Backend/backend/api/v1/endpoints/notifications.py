@@ -62,7 +62,7 @@ async def list_notifications(
                 "message": n.message,
                 "meta": n.meta,
                 "is_read": n.is_read,
-                "created_at": n.created_at.isoformat() if n.created_at else None,
+                "created_at": n.created_at.isoformat().replace("+00:00", "Z") if n.created_at else None,
             }
             for n in notifications
         ],

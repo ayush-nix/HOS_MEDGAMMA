@@ -17,7 +17,9 @@ def make_json_serializable(data):
     elif isinstance(data, ObjectId):
         return str(data)
     elif isinstance(data, datetime):
-        return data.isoformat()
+        iso = data.isoformat()
+        # Normalize "+00:00" → "Z" for unambiguous UTC in JavaScript
+        return iso.replace("+00:00", "Z")
     else:
         return data
 

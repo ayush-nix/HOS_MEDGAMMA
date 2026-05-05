@@ -153,6 +153,22 @@ export const useDocQueryStore = create<DocQueryState>()(
         }),
 
       loadChatSession: (chatSession) => {
+        // Reconstruct source chunk labels from the persisted `context` list so
+        // badges appear on answers loaded from chat history. Page numbers from
+        // PyPDFLoader are 0-indexed in metadata, so display as 1-indexed.
+        const extractSourceChunks = (context: any[] | undefined): string[] => { // eslint-disable-line @typescript-eslint/no-explicit-any
+          if (!Array.isArray(context)) return [];
+          return context
+            .map((item: any) => { // eslint-disable-line @typescript-eslint/no-explicit-any
+              const source = item?.metadata?.source || '';
+              const pageNum = item?.metadata?.page;
+              const page = typeof pageNum === 'number' ? ` (page ${pageNum + 1})` : '';
+              const base = source.split('/').pop() || '';
+              return base ? base + page : '';
+            })
+            .filter((s: string) => Boolean(s));
+        };
+
         // Convert the historical chat session to current state format
         // Skip rendering "give me the synopsis" - only show the answer
         const convertedHistory: ChatMessage[] = chatSession.history.flatMap((qa: any, index: number) => { // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -167,13 +183,16 @@ export const useDocQueryStore = create<DocQueryState>()(
               loading: false,
             });
           }
+          const sourceChunks = qa.sourceChunks && qa.sourceChunks.length > 0
+            ? qa.sourceChunks
+            : extractSourceChunks(qa.context);
           messages.push({
             id: `${chatSession.chat_id}-a-${index}`,
             type: 'answer' as const,
             content: qa.answer,
             timestamp: new Date(qa.timestamp || chatSession.created_at),
             loading: false,
-            sourceChunks: qa.sourceChunks || [],
+            sourceChunks,
           });
           return messages;
         });

@@ -8,7 +8,9 @@ import traceback
 import uuid
 import httpx
 import time
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
+
+IST = timezone(timedelta(hours=5, minutes=30))
 from schemas.soc import ChatMessage, SessionResponse, SOCData
 from config import Config
 from services.soc_service import SOCService, get_session

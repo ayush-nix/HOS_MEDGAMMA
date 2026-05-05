@@ -137,7 +137,7 @@ def _sanitize_filename(filename: str) -> str:
 
 
 def _utc_now_iso() -> str:
-    return datetime.now(timezone.utc).isoformat()
+    return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
 
 
 def _require_admin_dq() -> MultiCollectionQueryManager:
@@ -391,7 +391,7 @@ async def query_docs(data: QueryRequest):
         )
 
         combined_answer = (
-            f"**Summary of the selected MIL BOT is**:\n{summary_text}"
+            f"{summary_text}"
             + (
                 f"\n\nPossible follow-up questions:\n{questions_block}"
                 if questions_block

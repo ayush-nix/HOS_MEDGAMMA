@@ -543,7 +543,7 @@ import os
 import hashlib
 import gc
 from typing import Optional, Tuple, Any, Dict, List, TYPE_CHECKING
-from datetime import datetime
+from datetime import datetime, timezone
 import pickle
 from pathlib import Path
 
@@ -746,7 +746,7 @@ class GlobalVectorstoreCache:
         self.current_vectorstore = vectorstore
         self.current_splits = splits
         self.current_file_hash = file_hash
-        self.created_at = datetime.now()
+        self.created_at = datetime.now(timezone.utc)
         self.topic = topic or self.topic  # Keep old topic if not provided
         self.original_params = params or self.original_params
         
@@ -906,7 +906,7 @@ class GlobalVectorstoreCache:
         self.current_vectorstore = vectorstore
         self.current_splits = splits
         self.current_file_hash = new_file_hash
-        self.created_at = datetime.now()
+        self.created_at = datetime.now(timezone.utc)
         self.topic = topic or self.topic
         self.original_params = params or self.original_params
         print(f"[CACHE_SET] Cache data updated in memory")
@@ -968,7 +968,7 @@ class GlobalVectorstoreCache:
         """
         return {
             "exists": self.exists(),
-            "created_at": self.created_at.isoformat() if self.created_at else None,
+            "created_at": self.created_at.isoformat().replace("+00:00", "Z") if self.created_at else None,
             "topic": self.topic,
             "original_params": self.original_params,
             "file_hash": self.current_file_hash,

@@ -268,8 +268,8 @@ const DocumentQuery = () => {
                   const source = item.metadata?.source || "";
                   const pageNum = item.metadata?.page;
                   const page =
-                    pageNum !== undefined && pageNum > 0
-                      ? ` (page ${pageNum})`
+                    typeof pageNum === "number"
+                      ? ` (page ${pageNum + 1})`
                       : "";
                   return source.split("/").pop() + page;
                 })
@@ -400,7 +400,7 @@ const DocumentQuery = () => {
             const source = item.metadata?.source || "";
             const pageNum = item.metadata?.page;
             const page =
-              pageNum !== undefined && pageNum > 0 ? ` (page ${pageNum})` : "";
+              typeof pageNum === "number" ? ` (page ${pageNum + 1})` : "";
             return source.split("/").pop() + page;
           })
           .filter((source: string) => Boolean(source)) || [];
@@ -441,12 +441,30 @@ const DocumentQuery = () => {
     }
   };
 
-  const clearAllDocuments = () => {
-    clearSession();
-    setCurrentQuestion("");
+  const clearAllDocuments = async () => {
+    // Remove each uploaded document from the vector DB on the backend, but keep
+    // the chat history and chat session intact so the user can still review
+    // previous Q&A and upload fresh documents afterwards.
+    if (!chatId) return;
+    const filesToClear = [...uploadedFiles];
+    for (const f of filesToClear) {
+      try {
+        const formData = new FormData();
+        formData.append("filename", f.file.name);
+        await axios.post(
+          `${URL}/api/backend/${chatId}/delete-file`,
+          formData,
+          { withCredentials: true },
+        );
+      } catch (err) {
+        console.error(`Failed to delete ${f.file.name} from vector DB`, err);
+      }
+      removeUploadedFile(f.id);
+    }
+    setSelectedFile(null);
     toast({
       title: "All documents cleared",
-      description: "You can upload new documents",
+      description: "Documents removed. Chat history preserved.",
     });
   };
 
@@ -740,8 +758,7 @@ const DocumentQuery = () => {
                       <ChatHistory
                         messages={chatHistory}
                         onFollowUpClick={(question) => {
-                          // setCurrentQuestion(question);
-                          handleQuestionSubmit(question);
+                          setCurrentQuestion(question);
                         }}
                         onSourceClick={handleSourceClick}
                       />

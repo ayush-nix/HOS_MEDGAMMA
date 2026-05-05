@@ -5,6 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func, cast, Date
 from datetime import timedelta, datetime, date, timezone
 from jose import jwt, JWTError
+import pytz
 
 from db.session import get_db, engine, SessionLocal
 from core.config import settings
@@ -311,21 +312,6 @@ async def register_admin(user_data: UserCreate, db: AsyncSession = Depends(get_d
         raise HTTPException(status_code=400, detail=str(e))
 
 
-@router.get("/daily_active_users")
-async def get_daily_active_users(
-    db: AsyncSession = Depends(get_db)
-):
-    """Get count of distinct users who logged in today"""
-    today = date.today()
-    # Query to count distinct users who logged in today
-    result = await db.execute(
-        select(func.count(func.distinct(User.id)))
-        .where(cast(User.last_login_at, Date) == today)
-    )
-    count = result.scalar() or 0
-    logger.info("Fetched daily active users count", count=count, date=today)
-    return {"count": count, "date": str(today)}
-    
 
 @router.post("/users", response_model=UserRead, status_code=status.HTTP_201_CREATED)
 async def create_user(
@@ -682,7 +668,7 @@ async def iamlogout(
             
         
         # Create logout response XML
-        current_date = datetime.utcnow()
+        current_date = datetime.now(timezone.utc)
         format_date = current_date.strftime("%Y-%m-%dT%H:%M:%SZ")
         
         logout_response = f'''<samlp:LogoutResponse xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol"
@@ -797,7 +783,7 @@ async def logout(
     # If so, create SAML logout request and redirect to IAM
     if user_id:
         try:
-            current_date = datetime.utcnow()
+            current_date = datetime.now(timezone.utc)
             format_date = current_date.strftime("%Y-%m-%dT%H:%M:%SZ")
             
             logout_request = f'''<samlp:LogoutRequest
@@ -949,37 +935,39 @@ async def refresh(
     logger.info("Access token refreshed", user_id=user.id)
     return {"message": "Token refreshed"}
 
+IST = pytz.timezone("Asia/Kolkata")
+
 @router.get("/login_hits_summary")
 async def get_login_hits_summary(
     db: AsyncSession = Depends(get_db)
 ):
-    """Get total and today's successful login hits based on LoginEvent entries"""
-    today = date.today()
+    """Get total and today's successful login hits"""
 
-    # Total hits (all time)
     total_result = await db.execute(
-        select(func.count(LoginEvent.id))
+        select(func.count()).select_from(LoginEvent)
     )
     total_hits = total_result.scalar() or 0
 
-    # Today's hits
+    now_ist = datetime.now(IST)
+
+    start_ist = now_ist.replace(hour=0, minute=0, second=0, microsecond=0)
+    end_ist = now_ist.replace(hour=23, minute=59, second=59, microsecond=999999)
+
+    start_utc = start_ist.astimezone(timezone.utc).replace(tzinfo=None)
+    end_utc = end_ist.astimezone(timezone.utc).replace(tzinfo=None)
+
     today_result = await db.execute(
-        select(func.count(LoginEvent.id)).where(
-            cast(LoginEvent.created_at, Date) == today
+        select(func.count()).select_from(LoginEvent).where(
+            LoginEvent.created_at >= start_utc,
+            LoginEvent.created_at < end_utc   # ✅ safer than <=
         )
     )
     today_hits = today_result.scalar() or 0
 
-    logger.info(
-        "Fetched login hits summary",
-        total_hits=total_hits,
-        today_hits=today_hits,
-        date=today,
-    )
     return {
         "total_hits": total_hits,
         "today_hits": today_hits,
-        "date": str(today),
+        "date": start_ist.date().isoformat(),
     }
 
 @router.get("/daily_active_users")
@@ -987,15 +975,19 @@ async def get_daily_active_users(
     db: AsyncSession = Depends(get_db)
 ):
     """Get count of distinct users who logged in today"""
-    today = date.today()
+    now_ist = datetime.now(IST)
+    start_ist = now_ist.replace(hour=0, minute=0, second=0, microsecond=0)
+    end_ist = now_ist.replace(hour=23, minute=59, second=59, microsecond=999999)
+    start_utc = start_ist.astimezone(timezone.utc)
+    end_utc = end_ist.astimezone(timezone.utc)
     
     result = await db.execute(
         select(func.count(func.distinct(User.id)))
-        .where(cast(User.last_login_at, Date) == today)
+        .where(User.last_login_at >= start_utc, User.last_login_at <= end_utc)
     )
     count = result.scalar() or 0
-    logger.info("Fetched daily active users count", count=count, date=today)
-    return {"count": count, "date": str(today)}
+    logger.info("Fetched daily active users count", count=count, date=now_ist.date())
+    return {"count": count, "date": str(now_ist.date())}
 
 
 @router.get("/total_active_users")

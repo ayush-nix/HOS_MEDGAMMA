@@ -383,6 +383,7 @@ async def _get_logo_file(
 
 @router.post("/create-pptx")
 async def create_pptx(
+    request: Request,
     heading: str = Form(..., min_length=2, description="Presentation heading"),
     subheading: Optional[str] = Form(None, description="Optional subheading"),
     slides: str = Form(..., description="JSON string of slides data"),
@@ -468,7 +469,7 @@ async def create_pptx(
         temp_files_to_clean = []
         async with track_service_utilization(
             service_name="ppt_generator",
-            user_id="pptx_user",
+            user_id=_extract_user_id(request),
             request_data={"heading": heading, "template": template},
             background_tasks=background_tasks
         ) as tracker:

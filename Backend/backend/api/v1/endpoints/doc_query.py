@@ -119,13 +119,23 @@ async def delete_file(
     filename: str = Form(...),
     current_user: User = Depends(get_current_active_user)
 ):
-    """Delete a file from the AI doc query service."""
+    """Delete a file from the AI doc query service and chat metadata."""
+    service = get_document_chat_service()
+    chat = await service.get_chat_by_id(chat_id)
+    if not chat:
+        raise HTTPException(status_code=404, detail="Chat not found")
+    if chat["user_id"] != str(current_user.id):
+        raise HTTPException(status_code=403, detail="Not authorized to modify this chat")
     try:
         data = {"user_id": str(current_user.id), "filename": filename, "session_id":chat_id}
         async with httpx.AsyncClient(timeout=60) as client:
             response = await client.post(f"{DOC_QUERY_URL}/delete-file/", data=data)
             response.raise_for_status()
-            return response.json()
+            result = response.json()
+        # Keep MongoDB `files` in sync with session storage / vector DB
+        if result.get("status") in ("deleted", "not_found"):
+            await service.remove_file_from_chat(chat_id, filename)
+        return result
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Delete failed: {str(e)}")
 

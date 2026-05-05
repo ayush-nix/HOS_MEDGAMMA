@@ -6,9 +6,15 @@ from datetime import datetime, timezone
 import uuid
 
 
-def get_ist_now():
-    """Get current time in UTC (timezone-aware) so serialization is unambiguous."""
+def utc_now():
+    """Return current time in UTC (timezone-aware) so serialization is unambiguous."""
     return datetime.now(timezone.utc)
+
+
+def _serialize_dt(dt: datetime) -> str:
+    """Serialize datetime with explicit 'Z' suffix for UTC."""
+    return dt.isoformat().replace("+00:00", "Z")
+
 
 class File(File):
     pass
@@ -18,14 +24,20 @@ class Query(BaseModel):
     query: str
     context: Optional[List[Any]] = None
     answer: str
-    timestamp: datetime = Field(default_factory=get_ist_now)
+    timestamp: datetime = Field(default_factory=utc_now)
     domain: Optional[Domain] = None
     category: Optional[Category] = None
     is_synopsis: Optional[bool] = False
 
+    class Config:
+        json_encoders = {datetime: _serialize_dt}
+
 class Chat(BaseModel):
     user_id: str
     chat_id: str
-    created_at: datetime = Field(default_factory=get_ist_now)
+    created_at: datetime = Field(default_factory=utc_now)
     files: List[File] = []
     history: List[Query] = []
+
+    class Config:
+        json_encoders = {datetime: _serialize_dt}

@@ -2,12 +2,17 @@
 
 import { useEffect, useState } from "react";
 import axios from "axios";
-import { Users, UserCheck } from "lucide-react";
+import { Users } from "lucide-react";
 import { useIsVisible } from "@/Hooks/useIsVisible";
 import { getCurrentlyActiveUsers } from "@/lib/constants";
 
+interface ActiveUser {
+  email: string;
+  queries: number;
+}
+
 export function ActiveUsersWidget() {
-  const [activeUsers, setActiveUsers] = useState<string[]>([]);
+  const [activeUsers, setActiveUsers] = useState<ActiveUser[]>([]);
   const [loading, setLoading] = useState(true);
   const [ref, isVisible] = useIsVisible<HTMLDivElement>({ threshold: 0.3 });
 
@@ -44,7 +49,12 @@ export function ActiveUsersWidget() {
           const data = JSON.parse(event.data);
           if (data.active_users) {
             console.log("Received active users update:", data.active_users);
-            setActiveUsers(data.active_users);
+            // If WebSocket returns just emails, fetch full data via REST
+            if (data.active_users.length > 0 && typeof data.active_users[0] === 'string') {
+              fetchActiveUsersViaREST();
+            } else {
+              setActiveUsers(data.active_users);
+            }
           }
         } catch (err) {
           console.error("Failed to parse presence data", err);
@@ -105,8 +115,6 @@ export function ActiveUsersWidget() {
     };
   }, [isVisible]);
 
-  const displayedUsers = activeUsers.slice(0, 4);
-  const remainingCount = activeUsers.length - displayedUsers.length;
 
   return (
     <div ref={ref} className="w-full min-h-[400px] p-6 rounded-2xl shadow-lg flex flex-col border border-army-olive/20 bg-white/95 backdrop-blur-md">
@@ -114,9 +122,9 @@ export function ActiveUsersWidget() {
         <div>
           <h3 className="text-lg font-bold text-army-forest tracking-widest uppercase flex items-center gap-2">
             <Users size={20} className="text-army-olive" />
-            Currently Online
+            Active Users & Usage
           </h3>
-          <p className="text-xs text-army-steel mt-0.5">Real-time personnel presence</p>
+          <p className="text-xs text-army-steel mt-0.5">Currently online with lifetime query count</p>
         </div>
         <div className="bg-army-olive/10 px-3 py-1 rounded-full flex items-center gap-1.5 border border-army-olive/20">
           <div className="w-2 h-2 rounded-full bg-green-500 animate-pulse" />
@@ -138,28 +146,22 @@ export function ActiveUsersWidget() {
         ) : (
           <div className="flex-1 overflow-y-auto pr-2 custom-scrollbar max-h-[300px]">
             <div className="space-y-2">
-              {displayedUsers.map((email, idx) => (
+              <div className="grid grid-cols-2 gap-2 text-xs text-army-steel uppercase tracking-wider font-semibold border-b border-army-forest/10 pb-2 mb-2">
+                <span>User Email</span>
+                <span className="text-right">Total Queries</span>
+              </div>
+              {activeUsers.map((user, idx) => (
                 <div 
                   key={idx}
-                  className="flex items-center gap-3 p-3 rounded-xl bg-gradient-to-r from-army-forest/5 to-transparent border border-army-forest/5 hover:border-army-forest/10 transition-colors"
+                  className="grid grid-cols-2 gap-2 p-3 rounded-xl bg-gradient-to-r from-army-forest/5 to-transparent border border-army-forest/5 hover:border-army-forest/10 transition-colors items-center"
                 >
-                  <div className="w-8 h-8 rounded-lg bg-army-forest text-white flex items-center justify-center shadow-md">
-                    <UserCheck size={16} />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm font-bold text-army-forest truncate">{email}</p>
-                    <p className="text-[10px] text-army-steel font-medium uppercase tracking-tighter">Status: Active Service</p>
+                  <p className="text-sm font-bold text-army-forest truncate" title={user.email}>{user.email}</p>
+                  <div className="flex items-center justify-end">
+                    <span className="text-sm font-bold text-army-forest tabular-nums">{user.queries.toLocaleString()}</span>
                   </div>
                 </div>
               ))}
               
-              {remainingCount > 0 && (
-                <div className="p-3 rounded-xl bg-army-olive/5 border border-dashed border-army-olive/20 text-center">
-                  <p className="text-xs font-bold text-army-olive uppercase tracking-widest">
-                    and {remainingCount} more
-                  </p>
-                </div>
-              )}
             </div>
           </div>
         )}
@@ -168,7 +170,7 @@ export function ActiveUsersWidget() {
       <div className="mt-4 pt-4 border-t border-army-olive/10">
         <div className="text-[10px] text-center text-army-steel font-medium uppercase tracking-widest opacity-60 flex items-center justify-center gap-2">
           <div className="w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse" />
-          Live Strategic Presence Monitoring
+          Presence Monitoring
         </div>
       </div>
     </div>

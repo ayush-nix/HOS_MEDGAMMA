@@ -10,10 +10,10 @@ import { getAnalyticsHits } from "@/lib/constants";
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 export function HitsWidget() {
-  const [filter, setFilter] = useState("current_week");
+  const [filter, setFilter] = useState("today");
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
-  const [viewMode, setViewMode] = useState<"numerical" | "graphical">("graphical");
+  const [viewMode, setViewMode] = useState<"numerical" | "graphical">("numerical");
   interface GraphicalDataItem {
     date: string;
     count: number;
