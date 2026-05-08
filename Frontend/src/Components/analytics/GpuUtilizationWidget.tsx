@@ -3,7 +3,7 @@
 import { useMemo } from "react";
 import { Cpu, ExternalLink } from "lucide-react";
 
-const DEFAULT_GPU_EXTERNAL_URL = "http://152.160.6.33:1312";
+const DEFAULT_GPU_EXTERNAL_URL = "https://ekam.army.mil/gpu-hot/";
 
 export function GpuUtilizationWidget() {
   const externalDashboardUrl = useMemo(() => {

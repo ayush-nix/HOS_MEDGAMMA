@@ -544,8 +544,10 @@ const Dashboard = () => {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const [_videoFailCount, setVideoFailCount] = useState(0);
   const [showFallbackBanner, setShowFallbackBanner] = useState(false);
+  const [isAutoScrollPaused, setIsAutoScrollPaused] = useState(false);
   const toolsPerPage = 6;
   const videoFailThreshold = 2; // switch after this many videos fail
+  const maxAutoScrollPages = 3; // Only autoscroll through first 3 pages
 
   const handleVideoLoadTimeout = useCallback(() => {
     setVideoFailCount(prev => {
@@ -561,6 +563,8 @@ const Dashboard = () => {
 
   const cardRefs = useRef<(HTMLDivElement | null)[]>([]);
   const bannerRef = useRef<HTMLDivElement>(null);
+  const listContainerRef = useRef<HTMLDivElement>(null);
+  const autoScrollIntervalRef = useRef<NodeJS.Timeout | null>(null);
   const { role, id: userId } = useUserStore();
   const router = useRouter();
 
@@ -716,10 +720,16 @@ const Dashboard = () => {
   const handleCardHover = useCallback(
     (index: number, path: string) => {
       setHoveredCard(index);
+      setIsAutoScrollPaused(true);
       router.prefetch(path);
     },
     [router]
   );
+
+  const handleCardLeave = useCallback(() => {
+    setHoveredCard(null);
+    setIsAutoScrollPaused(false);
+  }, []);
 
   const totalPages = Math.ceil(filteredTools.length / toolsPerPage);
   const paginatedTools =
@@ -794,6 +804,61 @@ const Dashboard = () => {
 
     return () => observer.disconnect();
   }, [paginatedTools, viewMode, currentPage]);
+
+  // Auto-scroll functionality
+  useEffect(() => {
+    // Clear any existing interval
+    if (autoScrollIntervalRef.current) {
+      clearInterval(autoScrollIntervalRef.current);
+      autoScrollIntervalRef.current = null;
+    }
+
+    // Don't auto-scroll if paused or if search is active
+    if (isAutoScrollPaused || searchQuery) {
+      return;
+    }
+
+    if (viewMode === "grid") {
+      // Auto-pagination for grid view - change page every 5 seconds
+      // Only cycle through first 3 pages (0, 1, 2)
+      autoScrollIntervalRef.current = setInterval(() => {
+        const nextPage = currentPage + 1;
+        // Loop back to first page when reaching page 3 (or if we're beyond the max pages)
+        if (nextPage >= Math.min(maxAutoScrollPages, totalPages)) {
+          setCurrentPage(0);
+        } else {
+          setCurrentPage(nextPage);
+        }
+      }, 4000); // 5 seconds per page
+    } else if (viewMode === "list" && listContainerRef.current) {
+      // Auto-scroll for list view - smooth continuous scroll
+      const container = listContainerRef.current;
+      let scrollPosition = 0;
+      const scrollSpeed = 1; // pixels per interval
+      const scrollInterval = 50; // milliseconds
+
+      autoScrollIntervalRef.current = setInterval(() => {
+        if (!listContainerRef.current) return;
+        
+        scrollPosition += scrollSpeed;
+        
+        // Check if we've reached the bottom
+        const maxScroll = container.scrollHeight - container.clientHeight;
+        if (scrollPosition >= maxScroll) {
+          scrollPosition = 0; // Loop back to top
+        }
+        
+        container.scrollTop = scrollPosition;
+      }, scrollInterval);
+    }
+
+    return () => {
+      if (autoScrollIntervalRef.current) {
+        clearInterval(autoScrollIntervalRef.current);
+        autoScrollIntervalRef.current = null;
+      }
+    };
+  }, [viewMode, isAutoScrollPaused, searchQuery, totalPages, maxAutoScrollPages, currentPage, setCurrentPage]);
 
   return (
     <>
@@ -992,7 +1057,7 @@ const Dashboard = () => {
                       className="
         bg-army-olive hover:bg-army-olive/90 text-white
         shadow-lg hover:shadow-xl transition-all duration-200
-        disabled:opacity-50 disabled:cursor-not-allowed
+        disabled:opacity-30 disabled:cursor-not-allowed disabled:hover:bg-army-olive
         h-10 px-4 flex items-center justify-center
         text-xs font-semibold whitespace-nowrap
       "
@@ -1000,7 +1065,7 @@ const Dashboard = () => {
                       Prev
                     </Button>
                     <div className="flex items-center gap-2 px-4 py-2 bg-white/90 dark:bg-army-forest/30 rounded-lg shadow-md border border-army-olive/20">
-                      {Array.from({ length: totalPages }).map((_, index) => (
+                      {Array.from({ length: Math.min(maxAutoScrollPages, totalPages) }).map((_, index) => (
                         <button
                           key={index}
                           onClick={() => setCurrentPage(index)}
@@ -1015,13 +1080,13 @@ const Dashboard = () => {
                     <Button
                       variant="default"
                       onClick={() =>
-                        setCurrentPage(Math.min(totalPages - 1, currentPage + 1))
+                        setCurrentPage(Math.min(Math.min(maxAutoScrollPages, totalPages) - 1, currentPage + 1))
                       }
-                      disabled={currentPage >= totalPages - 1}
+                      disabled={currentPage >= Math.min(maxAutoScrollPages, totalPages) - 1}
                       className="
         bg-army-olive hover:bg-army-olive/90 text-white
         shadow-lg hover:shadow-xl transition-all duration-200
-        disabled:opacity-50 disabled:cursor-not-allowed
+        disabled:opacity-30 disabled:cursor-not-allowed disabled:hover:bg-army-olive
         h-10 px-4 flex items-center justify-center
         text-xs font-semibold whitespace-nowrap
       "
@@ -1073,7 +1138,10 @@ const Dashboard = () => {
 
               {/* List View */}
               {viewMode === "list" ? (
-                <div className="max-h-[calc(100vh-280px)] overflow-y-auto custom-scrollbar space-y-2 pr-2">
+                <div 
+                  ref={listContainerRef}
+                  className="max-h-[calc(100vh-280px)] overflow-y-auto custom-scrollbar space-y-2 pr-2"
+                >
                   {filteredTools.map((tool, index) => {
                     const Icon = iconMap[tool.iconName] || MessageSquare;
                     return (
@@ -1081,6 +1149,8 @@ const Dashboard = () => {
                         key={index}
                         className="bg-army-olive/10 dark:bg-army-olive/30 hover:bg-army-olive/20 dark:hover:bg-army-olive/40 rounded-lg p-4 flex items-center justify-between border border-army-olive/20 transition-all duration-200 dash-fade-in"
                         style={{ animationDelay: `${index * 50}ms` }}
+                        onMouseEnter={() => setIsAutoScrollPaused(true)}
+                        onMouseLeave={() => setIsAutoScrollPaused(false)}
                       >
                         <div className="flex items-center gap-3">
                           <div className="w-10 h-10 rounded-lg bg-army-olive/20 dark:bg-army-olive/40 flex items-center justify-center">
@@ -1116,7 +1186,7 @@ const Dashboard = () => {
                 </div>
               ) : (
                 /* Grid View */
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 page-transition">
                   {paginatedTools.map((tool, index) => {
                     const Icon = iconMap[tool.iconName] || MessageSquare;
                     const globalIndex = currentPage * toolsPerPage + index;
@@ -1129,12 +1199,12 @@ const Dashboard = () => {
                         ref={(el) => {
                           cardRefs.current[globalIndex] = el;
                         }}
-                        className="h-full transform transition-transform duration-300 hover:-translate-y-1 hover:scale-[1.02] dash-fade-up"
-                        style={{ animationDelay: `${index * 100}ms` }}
+                        className="h-full transform transition-transform duration-300 hover:-translate-y-1 hover:scale-[1.02] dash-slide-in"
+                        style={{ animationDelay: `${index * 80}ms` }}
                         onMouseEnter={() =>
                           handleCardHover(globalIndex, tool.path)
                         }
-                        onMouseLeave={() => setHoveredCard(null)}
+                        onMouseLeave={handleCardLeave}
                       >
                         <Card
                           className={`group ${tool.color} border-2 hover:shadow-xl transition-shadow duration-300 overflow-hidden h-full relative min-h-[300px] md:min-h-[320px] flex flex-col`}
@@ -1272,12 +1342,20 @@ const Dashboard = () => {
           animation: dashFadeUp 0.45s ease-out both;
         }
 
+        .dash-slide-in {
+          animation: dashSlideIn 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
+        }
+
         .dash-fade-in {
           animation: dashFadeIn 0.35s ease-out both;
         }
 
         .dash-zoom-in {
           animation: dashZoomIn 0.35s ease-out both;
+        }
+
+        .page-transition {
+          animation: pageSlide 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
         }
 
         @keyframes dashFadeUp {
@@ -1288,6 +1366,28 @@ const Dashboard = () => {
           to {
             opacity: 1;
             transform: translateY(0);
+          }
+        }
+
+        @keyframes dashSlideIn {
+          from {
+            opacity: 0;
+            transform: translateX(-30px);
+          }
+          to {
+            opacity: 1;
+            transform: translateX(0);
+          }
+        }
+
+        @keyframes pageSlide {
+          from {
+            opacity: 0;
+            transform: translateX(40px);
+          }
+          to {
+            opacity: 1;
+            transform: translateX(0);
           }
         }
 

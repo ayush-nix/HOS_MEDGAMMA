@@ -16,6 +16,7 @@ interface NotificationState {
     isLoading: boolean;
     setNotifications: (notifications: Notification[]) => void;
     addNotification: (notification: Notification) => void;
+    removeNotification: (id: number) => void;
     markAsRead: (id: number) => void;
     markAllAsRead: () => void;
     setUnreadCount: (count: number) => void;
@@ -55,6 +56,20 @@ export const useNotificationStore = create<NotificationState>((set) => ({
             return {
                 notifications: [normalized, ...state.notifications],
                 unreadCount: state.unreadCount + (normalized.is_read ? 0 : 1),
+            };
+        }),
+    removeNotification: (id) =>
+        set((state) => {
+            const current = state.notifications.filter((n) => n != null);
+            const notificationToRemove = current.find((n) => n.id === id);
+            const updatedNotifications = current.filter((n) => n.id !== id);
+            
+            // Decrease unread count if the removed notification was unread
+            const wasUnread = notificationToRemove && !notificationToRemove.is_read;
+            
+            return {
+                notifications: updatedNotifications,
+                unreadCount: wasUnread ? Math.max(0, state.unreadCount - 1) : state.unreadCount,
             };
         }),
     markAsRead: (id) =>

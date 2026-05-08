@@ -8,8 +8,9 @@ from core.kafka_producer import NOTIFICATION_TOPIC
 from db.connection import get_database, connect_to_mongo
 from db.session import SyncSessionLocal
 from db.models import SOPFeedback
+from db.notification_models import Notification
 from api.v1.auth.models import Feedback
-from sqlalchemy import select, and_
+from sqlalchemy import select, and_, delete, func
 from datetime import datetime, timedelta, timezone
 import pytz
 
@@ -398,3 +399,32 @@ def cleanup_inactive_sessions():
                 
     except Exception as e:
         logger.error(f"Failed to cleanup inactive sessions: {str(e)}")
+
+
+@celery_app.task(name="tasks.delete_old_notifications")
+def delete_old_notifications():
+    """Delete notifications older than 30 days to prevent database bloat."""
+    try:
+        cutoff = datetime.now(ist_tz).replace(tzinfo=None) - timedelta(days=30)
+        
+        with SyncSessionLocal() as session:
+            # Count notifications to be deleted
+            count_stmt = select(func.count(Notification.id)).where(
+                Notification.created_at < cutoff
+            )
+            count_to_delete = session.execute(count_stmt).scalar() or 0
+            
+            if count_to_delete > 0:
+                # Delete old notifications
+                delete_stmt = delete(Notification).where(
+                    Notification.created_at < cutoff
+                )
+                session.execute(delete_stmt)
+                session.commit()
+                
+                logger.info(f"Deleted {count_to_delete} notifications older than {cutoff}")
+            else:
+                logger.info(f"No notifications to delete (cutoff: {cutoff})")
+                
+    except Exception as e:
+        logger.error(f"Failed to delete old notifications: {str(e)}")

@@ -29,8 +29,13 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({
   const [selectedValue, setSelectedValue] = useState<string>("");
 
   useEffect(() => {
-    setSelectedValue(selectedModel?.id ?? "");
-  }, [selectedModel]);
+    // If no model is selected but models are available, select the first one
+    if (!selectedModel && availableModels.length > 0) {
+      onModelChange(availableModels[0]);
+    } else {
+      setSelectedValue(selectedModel?.id ?? "");
+    }
+  }, [selectedModel, availableModels, onModelChange]);
 
   const modelsToDisplay = models.length > 0 ? models : availableModels;
 
@@ -57,14 +62,12 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({
         {/*   ${modelsToDisplay.find((m) => m.id === selectedValue)?.name} -  */}
         <SelectTrigger className="h-12 border-2 border-gray-300 dark:border-border rounded-xl flex-1">
           <SelectValue placeholder="Select a model">
-            {selectedValue
-              ? `
-            ${modelsToDisplay.find((m) => m.id === selectedValue)?.name} -
-              ${
-                  modelsToDisplay.find((m) => m.id === selectedValue)
-                    ?.description
-                }`
-              : "Select a model"}
+            {(() => {
+              const currentModel = modelsToDisplay.find((m) => m.id === selectedValue) || modelsToDisplay[0];
+              return currentModel 
+                ? `${currentModel.name} - ${currentModel.description}`
+                : "Select a model";
+            })()}
           </SelectValue>
         </SelectTrigger>
 

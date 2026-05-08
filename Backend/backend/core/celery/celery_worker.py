@@ -34,6 +34,10 @@ celery_app.conf.beat_schedule = {
         "task": "tasks.delete_old_aiaas_files",
         "schedule": crontab(hour=3, minute=0),  # Run daily at 3 AM
     },
+    "delete-old-notifications-daily": {
+        "task": "tasks.delete_old_notifications",
+        "schedule": crontab(hour=1, minute=0),  # Run daily at 1 AM
+    },
 }
 
 celery_app.conf.task_routes = {

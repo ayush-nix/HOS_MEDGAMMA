@@ -2,30 +2,34 @@
 
 import React, { useEffect } from 'react';
 import { useNotificationStore, Notification } from '../../store/useNotificationStore';
+import { useUserStore } from '@/lib/stores/userStore';
 import axios from "axios";
-import { getNotifications, markNotificationRead, markAllNotificationRead } from '@/lib/constants';
-import { Check, Bell, MessageSquare, ShieldAlert, FileText, Info } from 'lucide-react';
+import { getNotifications, markNotificationRead, markAllNotificationRead, deleteNotification } from '@/lib/constants';
+import { Check, Bell, MessageSquare, ShieldAlert, FileText, Info, Trash2 } from 'lucide-react';
 
 interface NotificationPanelProps {
     onClose: () => void;
 }
 
 const NotificationPanel: React.FC<NotificationPanelProps> = ({ onClose }) => {
-    const { notifications, setNotifications, markAsRead, markAllAsRead, isLoading, setLoading } = useNotificationStore();
+    const { notifications, setNotifications, markAsRead, markAllAsRead, removeNotification, isLoading, setLoading } = useNotificationStore();
+    const { role } = useUserStore();
     const safeNotifications: Notification[] = notifications.filter((n): n is Notification => n != null);
+    const isAdmin = role === 'admin';
+
+    const fetchNotifications = async () => {
+        setLoading(true);
+        try {
+            const response = await axios.get(getNotifications, {withCredentials: true});
+            setNotifications(response.data.notifications);
+        } catch (err) {
+            console.error('Failed to fetch notifications:', err);
+        } finally {
+            setLoading(false);
+        }
+    };
 
     useEffect(() => {
-        const fetchNotifications = async () => {
-            setLoading(true);
-            try {
-                const response = await axios.get(getNotifications, {withCredentials: true});
-                setNotifications(response.data.notifications);
-            } catch (err) {
-                console.error('Failed to fetch notifications:', err);
-            } finally {
-                setLoading(false);
-            }
-        };
         fetchNotifications();
     }, [setNotifications, setLoading]);
 
@@ -44,6 +48,31 @@ const NotificationPanel: React.FC<NotificationPanelProps> = ({ onClose }) => {
             markAllAsRead();
         } catch (err) {
             console.error('Failed to mark all as read:', err);
+        }
+    };
+
+    const handleDeleteNotification = async (id: number) => {
+        if (!isAdmin) return;
+
+        try {
+            const response = await axios.delete(deleteNotification(id), {withCredentials: true});
+            if (response.status === 200) {
+                removeNotification(id);
+            }
+        } catch (err) {
+            console.error('Failed to delete notification:', err);
+
+            if (axios.isAxiosError(err)) {
+                if (err.response?.status === 404) {
+                    removeNotification(id);
+                } else if (err.response?.status === 403) {
+                    alert('Access denied. Admin privileges required.');
+                } else {
+                    alert(`Failed to delete notification. Error: ${err.response?.status} ${err.response?.statusText}`);
+                }
+            } else {
+                alert('Failed to delete notification. Please try again.');
+            }
         }
     };
 
@@ -109,14 +138,16 @@ const NotificationPanel: React.FC<NotificationPanelProps> = ({ onClose }) => {
                 {safeNotifications.map((notification) => (
                     <div
                         key={notification.id}
-                        className={`p-4 border-b border-gray-800/50 hover:bg-gray-800/30 transition-colors cursor-pointer flex gap-3 ${!notification.is_read ? 'bg-blue-500/5' : ''
+                        className={`p-4 border-b border-gray-800/50 hover:bg-gray-800/30 transition-colors flex gap-3 ${!notification.is_read ? 'bg-blue-500/5' : ''
                             }`}
-                        onClick={() => !notification.is_read && handleMarkAsRead(notification.id)}
                     >
                         <div className="mt-1 flex-shrink-0">
                             {getIcon(notification.event_type)}
                         </div>
-                        <div className="flex-1 min-w-0">
+                        <div 
+                            className="flex-1 min-w-0 cursor-pointer" 
+                            onClick={() => !notification.is_read && handleMarkAsRead(notification.id)}
+                        >
                             <div className="flex justify-between items-start gap-2">
                                 <p className={`text-sm font-medium truncate ${notification.is_read ? 'text-gray-300' : 'text-white'}`}>
                                     {notification.title}
@@ -129,9 +160,23 @@ const NotificationPanel: React.FC<NotificationPanelProps> = ({ onClose }) => {
                                 {notification.message}
                             </p>
                         </div>
-                        {!notification.is_read && (
-                            <div className="w-2 h-2 rounded-full bg-blue-500 mt-2 flex-shrink-0" />
-                        )}
+                        <div className="flex items-start gap-1 flex-shrink-0">
+                            {isAdmin && (
+                                <button
+                                    onClick={(e) => {
+                                        e.stopPropagation();
+                                        handleDeleteNotification(notification.id);
+                                    }}
+                                    className="p-1 text-gray-500 hover:text-red-400 transition-colors rounded"
+                                    title="Delete notification"
+                                >
+                                    <Trash2 className="w-3 h-3" />
+                                </button>
+                            )}
+                            {!notification.is_read && (
+                                <div className="w-2 h-2 rounded-full bg-blue-500 mt-2" />
+                            )}
+                        </div>
                     </div>
                 ))}
             </div>

@@ -1,10 +1,11 @@
 """REST API for notification history and management.
 
 Endpoints:
-    GET  /api/v1/notifications            — list notifications (paginated)
-    GET  /api/v1/notifications/unread-count — unread count
-    PATCH /api/v1/notifications/{id}/read  — mark one as read
-    PATCH /api/v1/notifications/read-all   — mark all as read
+    GET    /api/v1/notifications            — list notifications (paginated)
+    GET    /api/v1/notifications/unread-count — unread count
+    PATCH  /api/v1/notifications/{id}/read  — mark one as read
+    PATCH  /api/v1/notifications/read-all   — mark all as read
+    DELETE /api/v1/notifications/{id}       — delete specific notification (admin only)
 """
 
 import logging
@@ -13,12 +14,12 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Path, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
-from sqlalchemy import desc, func, update
+from sqlalchemy import desc, func, update, delete
 
 from db.session import get_db
 from db.notification_models import Notification
 from api.v1.auth.models import User
-from api.v1.auth.dependencies import get_current_active_user
+from api.v1.auth.dependencies import get_current_active_user, admin_required
 
 logger = logging.getLogger(__name__)
 
@@ -123,3 +124,31 @@ async def mark_all_as_read(
     )
     await db.commit()
     return {"message": "All notifications marked as read"}
+
+
+@router.delete("/{notification_id}")
+async def delete_notification(
+    notification_id: int = Path(...),
+    db: AsyncSession = Depends(get_db),
+    current_admin: User = Depends(admin_required),
+):
+    """Delete a specific notification. Admin only."""
+    result = await db.execute(
+        select(Notification).where(Notification.id == notification_id)
+    )
+    notification = result.scalar_one_or_none()
+    
+    if not notification:
+        raise HTTPException(status_code=404, detail="Notification not found")
+    
+    await db.execute(
+        delete(Notification).where(Notification.id == notification_id)
+    )
+    await db.commit()
+    
+    logger.info(
+        f"Admin {current_admin.id} deleted notification {notification_id} "
+        f"for user {notification.recipient_user_id}"
+    )
+    
+    return {"message": f"Notification {notification_id} deleted successfully"}

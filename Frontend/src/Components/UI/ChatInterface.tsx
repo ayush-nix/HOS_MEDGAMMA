@@ -129,6 +129,13 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ className, isChatStarted 
     scrollToBottom();
   }, [currentSession?.messages]);
 
+  // Ensure a model is always selected
+  useEffect(() => {
+    if (!selectedModel && availableModels.length > 0) {
+      setSelectedModel(availableModels[0]);
+    }
+  }, [selectedModel, availableModels, setSelectedModel]);
+
   useEffect(() => {
     if (!textareaRef.current) return;
     const el = textareaRef.current;
@@ -668,23 +675,13 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ className, isChatStarted 
             </div>
             <div>
               <h2 className="text-sm font-semibold tracking-wide text-foreground">AI Assistant</h2>
-              <p className="text-xs text-muted-foreground">
+              {/* <p className="text-xs text-muted-foreground">
                 {selectedModel.description ? `${selectedModel.description} model active` : 'Chat-ready assistant'}
-              </p>
+              </p> */}
             </div>
           </div>
 
           <div className="flex items-center gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setInput('')}
-              disabled={!input.trim() || currentSessionLoading}
-              className="h-9 rounded-lg px-3 text-xs"
-            >
-              <Eraser size={14} className="mr-1.5" />
-              Clear draft
-            </Button>
             <Button
               type="button"
               variant="outline"
@@ -977,8 +974,8 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ className, isChatStarted 
                   selectedModel?.multiModal
                     ? selectedImages.length > 0
                       ? `Ask about your image${selectedImages.length > 1 ? 's' : ''}... (${selectedImages.length} selected)`
-                      : 'Attach an image and type your question...'
-                    : `Message ${selectedModel?.description || 'AI'}...`
+                      : 'Type your question... (optionally attach images)'
+                    : `Please type your query ...`
                 }
                 disabled={currentSessionLoading || !canChat || isUploading}
                 rows={1}
@@ -986,6 +983,19 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ className, isChatStarted 
               />
 
               <div className="flex shrink-0 items-end gap-2">
+                {input.trim() && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setInput('')}
+                    disabled={currentSessionLoading}
+                    className="h-10 rounded-xl px-3"
+                    title="Clear draft"
+                  >
+                    <Eraser size={16} />
+                  </Button>
+                )}
+
                 <div className="hidden sm:block">
                   <ModelSelector
                     selectedModel={selectedModel}
@@ -1004,17 +1014,12 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ className, isChatStarted 
                   type="submit"
                   disabled={
                     !input.trim() ||
-                    (selectedModel?.multiModal === true && selectedImages.length === 0) ||
                     currentSessionLoading ||
                     !canChat ||
                     isUploading
                   }
                   className="h-10 rounded-xl bg-gradient-to-r from-army-olive to-army-forest px-4 shadow-md transition-all hover:opacity-90"
-                  title={
-                    selectedModel?.multiModal && selectedImages.length === 0
-                      ? "Attach an image to send with Model 3"
-                      : "Send message"
-                  }
+                  title="Send message"
                 >
                   {isUploading ? (
                     <div className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />

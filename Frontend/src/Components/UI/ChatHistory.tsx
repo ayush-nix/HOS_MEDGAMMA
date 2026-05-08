@@ -1,5 +1,5 @@
 import React, { useRef, useEffect, useState } from 'react';
-import { User, Bot, FileText, Copy, Check, MessageCircle, ThumbsUp, ThumbsDown } from 'lucide-react';
+import { User, Bot, FileText, Copy, Check, MessageCircle, ThumbsUp, ThumbsDown, ChevronDown, ChevronUp } from 'lucide-react';
 import { ChatMessage } from '@/lib/stores/docQueryStore';
 import ChatLoader from './ChatLoader';
 import ReactMarkdown from 'react-markdown';
@@ -32,6 +32,32 @@ const ChatHistory: React.FC<ChatHistoryProps> = ({
   const containerRef = useRef<HTMLDivElement>(null);
   const [copiedMessageId, setCopiedMessageId] = useState<string | null>(null);
   const [feedbackStates, setFeedbackStates] = useState<Record<string, number>>({});
+  const [expandedSources, setExpandedSources] = useState<Record<string, boolean>>({});
+
+  // Helper function to deduplicate sources based on filename + page
+  const deduplicateSources = (sources: string[], tooltips?: string[]) => {
+    const seen = new Set<string>();
+    const deduplicated: Array<{ source: string; tooltip?: string }> = [];
+    
+    sources.forEach((source, index) => {
+      if (!seen.has(source)) {
+        seen.add(source);
+        deduplicated.push({
+          source,
+          tooltip: tooltips?.[index],
+        });
+      }
+    });
+    
+    return deduplicated;
+  };
+
+  const toggleSourcesExpanded = (messageId: string) => {
+    setExpandedSources(prev => ({
+      ...prev,
+      [messageId]: !prev[messageId],
+    }));
+  };
   
   const handleCopyMessage = async (content: string | string[], messageId: string) => {
     try {
@@ -125,48 +151,60 @@ const ChatHistory: React.FC<ChatHistoryProps> = ({
                       </ReactMarkdown>
                     </div>
 
-                    {/* Sources Section - Handle both parsed sources and sourceChunks */}
-                    {(parsedContent.sources.length > 0 ||
-                      ((message as { sourceChunks?: string[] }).sourceChunks?.length || 0) > 0) && (
-                      <div className="pt-3 border-t border-muted-foreground/20">
-                        <p className="text-xs font-medium text-muted-foreground mb-2 flex items-center gap-1">
-                          <FileText size={12} />
-                          Sources:
-                        </p>
-                        <div className="flex flex-wrap gap-1">
-                          {/* Render parsed sources */}
-                          {parsedContent.sources.map((source, index) => (
-                            <Badge
-                              key={`parsed-${index}`}
-                              variant="outline"
-                              className="text-xs font-normal cursor-pointer hover:bg-muted/50 truncate max-w-full"
-                              onClick={() => onSourceClick && onSourceClick(source)}
-                              title={source}
-                            >
-                              {source}
-                            </Badge>
-                          ))}
-                          {/* Render sourceChunks if available */}
-                          {(message as { sourceChunks?: string[]; sourceTooltips?: string[] }).sourceChunks?.map(
-                            (chunk: string, index: number) => (
-                              <Badge
-                                key={`chunk-${index}`}
-                                variant="outline"
-                                className="text-xs font-normal cursor-pointer hover:bg-muted/50 truncate max-w-full"
-                                onClick={() => onSourceClick && onSourceClick(chunk)}
-                                title={
-                                  ((message as { sourceTooltips?: string[] }).sourceTooltips?.[
-                                    index
-                                  ] || chunk) as string
-                                }
-                              >
-                                {chunk}
-                              </Badge>
-                            )
+                    {/* Sources Section - Handle both parsed sources and sourceChunks with deduplication */}
+                    {(() => {
+                      // Collect all sources (both parsed and sourceChunks)
+                      const allSources = [
+                        ...parsedContent.sources,
+                        ...((message as { sourceChunks?: string[] }).sourceChunks || []),
+                      ];
+                      const allTooltips = (message as { sourceTooltips?: string[] }).sourceTooltips;
+                      
+                      if (allSources.length === 0) return null;
+                      
+                      // Deduplicate sources based on filename + page
+                      const deduplicated = deduplicateSources(allSources, allTooltips);
+                      const isExpanded = expandedSources[message.id];
+                      
+                      return (
+                        <div className="pt-3 border-t border-muted-foreground/20">
+                          {/* Sources Toggle Button */}
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => toggleSourcesExpanded(message.id)}
+                            className="h-auto p-0 hover:bg-transparent text-muted-foreground hover:text-foreground mb-2 flex items-center gap-1"
+                          >
+                            <FileText size={12} />
+                            <span className="text-xs font-medium">
+                              Sources ({deduplicated.length})
+                            </span>
+                            {isExpanded ? (
+                              <ChevronUp size={12} />
+                            ) : (
+                              <ChevronDown size={12} />
+                            )}
+                          </Button>
+                          
+                          {/* Sources List - Only show when expanded */}
+                          {isExpanded && (
+                            <div className="flex flex-wrap gap-1 mt-2">
+                              {deduplicated.map((item, index) => (
+                                <Badge
+                                  key={`source-${index}`}
+                                  variant="outline"
+                                  className="text-xs font-normal cursor-pointer hover:bg-muted/50 truncate max-w-full"
+                                  onClick={() => onSourceClick && onSourceClick(item.source)}
+                                  title={item.tooltip || item.source}
+                                >
+                                  {item.source}
+                                </Badge>
+                              ))}
+                            </div>
                           )}
                         </div>
-                      </div>
-                    )}
+                      );
+                    })()}
 
                     {/* Follow-up Questions Section */}
                     {parsedContent.followUpQuestions.length > 0 && (

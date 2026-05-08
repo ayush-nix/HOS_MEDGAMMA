@@ -183,6 +183,7 @@ export const getNotifications = "/api/v1/notifications/all";
 export const markNotificationRead = (id: number) => `/api/v1/notifications/${id}/read`;
 export const markAllNotificationRead = "/api/v1/notifications/read-all";
 export const unreadNotificationCount = "/api/v1/notifications/unread-count";
+export const deleteNotification = (id: number) => `/api/v1/notifications/${id}`;
 
 // Analytics Dashboard
 export const getAnalyticsDashboard = "/api/v1/analytics/";

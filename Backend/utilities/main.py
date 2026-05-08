@@ -65,7 +65,7 @@ async def pdf_to_docx(file: UploadFile = File(...), background_tasks: Background
 
 @app.post("/convert/docx-to-pdf")
 async def docx_to_pdf_endpoint(file: UploadFile = File(...), background_tasks: BackgroundTasks = None):
-    allowedextension = [".docx", ".doc"]
+    allowedextension = (".docx", ".doc")
     if not file.filename.lower().endswith(allowedextension):
         return JSONResponse(
             status_code=400,

@@ -191,15 +191,6 @@ const Topbar = ({ title }: { title: string }) => {
               <motion.div
                 className="relative group"
                 whileHover={{ scale: 1.05 }}
-                animate={{
-                  y: [0, -2, 0],
-                }}
-                transition={{
-                  duration: 4,
-                  repeat: Infinity,
-                  ease: "easeInOut",
-                  delay: 1,
-                }}
               >
                 {/* Outer glow ring */}
                 <div className="absolute -inset-2 bg-gradient-to-r from-army-arcade-yellow/30 via-white/20 to-army-arcade-yellow/30 rounded-full blur-lg opacity-60 group-hover:opacity-100 transition-opacity duration-500" />
