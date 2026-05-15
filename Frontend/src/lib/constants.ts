@@ -185,6 +185,15 @@ export const markAllNotificationRead = "/api/v1/notifications/read-all";
 export const unreadNotificationCount = "/api/v1/notifications/unread-count";
 export const deleteNotification = (id: number) => `/api/v1/notifications/${id}`;
 
+// SLM Service (multi-tenant Small Language Model chatbots, via Nginx -> slm_service)
+export const slmNewChat = (type: string) => `/api/slm/${type}/new_chat`;
+export const slmQuery = (type: string) => `/api/slm/${type}/query`;
+export const slmQueryStream = (type: string) => `/api/slm/${type}/query/stream`;
+export const slmHistory = (type: string) => `/api/slm/${type}/history`;
+export const slmRename = (type: string) => `/api/slm/${type}/rename`;
+export const slmDelete = (type: string, chatId: string) =>
+  `/api/slm/${type}/delete?chat_id=${encodeURIComponent(chatId)}`;
+
 // Analytics Dashboard
 export const getAnalyticsDashboard = "/api/v1/analytics/";
 export const getTopActiveUsers = "/api/v1/analytics/top-active-users";

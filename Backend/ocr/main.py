@@ -3,13 +3,16 @@ import shutil
 import tempfile
 import json
 import base64
+import asyncio
 import requests
 import httpx
 
 from fastapi import UploadFile, File, HTTPException, Request, BackgroundTasks
-from fastapi.responses import FileResponse, PlainTextResponse
+from fastapi.responses import FileResponse, PlainTextResponse, JSONResponse
 from fastapi_offline import FastAPIOffline
 from fastapi.middleware.cors import CORSMiddleware
+from langchain_community.chat_models import ChatOllama
+from langchain_core.messages import HumanMessage
 
 from final_ocr import process_document
 
@@ -30,6 +33,9 @@ app.add_middleware(
 )
 
 OCR_URL = "http://152.160.6.33:8017/extract" #change
+OLLAMA_BASE_URL = "http://172.17.0.1:11434"
+LLM_MODEL = "llama3.1:8b"
+LLM_CLEAN_TIMEOUT_SECONDS = 300
 
 ALLOWED_EXTENSIONS = {
     ".pdf", ".txt", ".doc", ".docx",
@@ -90,6 +96,37 @@ async def _log_request(user_id: str, service_name: str, request_data: str, respo
     except Exception:
         pass
 
+
+from langchain_core.messages import SystemMessage, HumanMessage
+# Assuming ChatOllama and constants are imported elsewhere
+
+def _clean_ocr_text_with_llm(extracted_text: str) -> str:
+    llm = ChatOllama(model=LLM_MODEL, base_url=OLLAMA_BASE_URL, temperature=0)
+    
+    # SystemMessage gives the LLM its strict persona and rules
+    system_instruction = """You are an expert text reconstruction engine. Your task is to comprehensively clean and restore OCR-extracted text.
+
+CRITICAL INSTRUCTIONS:
+1. Fix Broken Formatting: Remove arbitrary line breaks in the middle of sentences and stitch them back into coherent paragraphs. 
+2. Correct OCR Misreads: Fix incorrectly recognized words based on the context of the sentence (e.g., "1" to "l", "rn" to "m").
+3. Rebuild Structure: If you detect lists, bullet points, or headings that got jumbled, format them cleanly using standard Markdown.
+4. Content Integrity: Do not change the author's meaning. Do not summarize or omit information.
+5. No Yapping: Output ONLY the cleaned text. Do not include any conversational filler, introductory remarks, or explanations.
+6. No Contextual Invention: Strictly reconstruct ONLY the words present in the source. Do not add boilerplate text, introductory sentences, or transition phrases (e.g., "We are pleased to...") to make the text sound more professional. If the input is a list of fragments, the output must remain a list of fragments."""
+
+    # HumanMessage passes the actual data wrapped in delimiters
+    human_payload = f"Clean the following OCR text:\n\n---\n{extracted_text}\n---"
+    
+    # Pass both messages to the model
+    messages = [
+        SystemMessage(content=system_instruction),
+        HumanMessage(content=human_payload)
+    ]
+    
+    cleaned_response = llm.invoke(messages)
+    
+    # Optional: strip() removes any accidental leading/trailing whitespace the LLM might generate
+    return str(cleaned_response.content).strip()
 
 # old ocr
 @app.post("/old-ocr")
@@ -161,6 +198,7 @@ def validate_file(filename: str):
 async def ocr(file: UploadFile = File(...), request: Request = None, background_tasks: BackgroundTasks = None):
     validate_file(file.filename)
 
+    temp_path = None
     try:
         with tempfile.NamedTemporaryFile(
             delete=False,
@@ -172,21 +210,61 @@ async def ocr(file: UploadFile = File(...), request: Request = None, background_
         file_size = os.path.getsize(temp_path)
         file_ext = os.path.splitext(file.filename)[1].lower().lstrip(".")
 
-        with open(temp_path, "rb") as f:
-            response = requests.post(
-                OCR_URL,
-                files={"file": (file.filename, f, file.content_type)},
+        # Try remote OCR service first
+        extracted_text = None
+        try:
+            with open(temp_path, "rb") as f:
+                response = requests.post(
+                    OCR_URL,
+                    files={"file": (file.filename, f, file.content_type)},
+                    timeout=120,
+                )
+            if response.status_code == 200:
+                extracted_text = response.text
+                print(f"✅ Remote OCR succeeded for {file.filename}")
+            else:
+                print(f"⚠️ Remote OCR returned {response.status_code}, falling back to pytesseract")
+        except (requests.exceptions.ConnectionError, requests.exceptions.Timeout) as e:
+            print(f"⚠️ Remote OCR unavailable ({e}), falling back to pytesseract")
+
+        # Fallback: local pytesseract via process_document
+        if extracted_text is None:
+            try:
+                result = process_document(temp_path, output_formats=["md"])
+                if "error" in result:
+                    raise HTTPException(status_code=500, detail=f"Fallback OCR failed: {result['error']}")
+
+                md_path = result["output_files"].get("md")
+                if not md_path or not os.path.exists(md_path):
+                    raise HTTPException(status_code=500, detail="Fallback OCR: Markdown file not generated.")
+
+                with open(md_path, "r", encoding="utf-8", errors="replace") as f_md:
+                    extracted_text = f_md.read()
+
+                # Clean up generated files
+                for fmt_path in result.get("output_files", {}).values():
+                    try:
+                        if os.path.exists(fmt_path):
+                            os.remove(fmt_path)
+                    except Exception:
+                        pass
+
+                print(f"✅ Fallback pytesseract OCR succeeded for {file.filename}")
+            except HTTPException:
+                raise
+            except Exception as e:
+                raise HTTPException(status_code=500, detail=f"Fallback OCR failed: {str(e)}")
+
+        # Run LLM cleaning in a worker thread so OCR request handling stays responsive.
+        cleaned_text = ""
+        try:
+            cleaned_text = await asyncio.wait_for(
+                asyncio.to_thread(_clean_ocr_text_with_llm, extracted_text),
+                timeout=LLM_CLEAN_TIMEOUT_SECONDS,
             )
-
-        os.remove(temp_path)
-
-        if response.status_code != 200:
-            raise HTTPException(
-                status_code=502,
-                detail=f"OCR failed: {response.text}"
-            )
-
-        extracted_text = response.text
+        except Exception as e:
+            print(f"LLM cleaning failed: {type(e).__name__}: {e}")
+            cleaned_text = extracted_text
 
         # Log the request
         if request and background_tasks:
@@ -204,13 +282,20 @@ async def ocr(file: UploadFile = File(...), request: Request = None, background_
             )
             background_tasks.add_task(_log_request, user_id, "ocr", prompt_text, answer_text)
 
-        return PlainTextResponse(
-            content=extracted_text,
-            media_type="text/markdown", 
+        return JSONResponse(
+            content={"ocr_text": extracted_text, "cleaned_text": cleaned_text},
         )
 
-    except requests.exceptions.RequestException as e:
-        raise HTTPException(status_code=503, detail=str(e))
+    except HTTPException:
+        raise
 
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
+    finally:
+        # Cleanup temp file
+        try:
+            if temp_path and os.path.exists(temp_path):
+                os.remove(temp_path)
+        except Exception:
+            pass

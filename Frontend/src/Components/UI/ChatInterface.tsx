@@ -6,6 +6,8 @@ import {
   Send,
   User,
   Bot,
+  Cpu,
+  Shield,
   Copy,
   Check,
   Image as ImageIcon,
@@ -14,11 +16,11 @@ import {
   Download,
   Sparkles,
   RotateCcw,
-  Square,
   Eraser,
   Pencil,
   Paperclip,
 } from 'lucide-react';
+import Link from 'next/link';
 import { useChatStore, ChatApiResponse } from '@/lib/stores/chatStore';
 import { cn } from '@/lib/utils';
 import ReactMarkdown from 'react-markdown';
@@ -32,7 +34,6 @@ import axios from 'axios';
 
 interface ChatInterfaceProps {
   className?: string;
-  isChatStarted: boolean;
 }
 
 interface ImageFile {
@@ -83,7 +84,7 @@ const ImageModal: React.FC<ImageModalProps> = ({ src, alt, onClose }) => {
   );
 };
 
-const ChatInterface: React.FC<ChatInterfaceProps> = ({ className, isChatStarted }) => {
+const ChatInterface: React.FC<ChatInterfaceProps> = ({ className }) => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const {
@@ -436,11 +437,6 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ className, isChatStarted 
     }
   };
 
-  const handleStopGeneration = () => {
-    if (!abortControllerRef.current || !currentSessionLoading) return;
-    abortControllerRef.current.abort();
-  };
-
   const handleRegenerateResponse = async () => {
     if (!canChat || currentSessionLoading || !currentSession) return;
     const lastUserMessage = getLastUserMessage();
@@ -717,12 +713,44 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ className, isChatStarted 
                   <Bot size={36} className="text-white" />
                 </div>
                 <h3 className="text-2xl font-bold mb-3 text-foreground">Welcome to AI Chat</h3>
-                <p className="text-muted-foreground mb-8 max-w-md">
-                  {canChat
-                    ? `Start a conversation with model best for ${selectedModel.description}.`
-                    : 'Select a chat from history or click New Chat to begin'}
-                </p>
-                {isChatStarted && (
+                {canChat ? (
+                  <div className="mb-8 max-w-2xl w-full rounded-2xl border border-border/70 bg-muted/30 px-5 py-4 text-left">
+                    <p className="text-sm text-foreground">
+                      This is a{' '}
+                      <span className="font-semibold">generalised chatbot</span>. For domain-specific
+                      knowledge, please use our <span className="font-semibold">SLMs</span> or{' '}
+                      <span className="font-semibold">MILBots</span>.
+                    </p>
+                    <div className="mt-4 flex flex-wrap items-center gap-3">
+                      <Link href="/slm" className="inline-flex">
+                        <Button
+                          type="button"
+                          className="h-9 rounded-full bg-army-forest px-4 text-xs font-semibold text-white hover:bg-army-forest/90"
+                        >
+                          <Cpu size={14} className="mr-2" />
+                          SLMs
+                          <span className="ml-2 rounded-full bg-white/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider">
+                            New
+                          </span>
+                        </Button>
+                      </Link>
+                      <Link href="/sop-compendium" className="inline-flex">
+                        <Button
+                          type="button"
+                          className="h-9 rounded-full bg-army-forest px-4 text-xs font-semibold text-white hover:bg-army-forest/90"
+                        >
+                          <Shield size={14} className="mr-2" />
+                          MILBots
+                        </Button>
+                      </Link>
+                    </div>
+                  </div>
+                ) : (
+                  <p className="text-muted-foreground mb-8 max-w-md">
+                    Select a chat from history or click New Chat to begin
+                  </p>
+                )}
+                {canChat && (
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3 max-w-3xl w-full">
                     {[
                       'What can you help me with?',
@@ -733,9 +761,9 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ className, isChatStarted 
                       <Button
                         key={index}
                         variant="outline"
-                        className="text-left justify-start h-auto p-4 whitespace-normal hover:bg-army-olive/10 hover:border-army-olive transition-all duration-200 rounded-lg border-2"
+                        className="text-left justify-start h-auto p-4 whitespace-normal rounded-xl border border-border/70 bg-background hover:bg-muted/40 transition-all duration-200"
                         onClick={() => handleSuggestionClick(suggestion)}
-                        disabled={!isChatStarted || currentSessionLoading}
+                        disabled={currentSessionLoading}
                       >
                         {suggestion}
                       </Button>

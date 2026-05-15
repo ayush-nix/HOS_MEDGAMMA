@@ -13,13 +13,13 @@ import {
   Headphones,
   Languages,
   Book,
-  AppWindow,
   FileSearch,
   ScanText,
   Wrench,
   Bot,
   Settings,
   BarChart3,
+  Cpu,
 } from "lucide-react";
 import { useSidebar } from "@/contexts/SidebarContext";
 import { motion, AnimatePresence } from "framer-motion";
@@ -87,17 +87,17 @@ const Sidebar = () => {
       role: "all",
     },
     {
-      label: "Translations",
-      href: "/translation",
-      icon: Languages,
+      label: "SLMs",
+      href: "/slm",
+      icon: Cpu,
       role: "all",
     },
-    {
-      label: "Native Apps",
-      href: "/native-apps",
-      icon: AppWindow,
-      role: "all",
-    },
+    // {
+    //   label: "Native Apps",
+    //   href: "/native-apps",
+    //   icon: AppWindow,
+    //   role: "all",
+    // },
     {
       label: "Utilities",
       href: "/utilities",
@@ -121,6 +121,12 @@ const Sidebar = () => {
       href: "/admin",
       icon: Settings,
       role: "admin",
+    },
+    {
+      label: "Translations",
+      href: "/translation",
+      icon: Languages,
+      role: "all",
     },
     // {
     //   label: "जिज्ञासा",

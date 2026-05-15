@@ -80,6 +80,38 @@ def delete_old_chats():
     except Exception as e:
         logger.error(f"asyncio.run failed: {str(e)}")
 
+
+@celery_app.task(name="tasks.delete_old_slm_chats")
+def delete_old_slm_chats():
+    """Delete SLM chats (slm_chats collection) older than 30 days.
+
+    Uses `updated_at` rather than `created_at` so that chats which have been
+    actively used within the 30-day window are preserved regardless of when
+    they were first created.  Documents in `slm_chats` store timezone-aware
+    UTC datetimes (see Backend/slm/service/chat_repo.py).
+    """
+    import asyncio
+
+    async def _delete():
+        try:
+            await connect_to_mongo()
+            db = await get_database()
+
+            cutoff = datetime.now(timezone.utc) - timedelta(days=30)
+
+            result = await db.slm_chats.delete_many({"updated_at": {"$lt": cutoff}})
+
+            logger.info(
+                f"Deleted {result.deleted_count} SLM chats inactive since {cutoff.isoformat()}"
+            )
+        except Exception as e:
+            logger.error(f"Failed to delete old SLM chats: {str(e)}")
+
+    try:
+        asyncio.run(_delete())
+    except Exception as e:
+        logger.error(f"asyncio.run failed for delete_old_slm_chats: {str(e)}")
+
 @celery_app.task(name="tasks.delete_neutral_feedback")
 def delete_neutral_feedback():
     """Delete neutral feedback (feedback=0) older than 2 hours from sop_feedback.

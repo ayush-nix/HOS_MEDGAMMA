@@ -6,6 +6,7 @@ export const useNotificationWebSocket = (userId: string | null) => {
     const retryTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const retryAttemptRef = useRef(0);
     const reconnectLockRef = useRef(false);
+    const connectRef = useRef<() => void>(() => {});
     const { addNotification, setUnreadCount } = useNotificationStore();
 
     const userIdRef = useRef<string | null>(null);
@@ -54,7 +55,7 @@ export const useNotificationWebSocket = (userId: string | null) => {
             console.log(`Notification WebSocket closed. Retrying in ${Math.round(retryDelayMs / 1000)}s...`);
             retryTimeoutRef.current = setTimeout(() => {
                 reconnectLockRef.current = false;
-                connect();
+                connectRef.current();
             }, retryDelayMs);
         } finally {
             if (!retryTimeoutRef.current) {
@@ -139,6 +140,10 @@ export const useNotificationWebSocket = (userId: string | null) => {
 
         socketRef.current = socket;
     }, [userId, addNotification, setUnreadCount, clearRetryTimer, scheduleReconnect]);
+
+    useEffect(() => {
+        connectRef.current = connect;
+    }, [connect]);
 
     useEffect(() => {
         connect();

@@ -10,7 +10,6 @@ import { motion, AnimatePresence } from 'framer-motion';
 import {
     Bot, Clock, CheckCircle2, XCircle, Send, Loader2, ShieldOff,
     ServerCog, MessageSquare, ChevronDown, ChevronUp,
-    Divide,
 } from 'lucide-react';
 import { Badge } from '@/Components/UI/Badge';
 import { toast } from '@/Hooks/useToast';
@@ -18,7 +17,6 @@ import axios from 'axios';
 import { aiaasSubmitRequest, aiaasGetMyRequests, aiaasAddComment } from '@/lib/constants';
 import { sessionLoggedOut } from '@/lib/utils';
 import { useRouter } from 'next/navigation';
-import { Span } from 'next/dist/trace';
 
 interface ConversationMessage {
     sender: 'user' | 'admin';

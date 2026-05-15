@@ -10,7 +10,7 @@ import httpx
 import shutil
 import tempfile
 from fastapi import APIRouter, UploadFile, File, HTTPException, Depends, BackgroundTasks
-from fastapi.responses import PlainTextResponse
+from fastapi.responses import PlainTextResponse, JSONResponse
 from api.v1.auth.dependencies import get_current_active_user
 from api.v1.auth.models import User
 from api.v1.utils.logging_helper import track_service_utilization
@@ -87,11 +87,15 @@ async def ocr_proxy(
                 "content_length": len(response.text)
             })
             
-            # Return the OCR result
-            return PlainTextResponse(
-                content=response.text,
-                media_type="text/markdown",
-            )
+            # Return the OCR result (JSON with ocr_text and cleaned_text)
+            try:
+                result = response.json()
+                return JSONResponse(content=result)
+            except Exception:
+                return PlainTextResponse(
+                    content=response.text,
+                    media_type="text/markdown",
+                )
 
     except httpx.RequestError as e:
         raise HTTPException(status_code=503, detail=f"OCR service unavailable: {str(e)}")

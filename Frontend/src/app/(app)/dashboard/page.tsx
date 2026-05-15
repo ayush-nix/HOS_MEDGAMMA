@@ -36,6 +36,7 @@ import {
   BarChart3,
   MessageCircle,
   Bot,
+  Cpu,
 } from "lucide-react";
 import { Button } from "@/Components/UI/Button";
 import { Input } from "@/Components/UI/Input";
@@ -66,6 +67,7 @@ const iconMap: Record<string, LucideIcon> = {
   MessageCircle,
   Bot,
   BarChart3,
+  Cpu,
 };
 
 // Video load timeout (seconds) before reporting failure
@@ -282,19 +284,20 @@ const createTools = (userRole: string | null, isSubadmin: boolean = false) => [
     videoSrc: "/videos/tools-cards/ppt-generator.mp4",
   },
   {
-    iconName: "Languages",
-    title: "अनुवादक- Translation",
-    description: "Real-time multilingual translation from text/files.",
+    iconName: "Cpu",
+    title: "विशेषज्ञ- SLMs",
+    description:
+      "Domain-tuned Small Language Models for procurement, staff college, military law and more.",
     features: [
-      "Translate text to multiple languages",
-      "Translate uploaded document",
-      "Supports Hindi, English, Urdu, Chinese, Indian native languages",
-      "Download translated text",
+      "Domain-specific AI assistance",
+      "Fast and accurate responses",
+      "Secure and policy-compliant",
+      "Context-aware responses from curated military knowledge bases",
     ],
-    path: "/translation",
-    color: "army-card border-army-khaki/40",
-    tags: ["translation", "language", "translate", "multilingual"],
-    videoSrc: "/videos/tools-cards/translation-unit.mp4",
+    path: "/slm",
+    color: "army-card border-army-forest/30",
+    tags: ["slm", "small language model", "procurement", "specialised", "domain"],
+    videoSrc: "/videos/tools-cards/ocr-system.mp4",
   },
   {
     iconName: "FileText",
@@ -329,20 +332,35 @@ const createTools = (userRole: string | null, isSubadmin: boolean = false) => [
     videoSrc: "/videos/tools-cards/doc-summarizer.mp4",
   },
   {
-    iconName: "FileSearch",
-    title: "Jigyasa Knowledge App",
-    description: "A shortcut to the Jigyasa Knowledge App.",
+    iconName: "Languages",
+    title: "अनुवादक- Translation",
+    description: "Real-time multilingual translation from text/files.",
     features: [
-      "Jigyasa app shortcut",
-      "AI-powered chat bot",
-      "Direct access to the Jigyasa app via IAM",
-      "Powered by AI intelligence",
+      "Translate text to multiple languages",
+      "Translate uploaded document",
+      "Supports Hindi, English, Urdu, Chinese, Indian native languages",
+      "Download translated text",
     ],
-    path: "https://jigyasa.army.mil",
-    color: "army-card border-army-teal/30",
-    tags: ["summarize", "document", "analysis", "extract", "ai"],
-    videoSrc: "/videos/tools-cards/LLM-chat.mp4",
+    path: "/translation",
+    color: "army-card border-army-khaki/40",
+    tags: ["translation", "language", "translate", "multilingual"],
+    videoSrc: "/videos/tools-cards/translation-unit.mp4",
   },
+  // {
+  //   iconName: "FileSearch",
+  //   title: "Jigyasa Knowledge App",
+  //   description: "A shortcut to the Jigyasa Knowledge App.",
+  //   features: [
+  //     "Jigyasa app shortcut",
+  //     "AI-powered chat bot",
+  //     "Direct access to the Jigyasa app via IAM",
+  //     "Powered by AI intelligence",
+  //   ],
+  //   path: "https://jigyasa.army.mil",
+  //   color: "army-card border-army-teal/30",
+  //   tags: ["summarize", "document", "analysis", "extract", "ai"],
+  //   videoSrc: "/videos/tools-cards/LLM-chat.mp4",
+  // },
   {
     iconName: "ScanText",
     title: "OCR System",
@@ -391,6 +409,7 @@ const createTools = (userRole: string | null, isSubadmin: boolean = false) => [
     tags: ["voice", "text", "transcribe", "speech", "audio"],
     videoSrc: "/videos/tools-cards/voice2text.mp4",
   },
+  // (moved) SLMs card now placed where Translation was, to match requested order
   {
     iconName: "TrendingDown",
     title: "Native Applications",

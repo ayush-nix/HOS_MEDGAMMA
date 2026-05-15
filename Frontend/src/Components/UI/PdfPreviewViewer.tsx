@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { Document, Page } from 'react-pdf';
+import { Document, Page, pdfjs } from 'react-pdf';
 import { Button } from '@/Components/UI/Button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/Components/UI/Card';
 import {
@@ -11,6 +11,8 @@ import {
   ChevronRight,
   Eye,
 } from 'lucide-react';
+
+pdfjs.GlobalWorkerOptions.workerSrc = '/pdf.worker.min.mjs';
 
 interface PdfPreviewViewerProps {
   url: string | null;

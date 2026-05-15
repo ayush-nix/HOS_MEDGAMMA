@@ -230,6 +230,28 @@ services:
     networks:
       - ai-network
 
+  slm_service:
+    image: slm_service:latest
+    build:
+      context: ./Backend/slm
+      dockerfile: Dockerfile
+    container_name: slm_service
+    expose:
+      - "8030"
+    env_file:
+      - .env
+    environment:
+      - PYTHONDONTWRITEBYTECODE=1
+      - PYTHONUNBUFFERED=1
+    volumes:
+      - ./Backend/slm:/app
+    restart: always
+    networks:
+      - ai-network
+    depends_on:
+      mongodb:
+        condition: service_started
+
   utilities:
     image: utilities:latest
     build:

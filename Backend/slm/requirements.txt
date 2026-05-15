@@ -1,0 +1,97 @@
+
+
+# --- API server ---
+fastapi==0.135.3
+uvicorn[standard]==0.44.0
+uvloop==0.22.1
+httptools==0.7.1
+watchfiles==1.1.1
+starlette==1.0.0
+python-dotenv==1.2.2
+python-multipart==0.0.20
+
+# --- Auth / JWT ---
+python-jose[cryptography]==3.3.0
+bcrypt==5.0.0
+cryptography==46.0.7
+
+# --- Data validation / config ---
+pydantic==2.12.5
+pydantic_core==2.41.5
+pydantic-settings==2.13.1
+
+# --- MongoDB ---
+motor==3.7.0
+pymongo==4.10.1
+
+# --- HTTP clients ---
+httpx==0.28.1
+httpx-sse==0.4.3
+requests==2.33.1
+aiohttp==3.13.5
+
+# --- LLM / RAG stack ---
+ollama==0.6.1
+langchain==1.2.15
+langchain-core==1.2.27
+langchain-chroma==1.1.0
+langchain-classic==1.0.3
+langchain-community==0.4.1
+langchain-ollama==1.1.0
+langchain-text-splitters==1.1.1
+langgraph==1.1.6
+langgraph-checkpoint==4.0.1
+langgraph-prebuilt==1.0.9
+langgraph-sdk==0.3.13
+langsmith==0.7.26
+chromadb==1.5.7
+rank-bm25==0.2.2
+
+# --- ML / Transformers ---
+torch==2.11.0
+transformers==5.5.4
+tokenizers==0.22.2
+huggingface_hub==1.9.1
+hf-xet==1.4.3
+safetensors==0.7.0
+accelerate==1.13.0
+peft==0.19.0
+sentencepiece==0.2.0
+
+# --- Document / text processing ---
+pdfplumber==0.11.9
+pdfminer.six==20251230
+PyPDF2==3.0.1
+pypdfium2==5.6.0
+pdf2image==1.17.0
+pytesseract==0.3.13
+python-docx==1.2.0
+# Needed by Backend/slm/asaan (imported as `fitz` in ds.py)
+PyMuPDF==1.27.2.2
+lxml==6.0.2
+Markdown==3.10.2
+markdown-it-py==4.0.0
+MarkupSafe==3.0.3
+Jinja2==3.1.6
+Pygments==2.20.0
+rich==14.3.3
+
+# --- Telemetry (pulled in by langchain/chromadb) ---
+opentelemetry-api==1.40.0
+opentelemetry-exporter-otlp-proto-common==1.40.0
+opentelemetry-exporter-otlp-proto-grpc==1.40.0
+opentelemetry-proto==1.40.0
+opentelemetry-sdk==1.40.0
+opentelemetry-semantic-conventions==0.61b0
+
+# --- Misc ---
+numpy==1.26.4
+pandas==2.3.3
+pyarrow==23.0.1
+tenacity==9.1.4
+tqdm==4.67.3
+PyYAML==6.0.3
+orjson==3.11.8
+ormsgpack==1.12.2
+typing_extensions==4.15.0
+structlog==25.4.0

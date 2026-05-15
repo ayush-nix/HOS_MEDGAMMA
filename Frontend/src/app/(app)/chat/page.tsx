@@ -173,7 +173,7 @@ const ChatPage = () => {
     <DashboardLayout title="AI CHAT" description="Chat with your models">
       <div className="flex h-[84dvh] max-h-[84dvh] gap-3 overflow-hidden">
         <div className="flex min-w-0 flex-1 flex-col">
-          <ChatInterface isChatStarted={isChatStarted} className="flex-1" />
+          <ChatInterface className="flex-1" />
         </div>
         <div className="h-full flex-shrink-0">
           <ChatSidebar setIsChatStarted={setIsChatStarted} />
