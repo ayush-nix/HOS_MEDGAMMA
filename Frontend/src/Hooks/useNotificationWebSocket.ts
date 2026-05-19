@@ -52,7 +52,7 @@ export const useNotificationWebSocket = (userId: string | null) => {
             retryAttemptRef.current += 1;
             clearRetryTimer();
 
-            console.log(`Notification WebSocket closed. Retrying in ${Math.round(retryDelayMs / 1000)}s...`);
+            // console.log(`Notification WebSocket closed. Retrying in ${Math.round(retryDelayMs / 1000)}s...`);
             retryTimeoutRef.current = setTimeout(() => {
                 reconnectLockRef.current = false;
                 connectRef.current();
@@ -69,7 +69,7 @@ export const useNotificationWebSocket = (userId: string | null) => {
 
         // If userId changed, close existing socket to reconnect with new ID context
         if (userIdRef.current && userIdRef.current !== userId) {
-            console.log(`Notification WS: User ID changed from ${userIdRef.current} to ${userId}. Reconnecting...`);
+            // console.log(`Notification WS: User ID changed from ${userIdRef.current} to ${userId}. Reconnecting...`);
             if (socketRef.current) {
                 socketRef.current.close();
                 socketRef.current = null;
@@ -86,11 +86,11 @@ export const useNotificationWebSocket = (userId: string | null) => {
         const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
         const wsUrl = `${protocol}//${window.location.host}/api/v1/notifications/ws`;
 
-        console.log(`Connecting to Notification WS: ${wsUrl}`);
+        // console.log(`Connecting to Notification WS: ${wsUrl}`);
         const socket = new WebSocket(wsUrl);
 
         socket.onopen = () => {
-            console.log('Notification WebSocket connected');
+            // console.log('Notification WebSocket connected');
             retryAttemptRef.current = 0;
             reconnectLockRef.current = false;
             clearRetryTimer();
@@ -125,10 +125,10 @@ export const useNotificationWebSocket = (userId: string | null) => {
 
         socket.onclose = (event) => {
             if (userIdRef.current === userId) {
-                console.log(`Notification WebSocket closed (code: ${event.code}).`);
+                // console.log(`Notification WebSocket closed (code: ${event.code}).`);
                 void scheduleReconnect();
             } else {
-                console.log('Notification WebSocket closed due to user change.');
+                // console.log('Notification WebSocket closed due to user change.');
             }
             socketRef.current = null;
         };

@@ -18,7 +18,7 @@ let reconnectTimeout: NodeJS.Timeout | null = null;
 export function connectLogoutWebSocket(userId: string, onredirect: (url: string) => void) {
   // If the userId has changed, close the old connection and start a new one
   if (ws && currentUserId !== userId) {
-    console.log(`Logout WS: User ID changed from ${currentUserId} to ${userId}. Reconnecting...`);
+    // console.log(`Logout WS: User ID changed from ${currentUserId} to ${userId}. Reconnecting...`);
     disconnectLogoutWebSocket();
   }
 
@@ -36,11 +36,11 @@ export function connectLogoutWebSocket(userId: string, onredirect: (url: string)
   const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
   const wsUrl = `${protocol}//${window.location.host}/api/v1/auth/ws/logout`;
 
-  console.log(`Connecting to Logout WS: ${wsUrl} for user ${userId}`);
+  // console.log(`Connecting to Logout WS: ${wsUrl} for user ${userId}`);
   ws = new WebSocket(wsUrl);
 
   ws.onopen = () => {
-    console.log('Logout WebSocket connected');
+    // console.log('Logout WebSocket connected');
     ws?.send(JSON.stringify({ user_id: userId }));
   };
 
@@ -49,7 +49,7 @@ export function connectLogoutWebSocket(userId: string, onredirect: (url: string)
       const message: LogoutMessage = JSON.parse(event.data);
 
       if (message.type === 'logout') {
-        console.log('Logout message received, redirecting...');
+        // console.log('Logout message received, redirecting...');
         // Clear localStorage
         localStorage.clear();
 
@@ -76,7 +76,7 @@ export function connectLogoutWebSocket(userId: string, onredirect: (url: string)
   };
 
   ws.onclose = () => {
-    console.log('Logout WebSocket closed. Retrying in 5s...');
+    // console.log('Logout WebSocket closed. Retrying in 5s...');
     ws = null;
     // Don't retry if we don't have a userId anymore
     if (currentUserId) {

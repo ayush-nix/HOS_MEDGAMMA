@@ -30,7 +30,7 @@ export function ActiveUsersWidget() {
     const connect = () => {
       if (!isComponentMounted) return;
       
-      console.log("Connecting to presence WebSocket...");
+      // console.log("Connecting to presence WebSocket...");
       socket = new WebSocket(wsUrl);
       
       socket.onopen = () => {
@@ -38,7 +38,7 @@ export function ActiveUsersWidget() {
           socket?.close();
           return;
         }
-        console.log("Presence WebSocket connected successfully");
+        // console.log("Presence WebSocket connected successfully");
         wsConnected = true;
         setLoading(false);
       };
@@ -48,7 +48,7 @@ export function ActiveUsersWidget() {
         try {
           const data = JSON.parse(event.data);
           if (data.active_users) {
-            console.log("Received active users update:", data.active_users);
+            // console.log("Received active users update:", data.active_users);
             // If WebSocket returns just emails, fetch full data via REST
             if (data.active_users.length > 0 && typeof data.active_users[0] === 'string') {
               fetchActiveUsersViaREST();
@@ -63,12 +63,12 @@ export function ActiveUsersWidget() {
 
       socket.onclose = (event) => {
         const reason = event.wasClean ? "cleanly" : "abnormally";
-        console.log(`Presence WebSocket disconnected ${reason}. Code: ${event.code}, Reason: ${event.reason || "none"}`);
+        // console.log(`Presence WebSocket disconnected ${reason}. Code: ${event.code}, Reason: ${event.reason || "none"}`);
         wsConnected = false;
         
         // Only reconnect if the component is still mounted and it wasn't a normal closure
         if (isComponentMounted && event.code !== 1000) {
-          console.log("Attempting tactical reconnection in 3s...");
+          // console.log("Attempting tactical reconnection in 3s...");
           reconnectTimeout = setTimeout(connect, 3000);
         }
       };
@@ -81,7 +81,7 @@ export function ActiveUsersWidget() {
         
         // Fall back to REST API if WebSocket fails
         if (!wsConnected) {
-          console.log("WebSocket persistent link failed, falling back to REST poll");
+          // console.log("WebSocket persistent link failed, falling back to REST poll");
           fetchActiveUsersViaREST();
         }
       };

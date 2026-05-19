@@ -709,7 +709,7 @@ const Dashboard = () => {
           setIsSubadmin(domains.length > 0)
         }
         catch (error) {
-          console.log(error)
+          // console.log(error)
           setIsSubadmin(false)
         }
       } else {

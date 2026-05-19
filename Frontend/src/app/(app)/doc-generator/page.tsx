@@ -189,7 +189,7 @@ const DocumentGenerator = () => {
       }
     } catch {
       // No existing sender info, that's okay
-      console.log('No existing sender info found');
+      // console.log('No existing sender info found');
       setIsSenderInfoComplete(false);
       setIsSenderInfoSavedInDB(false);
     }
@@ -1037,8 +1037,8 @@ const DocumentGenerator = () => {
       setSession('soc', currentSessionId);
     }
 
-    console.log('SOC Session ID:', currentSessionId);
-    console.log('User Question:', question);
+    // console.log('SOC Session ID:', currentSessionId);
+    // console.log('User Question:', question);
 
     const questionMessage: ChatMessage = {
       id: Date.now().toString(),
@@ -1097,9 +1097,9 @@ const DocumentGenerator = () => {
         ],
       });
 
-      console.log('SOC Response received:', response);
-      console.log('Response headers:', response.headers);
-      console.log('Response data type:', typeof response.data);
+      // console.log('SOC Response received:', response);
+      // console.log('Response headers:', response.headers);
+      // console.log('Response data type:', typeof response.data);
 
       removeChatMessage('soc', loadingMessage.id);
 
