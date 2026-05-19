@@ -9,6 +9,8 @@ from fastapi import HTTPException, Request, status
 from jose import jwt, JWTError
 
 SECRET_KEY = os.getenv("SECRET_KEY", "")
+if not SECRET_KEY:
+    raise ValueError("SECRET_KEY is not set")
 ALGORITHM = os.getenv("ALGORITHM", "HS256")
 
 

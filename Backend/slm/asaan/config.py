@@ -7,7 +7,7 @@ class Config:
     EMBEDDING_BASE_URL    = os.getenv("EMBEDDING_BASE_URL", os.getenv("OLLAMA_BASE_URL", "http://172.17.0.1:11434"))
     EMBEDDING_TEMPERATURE = float(os.getenv("EMBEDDING_TEMPERATURE", "0"))
 
-    GENERATIVE_MODEL       = os.getenv("GENERATIVE_MODEL", os.getenv("ASAAN_MODEL", "asaan-slm-model:latest"))
+    GENERATIVE_MODEL       = os.getenv("GENERATIVE_MODEL", os.getenv("ASAAN_MODEL", "asaan:latest"))
     GENERATIVE_BASE_URL    = os.getenv("GENERATIVE_BASE_URL", os.getenv("OLLAMA_BASE_URL", "http://172.17.0.1:11434"))
     GENERATIVE_TEMPERATURE = float(os.getenv("GENERATIVE_TEMPERATURE", "0.18"))
 

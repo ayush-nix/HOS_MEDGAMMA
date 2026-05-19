@@ -37,6 +37,7 @@ celery_app.conf.beat_schedule = {
     "delete-old-slm-chats-daily": {
         "task": "tasks.delete_old_slm_chats",
         "schedule": crontab(hour=4, minute=0),  # Run daily at 4 AM IST
+    },
     "delete-old-notifications-daily": {
         "task": "tasks.delete_old_notifications",
         "schedule": crontab(hour=1, minute=0),  # Run daily at 1 AM

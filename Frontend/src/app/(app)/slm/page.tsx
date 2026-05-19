@@ -35,7 +35,7 @@ const SLM_CARDS: SLMCard[] = [
     title: 'Military Law',
     description: 'Provides guidance on military legal frameworks including Army Act, rules, procedures, and disciplinary matters.',
     icon: ShieldCheck,
-    enabled: false,
+    enabled: true,
   },
   {
     type: 'asaan',

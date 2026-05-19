@@ -20,7 +20,7 @@ const SLM_META: Record<SLMType, { label: string; description: string; enabled: b
   militarylaw: {
     label: 'Military Law SLM',
     description: 'Provides guidance on military legal frameworks including Army Act, rules, procedures, and disciplinary matters.',
-    enabled: false,
+    enabled: true,
   },
   asaan: {
     label: 'Asaan SLM',

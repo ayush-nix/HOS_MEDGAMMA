@@ -718,22 +718,10 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ className }) => {
                     <p className="text-sm text-foreground">
                       This is a{' '}
                       <span className="font-semibold">generalised chatbot</span>. For domain-specific
-                      knowledge, please use our <span className="font-semibold">SLMs</span> or{' '}
+                      knowledge, please use our 
                       <span className="font-semibold">MILBots</span>.
                     </p>
-                    <div className="mt-4 flex flex-wrap items-center gap-3">
-                      <Link href="/slm" className="inline-flex">
-                        <Button
-                          type="button"
-                          className="h-9 rounded-full bg-army-forest px-4 text-xs font-semibold text-white hover:bg-army-forest/90"
-                        >
-                          <Cpu size={14} className="mr-2" />
-                          SLMs
-                          <span className="ml-2 rounded-full bg-white/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider">
-                            New
-                          </span>
-                        </Button>
-                      </Link>
+                    <div className="mt-4 flex justify-center items-center gap-3">
                       <Link href="/sop-compendium" className="inline-flex">
                         <Button
                           type="button"

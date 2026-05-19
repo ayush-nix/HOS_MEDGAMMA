@@ -56,7 +56,12 @@ const DEFAULT_SUGGESTIONS: Record<SLMType, string[]> = {
     'Summarise the DPP 2020 procurement categories',
   ],
   staffcollege: ['Coming soon'],
-  militarylaw: ['Coming soon'],
+  militarylaw: [
+    'What is an army order?',
+    'When was army law created?',
+    'What should be done if an officer is found intoxicated during duty?',
+    'What is court of enquiry?',
+  ],
   asaan: [
     'What is the name of fund created for Agniveers under Agneepath scheme?',
     'What is the interest rate applicable to Agniveer corpus fund?',
