@@ -314,8 +314,16 @@ services:
     image: redis:latest
     container_name: redis
     restart: always
+    command:
+      - redis-server
+      - --appendonly
+      - "yes"
+      - --appendfsync
+      - everysec
     expose:
       - "6379"
+    volumes:
+      - redis_data:/data
     networks:
       - ai-network
 
@@ -513,3 +521,4 @@ volumes:
     external: true
   voice-storage:
   output-storage:
+  redis_data:

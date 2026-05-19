@@ -48,4 +48,11 @@ celery_app.conf.task_routes = {
     "tasks.*": {"queue": "celery"}
 }
 
+celery_app.conf.update(
+    task_acks_late=True,
+    worker_prefetch_multiplier=1,
+    task_reject_on_worker_lost=True,
+    task_track_started=True,
+)
+
 from . import tasks
