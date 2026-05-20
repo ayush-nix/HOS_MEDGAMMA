@@ -23,6 +23,7 @@ import {
 } from '@/lib/constants';
 import { sessionLoggedOut } from '@/lib/utils';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { validateUploadLimit } from '@/lib/utilityHelpers';
 
 interface AIaaSRequest {
     id: number;
@@ -38,6 +39,8 @@ interface DomainFile {
 }
 
 export default function AIaaSChatbot() {
+    const MAX_FILE_BYTES = 25 * 1024 * 1024;
+    const ALLOWED_FILE_EXTENSIONS = ['.pdf', '.txt', '.docx', '.doc', '.pptx', '.ppt'];
     const searchParams = useSearchParams();
     const requestId = searchParams.get('requestId');
     const router = useRouter();
@@ -87,11 +90,33 @@ export default function AIaaSChatbot() {
 
     const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
         if (!e.target.files || !request?.milbot_domain_name) return;
+        const selectedFiles = Array.from(e.target.files);
+        const validFiles: File[] = [];
+        const errors: string[] = [];
+
+        selectedFiles.forEach((file) => {
+            const validation = validateUploadLimit(file, MAX_FILE_BYTES, ALLOWED_FILE_EXTENSIONS);
+            if (!validation.valid) {
+                errors.push(validation.error || 'File upload not allowed.');
+                return;
+            }
+            validFiles.push(file);
+        });
+
+        if (errors.length > 0) {
+            toast({
+                title: 'File upload not allowed',
+                description: errors[0],
+                variant: 'destructive',
+            });
+            e.target.value = '';
+        }
+
+        if (validFiles.length === 0) return;
+
         const formData = new FormData();
         formData.append('domain', request.milbot_domain_name);
-        for (let i = 0; i < e.target.files.length; i++) {
-            formData.append('files', e.target.files[i]);
-        }
+        validFiles.forEach((file) => formData.append('files', file));
         try {
             setUploading(true);
             await axios.post(addFileToMILBot, formData, {
@@ -222,14 +247,22 @@ export default function AIaaSChatbot() {
                                 <CardTitle className="text-lg text-army-forest flex items-center gap-2">
                                     <FileText size={18} /> Files
                                 </CardTitle>
-                                <label className="cursor-pointer">
-                                    <input type="file" multiple className="hidden" onChange={handleFileUpload} disabled={uploading} />
+                                <label className="cursor-pointer text-right">
+                                    <input
+                                        type="file"
+                                        multiple
+                                        accept=".pdf,.txt,.docx,.doc,.pptx,.ppt"
+                                        className="hidden"
+                                        onChange={handleFileUpload}
+                                        disabled={uploading}
+                                    />
                                     <Button asChild disabled={uploading} className="bg-army-olive text-white hover:bg-army-forest">
                                         <span>
                                             {uploading ? <Loader2 className="animate-spin mr-2" size={14} /> : <Upload size={14} className="mr-2" />}
                                             Upload Files
                                         </span>
                                     </Button>
+                                    <p className="mt-1 text-xs text-gray-500">Max 25MB per file</p>
                                 </label>
                             </div>
                         </CardHeader>

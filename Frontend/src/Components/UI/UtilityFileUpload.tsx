@@ -30,6 +30,7 @@ const UtilityFileUpload: React.FC<UtilityFileUploadProps> = ({
     const file = event.target.files?.[0];
     if (file) {
       onFileSelect(file);
+      event.target.value = '';
     }
   };
 
@@ -48,6 +49,7 @@ const UtilityFileUpload: React.FC<UtilityFileUploadProps> = ({
       <div className="space-y-2">
         <h3 className="text-lg font-medium">{title}</h3>
         <p className="text-sm text-muted-foreground">{description}</p>
+        <p className="text-xs text-muted-foreground">Max file size: 50MB</p>
       </div>
       <div className="space-y-4">
         <Input

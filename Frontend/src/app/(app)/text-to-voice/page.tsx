@@ -7,8 +7,14 @@ import { Headphones, Download, Upload, X } from 'lucide-react';
 import axios from 'axios';
 import { textToVoice, textToVoiceFile } from '@/lib/constants';
 import ProcessingOverlay from '@/Components/UI/ProcessingOverlay';
+import { clampTextInput, validateUploadLimit } from '@/lib/utilityHelpers';
+import { toast } from '@/Hooks/useToast';
 
 const TextToVoice = () => {
+  const MAX_TEXT_CHARS = 5000;
+  const MAX_FILE_BYTES = 10 * 1024 * 1024;
+  const AUDIO_EXTENSIONS = ['.wav', '.mp3', '.m4a', '.ogg', '.mpeg'];
+  const TEXT_FILE_EXTENSIONS = ['.txt', '.pdf', '.csv', '.doc', '.docx'];
   const [text, setText] = useState('');
   const [voice, setVoice] = useState('indian_female');
   const [voiceOption, setVoiceOption] = useState<'preset' | 'custom'>('preset');
@@ -25,16 +31,14 @@ const TextToVoice = () => {
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
-      // Validate file type (audio files only)
-      const validTypes = ['audio/wav', 'audio/mp3', 'audio/mpeg', 'audio/m4a', 'audio/ogg'];
-      if (!validTypes.includes(file.type)) {
-        alert('Please upload a valid audio file (WAV, MP3, M4A, or OGG)');
-        return;
-      }
-
-      // Validate file size (max 10MB)
-      if (file.size > 10 * 1024 * 1024) {
-        alert('File size must be less than 10MB');
+      const validation = validateUploadLimit(file, MAX_FILE_BYTES, AUDIO_EXTENSIONS);
+      if (!validation.valid) {
+        toast({
+          title: 'File upload not allowed',
+          description: validation.error || 'File upload not allowed.',
+          variant: 'destructive',
+        });
+        if (e.target) e.target.value = '';
         return;
       }
 
@@ -44,21 +48,20 @@ const TextToVoice = () => {
 
   const removeVoiceFile = () => {
     setVoiceFile(null);
+    if (inputRef.current) inputRef.current.value = '';
   };
 
   const handleTextFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
-      // Validate file type (text/PDF files only)
-      const validTypes = ['text/plain', 'application/pdf', 'text/csv', 'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'];
-      if (!validTypes.includes(file.type)) {
-        alert('Please upload a valid text file (TXT, PDF, CSV, DOC, or DOCX)');
-        return;
-      }
-
-      // Validate file size (max 10MB)
-      if (file.size > 10 * 1024 * 1024) {
-        alert('File size must be less than 10MB');
+      const validation = validateUploadLimit(file, MAX_FILE_BYTES, TEXT_FILE_EXTENSIONS);
+      if (!validation.valid) {
+        toast({
+          title: 'File upload not allowed',
+          description: validation.error || 'File upload not allowed.',
+          variant: 'destructive',
+        });
+        if (e.target) e.target.value = '';
         return;
       }
 
@@ -68,6 +71,7 @@ const TextToVoice = () => {
 
   const removeTextFile = () => {
     setTextFile(null);
+    if (textFileInputRef.current) textFileInputRef.current.value = '';
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -76,17 +80,29 @@ const TextToVoice = () => {
 
     // Validate input based on method
     if (inputMethod === 'text' && !text) {
-      alert('Please enter text to convert');
+      toast({
+        title: 'Text required',
+        description: 'Please enter text to convert.',
+        variant: 'destructive',
+      });
       return;
     }
     if (inputMethod === 'file' && !textFile) {
-      alert('Please upload a text file');
+      toast({
+        title: 'Text file required',
+        description: 'Please upload a text file.',
+        variant: 'destructive',
+      });
       return;
     }
 
     // Validate based on voice option
     if (voiceOption === 'custom' && !voiceFile) {
-      alert('Please upload a voice sample or switch to preset voices');
+      toast({
+        title: 'Voice sample required',
+        description: 'Please upload a voice sample or switch to preset voices.',
+        variant: 'destructive',
+      });
       return;
     }
 
@@ -168,9 +184,13 @@ const TextToVoice = () => {
                     className="w-full h-[30dvh] max-h-[30dvh] overflow-y-auto custom-scrollbar p-4 border border-input bg-background dark:bg-army-forest/20 text-foreground rounded-lg focus:ring-2 focus:ring-army-olive focus:border-army-olive placeholder:text-muted-foreground"
                     placeholder="Enter the text you want to convert to speech..."
                     value={text}
-                    onChange={(e) => setText(e.target.value)}
+                    onChange={(e) => setText(clampTextInput(e.target.value, MAX_TEXT_CHARS))}
+                    maxLength={MAX_TEXT_CHARS}
                     required={inputMethod === 'text'}
                   />
+                  <p className="text-xs text-muted-foreground text-right mt-1">
+                    {text.length}/{MAX_TEXT_CHARS}
+                  </p>
                 </div>
               ) : (
                 <div>
@@ -311,7 +331,7 @@ const TextToVoice = () => {
             <div className="flex justify-between items-center">
               <div className="text-sm text-muted-foreground">
                 {inputMethod === 'text' 
-                  ? `Character count: ${text.length}` 
+                  ? `Character count: ${text.length}/${MAX_TEXT_CHARS}` 
                   : textFile 
                     ? `File: ${textFile.name}` 
                     : 'No file selected'

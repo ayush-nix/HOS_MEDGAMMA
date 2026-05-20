@@ -14,6 +14,7 @@ import ChatLoader from '@/Components/UI/ChatLoader';
 import { toast } from '@/Hooks/useToast';
 import { cn, sessionLoggedOut } from '@/lib/utils';
 import { useRouter } from 'next/navigation';
+import { clampTextInput } from '@/lib/utilityHelpers';
 import {
   slmHistory,
   slmNewChat,
@@ -72,6 +73,8 @@ const DEFAULT_SUGGESTIONS: Record<SLMType, string[]> = {
 
 const formatTime = (date: Date) =>
   date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+const SLM_INPUT_MAX_CHARS = 3000;
 
 interface MessageBubbleProps {
   message: SLMMessage;
@@ -625,16 +628,22 @@ const SLMChat: React.FC<SLMChatProps> = ({
                 onSubmit={handleSubmit}
                 className="max-w-4xl mx-auto p-4 flex items-end gap-2"
               >
-                <Textarea
-                  ref={textareaRef}
-                  value={input}
-                  onChange={(e) => setInput(e.target.value)}
-                  onKeyDown={handleKeyDown}
-                  placeholder={`Ask ${slmLabel}...`}
-                  rows={1}
-                  disabled={isCurrentBusy}
-                  className="flex-1 min-h-[48px] max-h-40 resize-none rounded-xl border-2 focus-visible:border-army-olive/60 shadow-sm"
-                />
+                <div className="flex-1">
+                  <Textarea
+                    ref={textareaRef}
+                    value={input}
+                    onChange={(e) => setInput(clampTextInput(e.target.value, SLM_INPUT_MAX_CHARS))}
+                    onKeyDown={handleKeyDown}
+                    placeholder={`Ask ${slmLabel}...`}
+                    rows={1}
+                    maxLength={SLM_INPUT_MAX_CHARS}
+                    disabled={isCurrentBusy}
+                    className="min-h-[48px] max-h-40 resize-none rounded-xl border-2 focus-visible:border-army-olive/60 shadow-sm"
+                  />
+                  <p className="mt-1 text-right text-xs text-muted-foreground">
+                    {input.length}/{SLM_INPUT_MAX_CHARS}
+                  </p>
+                </div>
                 <Button
                   type="submit"
                   disabled={isCurrentBusy || !input.trim()}

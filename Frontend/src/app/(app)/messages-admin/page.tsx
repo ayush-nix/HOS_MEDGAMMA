@@ -19,6 +19,7 @@ import { useToast } from "@/Hooks/useToast";
 import { sessionLoggedOut } from "@/lib/utils";
 import { messagesEndpoint } from "@/lib/constants";
 import { useUserStore } from "@/lib/stores/userStore";
+import { clampTextInput } from "@/lib/utilityHelpers";
 
 type Message = {
   id: string;
@@ -32,6 +33,7 @@ type FormState = {
 const emptyForm: FormState = { text: "" };
 
 const MessagesAdminPage = () => {
+  const MAX_MESSAGE_CHARS = 2000;
   const router = useRouter();
   const { role } = useUserStore();
   const { toast } = useToast();
@@ -214,8 +216,17 @@ const MessagesAdminPage = () => {
               <Input
                 placeholder="Enter message text"
                 value={createForm.text}
-                onChange={(e) => setCreateForm((prev) => ({ ...prev, text: e.target.value }))}
+                onChange={(e) =>
+                  setCreateForm((prev) => ({
+                    ...prev,
+                    text: clampTextInput(e.target.value, MAX_MESSAGE_CHARS),
+                  }))
+                }
+                maxLength={MAX_MESSAGE_CHARS}
               />
+              <p className="text-xs text-muted-foreground text-right">
+                {createForm.text.length}/{MAX_MESSAGE_CHARS}
+              </p>
             </div>
             <div className="flex justify-end">
               <Button onClick={handleCreate} disabled={isCreating}>
@@ -335,12 +346,21 @@ const MessagesAdminPage = () => {
                         Message Text
                       </label>
                       {isEditing ? (
-                        <Input
-                          value={editForm.text}
-                          onChange={(e) =>
-                            setEditForm((prev) => ({ ...prev, text: e.target.value }))
-                          }
-                        />
+                        <>
+                          <Input
+                            value={editForm.text}
+                            onChange={(e) =>
+                              setEditForm((prev) => ({
+                                ...prev,
+                                text: clampTextInput(e.target.value, MAX_MESSAGE_CHARS),
+                              }))
+                            }
+                            maxLength={MAX_MESSAGE_CHARS}
+                          />
+                          <p className="text-xs text-muted-foreground text-right">
+                            {editForm.text.length}/{MAX_MESSAGE_CHARS}
+                          </p>
+                        </>
                       ) : (
                         <p className="text-base text-army-olive dark:text-black">{message.text}</p>
                       )}

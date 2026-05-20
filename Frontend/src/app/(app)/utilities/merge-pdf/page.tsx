@@ -167,6 +167,7 @@ const MergePdf = () => {
       setError(null);
       setMergedFileUrl(null);
       setPdfError(null);
+      event.target.value = '';
     }
   };
 
@@ -350,6 +351,7 @@ const MergePdf = () => {
                 <p className="text-sm text-muted-foreground">
                   Select multiple PDF files to merge into one
                 </p>
+                <p className="text-xs text-muted-foreground">Max file size: 50MB per file</p>
               </div>
               <div className="space-y-4">
                 <Input

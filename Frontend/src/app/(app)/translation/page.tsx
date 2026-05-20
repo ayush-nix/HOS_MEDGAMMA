@@ -13,6 +13,8 @@ import {
 } from "lucide-react";
 import { mltFile, mltText } from "@/lib/constants";
 import ProcessingOverlay from "@/Components/UI/ProcessingOverlay";
+import { clampTextInput, validateUploadLimit } from "@/lib/utilityHelpers";
+import { toast } from "@/Hooks/useToast";
 
 const languageOptions = [
   { code: "English", name: "English", flag: "🇺🇸" },
@@ -30,6 +32,21 @@ const languageOptions = [
 ];
 
 const Translation = () => {
+  const MAX_TEXT_CHARS = 6000;
+  const MAX_FILE_BYTES = 30 * 1024 * 1024;
+  const FILE_EXTENSIONS = [
+    ".txt",
+    ".pdf",
+    ".doc",
+    ".docx",
+    ".csv",
+    ".xls",
+    ".xlsx",
+    ".jpg",
+    ".jpeg",
+    ".png",
+    ".tiff",
+  ];
   const [targetLanguage, setTargetLanguage] = useState("English");
   const [sourceText, setSourceText] = useState("");
   const [translatedText, setTranslatedText] = useState("");
@@ -150,6 +167,18 @@ const Translation = () => {
 
   const uploadDocument = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const selectedFile = e.target.files?.[0] || null;
+    if (selectedFile) {
+      const validation = validateUploadLimit(selectedFile, MAX_FILE_BYTES, FILE_EXTENSIONS);
+      if (!validation.valid) {
+        toast({
+          title: "File upload not allowed",
+          description: validation.error || "File upload not allowed.",
+          variant: "destructive",
+        });
+        if (e.target) e.target.value = "";
+        return;
+      }
+    }
     setFile(selectedFile);
 
     if (selectedFile) {
@@ -299,15 +328,16 @@ const Translation = () => {
                   </span>
                 </label>
                 <div className="text-xs text-muted-foreground">
-                  {sourceText.length} characters
+                  {sourceText.length}/{MAX_TEXT_CHARS}
                 </div>
               </div>
               <textarea
                 className="w-full p-4 h-[55dvh] max-h-[55dvh] overflow-y-auto border border-input bg-background dark:bg-army-forest/20 text-foreground rounded-lg focus:ring-2 focus:ring-army-olive focus:border-army-olive placeholder:text-muted-foreground"
                 placeholder="Enter text to translate..."
                 value={sourceText}
-                onChange={(e) => setSourceText(e.target.value)}
+                onChange={(e) => setSourceText(clampTextInput(e.target.value, MAX_TEXT_CHARS))}
                 readOnly={!!file}
+                maxLength={MAX_TEXT_CHARS}
               ></textarea>
               <input
                 type="file"
@@ -328,6 +358,7 @@ const Translation = () => {
                   >
                     <Upload size={14} className="mr-1" /> Upload Document
                   </Button>
+                  <span className="text-xs text-muted-foreground">Max 30MB</span>
                   {file && (
                     <div className="bg-secondary/50 p-2 rounded text-xs flex items-center gap-2">
                       <span className="max-w-[200px] truncate">

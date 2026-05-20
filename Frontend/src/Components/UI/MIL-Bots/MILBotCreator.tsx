@@ -27,6 +27,7 @@ import {
 } from "@/lib/constants";
 import { useRouter } from "next/navigation";
 import { sessionLoggedOut } from "@/lib/utils";
+import { clampTextInput, validateUploadLimit } from "@/lib/utilityHelpers";
 
 interface UploadedFile {
   id: string;
@@ -54,6 +55,15 @@ const MILBotCreator: React.FC<MILBotCreatorProps> = ({
   onCancel,
   onSaved,
 }) => {
+  const MAX_CATEGORY_CHARS = 60;
+  const MAX_BOT_NAME_CHARS = 60;
+  const MAX_DESCRIPTION_CHARS = 300;
+  const MAX_CUSTOM_PROMPT_CHARS = 1000;
+  const MAX_WELCOME_PROMPT_CHARS = 500;
+  const MAX_SEARCH_CHARS = 128;
+  const MAX_COMBINED_UPLOAD_BYTES = 1024 * 1024 * 1024;
+  const DUPLICATE_TOAST_LIMIT = 3;
+  const ALLOWED_DOCUMENT_EXTENSIONS = [".pdf", ".doc", ".docx", ".txt", ".pptx", ".ppt"];
   const { toast } = useToast();
   const router = useRouter();
   const [categoryName, setCategoryName] = useState("");
@@ -77,6 +87,7 @@ const MILBotCreator: React.FC<MILBotCreatorProps> = ({
   const [initialIsPrivate, setInitialIsPrivate] = useState(false);
   const [initialWhitelistedUsers, setInitialWhitelistedUsers] = useState<string[]>([]);
   const [isSaving, setIsSaving] = useState(false);
+  const [duplicateFileModalNames, setDuplicateFileModalNames] = useState<string[]>([]);
 
   // Filter users based on search query
   const filteredUsers = useMemo(() => {
@@ -218,7 +229,74 @@ const MILBotCreator: React.FC<MILBotCreatorProps> = ({
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || []);
-    const newFiles: UploadedFile[] = files.map((file) => ({
+    if (!files.length) return;
+
+    const existingFileNames = new Set(
+      uploadedFiles.map((file) => file.name.trim().toLowerCase())
+    );
+    const duplicateFileNames: string[] = [];
+    const filesToAdd: File[] = [];
+
+    files.forEach((file) => {
+      const normalizedName = file.name.trim().toLowerCase();
+      if (existingFileNames.has(normalizedName)) {
+        duplicateFileNames.push(file.name);
+        return;
+      }
+      existingFileNames.add(normalizedName);
+      filesToAdd.push(file);
+    });
+
+    if (duplicateFileNames.length > 0) {
+      if (duplicateFileNames.length > DUPLICATE_TOAST_LIMIT) {
+        setDuplicateFileModalNames(duplicateFileNames);
+      } else {
+        toast({
+          title: "Duplicate files skipped",
+          description: `${duplicateFileNames.join(", ")} ${duplicateFileNames.length === 1 ? "is" : "are"} already uploaded.`,
+          variant: "destructive",
+        });
+      }
+    }
+
+    if (!filesToAdd.length) {
+      e.target.value = "";
+      return;
+    }
+
+    const currentTotalBytes = uploadedFiles.reduce((sum, file) => sum + file.size, 0);
+    const incomingTotalBytes = filesToAdd.reduce((sum, file) => sum + file.size, 0);
+
+    if (currentTotalBytes + incomingTotalBytes > MAX_COMBINED_UPLOAD_BYTES) {
+      toast({
+        title: "Upload limit exceeded",
+        description: `Combined document upload limit is ${formatFileSize(MAX_COMBINED_UPLOAD_BYTES)}.`,
+        variant: "destructive",
+      });
+      e.target.value = "";
+      return;
+    }
+
+    const validFiles: File[] = [];
+    for (const file of filesToAdd) {
+      const validation = validateUploadLimit(
+        file,
+        MAX_COMBINED_UPLOAD_BYTES,
+        ALLOWED_DOCUMENT_EXTENSIONS
+      );
+      if (!validation.valid) {
+        toast({
+          title: "Invalid file",
+          description: validation.error || "File upload not allowed.",
+          variant: "destructive",
+        });
+        e.target.value = "";
+        return;
+      }
+      validFiles.push(file);
+    }
+
+    const newFiles: UploadedFile[] = validFiles.map((file) => ({
       id: Date.now().toString() + Math.random().toString(36).substr(2, 9),
       name: file.name,
       size: file.size,
@@ -229,8 +307,9 @@ const MILBotCreator: React.FC<MILBotCreatorProps> = ({
     setUploadedFiles((prev) => [...prev, ...newFiles]);
     toast({
       title: "Files uploaded",
-      description: `${files.length} file(s) added successfully`,
+      description: `${validFiles.length} file(s) added successfully`,
     });
+    e.target.value = "";
   };
 
   const removeFile = (fileId: string) => {
@@ -408,6 +487,8 @@ const MILBotCreator: React.FC<MILBotCreatorProps> = ({
     return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + " " + sizes[i];
   };
 
+  const uploadedTotalBytes = uploadedFiles.reduce((sum, file) => sum + file.size, 0);
+
   const toggleSubadmin = (userId: string) => {
     if (selectedSubadmins.includes(userId)) {
       setSelectedSubadmins(selectedSubadmins.filter((id) => id !== userId));
@@ -426,6 +507,53 @@ const MILBotCreator: React.FC<MILBotCreatorProps> = ({
 
   return (
     <div className="h-max flex flex-col space-y-4">
+      {duplicateFileModalNames.length > 0 && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <button
+            type="button"
+            className="absolute inset-0 bg-black/50"
+            aria-label="Close duplicate files popup"
+            onClick={() => setDuplicateFileModalNames([])}
+          />
+          <div className="relative z-10 w-full max-w-lg overflow-hidden rounded-lg border border-destructive/40 bg-background shadow-xl">
+            <div className="flex items-start justify-between gap-4 border-b border-destructive/20 bg-destructive/10 p-4">
+              <div>
+                <h3 className="text-lg font-semibold text-destructive">Duplicate files skipped</h3>
+                <p className="mt-1 text-sm text-destructive/80">
+                  {duplicateFileModalNames.length} files were already uploaded. New files will continue to be added.
+                </p>
+              </div>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="h-8 w-8 p-0"
+                onClick={() => setDuplicateFileModalNames([])}
+              >
+                <X className="h-4 w-4" />
+              </Button>
+            </div>
+            <div className="max-h-72 overflow-y-auto p-4">
+              <ul className="space-y-2">
+                {duplicateFileModalNames.map((name, index) => (
+                  <li
+                    key={`${name}-${index}`}
+                    className="rounded-md border border-destructive/20 bg-destructive/5 px-3 py-2 text-sm break-all"
+                  >
+                    {name}
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <div className="flex justify-end border-t border-destructive/20 p-4">
+              <Button type="button" onClick={() => setDuplicateFileModalNames([])}>
+                OK
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
       <Card className="flex-shrink-0">
         <CardHeader className="pb-3">
           <CardTitle className="text-lg">
@@ -447,7 +575,7 @@ const MILBotCreator: React.FC<MILBotCreatorProps> = ({
                 id="categoryName"
                 options={categoryOptions}
                 value={categoryName}
-                onChange={setCategoryName}
+                onChange={(value) => setCategoryName(clampTextInput(value, MAX_CATEGORY_CHARS))}
                 placeholder={
                   loadingCategories
                     ? "Loading categories..."
@@ -456,6 +584,9 @@ const MILBotCreator: React.FC<MILBotCreatorProps> = ({
                 disabled={loadingCategories}
                 className="h-9"
               />
+              <p className="text-xs text-muted-foreground text-right">
+                {categoryName.length}/{MAX_CATEGORY_CHARS}
+              </p>
               {categoryOptions.length > 0 && (
                 <p className="text-xs text-muted-foreground">
                   {categoryOptions.length} existing categories available
@@ -470,10 +601,14 @@ const MILBotCreator: React.FC<MILBotCreatorProps> = ({
                 id="milBotName"
                 placeholder="e.g., Operations Assistant"
                 value={milBotName}
-                onChange={(e) => setMILBotName(e.target.value)}
+                onChange={(e) => setMILBotName(clampTextInput(e.target.value, MAX_BOT_NAME_CHARS))}
                 className="h-9"
+                maxLength={MAX_BOT_NAME_CHARS}
                 disabled={loadingBotData}
               />
+              <p className="text-xs text-muted-foreground text-right">
+                {milBotName.length}/{MAX_BOT_NAME_CHARS}
+              </p>
             </div>
           </div>
 
@@ -529,8 +664,11 @@ const MILBotCreator: React.FC<MILBotCreatorProps> = ({
                       <Input
                         placeholder="Search users to whitelist..."
                         value={whitelistSearchQuery}
-                        onChange={(e) => setWhitelistSearchQuery(e.target.value)}
+                        onChange={(e) =>
+                          setWhitelistSearchQuery(clampTextInput(e.target.value, MAX_SEARCH_CHARS))
+                        }
                         className="pl-9 h-9"
+                        maxLength={MAX_SEARCH_CHARS}
                       />
                       {whitelistSearchQuery && (
                         <Button
@@ -617,11 +755,15 @@ const MILBotCreator: React.FC<MILBotCreatorProps> = ({
               id="description"
               placeholder="Describe what this MIL bot helps with..."
               value={description}
-              onChange={(e) => setDescription(e.target.value)}
+              onChange={(e) => setDescription(clampTextInput(e.target.value, MAX_DESCRIPTION_CHARS))}
               rows={2}
               className="resize-none"
+              maxLength={MAX_DESCRIPTION_CHARS}
               disabled={loadingBotData}
             />
+            <p className="text-xs text-muted-foreground text-right">
+              {description.length}/{MAX_DESCRIPTION_CHARS}
+            </p>
           </div>
 
           <div className="space-y-1.5">
@@ -632,11 +774,15 @@ const MILBotCreator: React.FC<MILBotCreatorProps> = ({
               id="prompt"
               placeholder="Command what this MIL bot is supposed to do..."
               value={customPrompt}
-              onChange={(e) => setCustomPrompt(e.target.value)}
+              onChange={(e) => setCustomPrompt(clampTextInput(e.target.value, MAX_CUSTOM_PROMPT_CHARS))}
               rows={2}
               className="resize-none"
+              maxLength={MAX_CUSTOM_PROMPT_CHARS}
               disabled={loadingBotData}
             />
+            <p className="text-xs text-muted-foreground text-right">
+              {customPrompt.length}/{MAX_CUSTOM_PROMPT_CHARS}
+            </p>
           </div>
 
           <div className="space-y-1.5">
@@ -647,12 +793,16 @@ const MILBotCreator: React.FC<MILBotCreatorProps> = ({
               id="welcomePrompt"
               placeholder='What should the bot say when asked "give me the synopsis"?'
               value={welcomePrompt}
-              onChange={(e) => setWelcomePrompt(e.target.value)}
+              onChange={(e) => setWelcomePrompt(clampTextInput(e.target.value, MAX_WELCOME_PROMPT_CHARS))}
               rows={2}
               className="resize-none"
+              maxLength={MAX_WELCOME_PROMPT_CHARS}
               required
               disabled={loadingBotData}
             />
+            <p className="text-xs text-muted-foreground text-right">
+              {welcomePrompt.length}/{MAX_WELCOME_PROMPT_CHARS}
+            </p>
           </div>
 
           {!isEditing && (
@@ -824,6 +974,9 @@ const MILBotCreator: React.FC<MILBotCreatorProps> = ({
             </p>
             <p className="text-xs text-muted-foreground mb-3">
               PDF, DOC, DOCX, TXT, PPTX, PPT 
+            </p>
+            <p className="text-xs text-muted-foreground mb-3">
+              Combined upload limit: {formatFileSize(uploadedTotalBytes)} / {formatFileSize(MAX_COMBINED_UPLOAD_BYTES)}
             </p>
             <input
               type="file"

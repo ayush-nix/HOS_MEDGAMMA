@@ -13,16 +13,19 @@ import {
 } from '@/Components/UI/Selects';
 import { useState, useRef } from 'react';
 import { Paperclip, X } from 'lucide-react';
+import { clampTextInput, validateUploadLimit } from '@/lib/utilityHelpers';
 
 interface FeedbackWidgetProps {
   variant?: 'default' | 'compact';
   className?: string;
 }
 
-export default function FeedbackWidget({ 
+export default function FeedbackWidget({
   variant = 'default',
-  className = '' 
+  className = ''
 }: FeedbackWidgetProps) {
+  const MAX_FEEDBACK_CHARS = 1000;
+  const MAX_FILE_BYTES = 25 * 1024 * 1024;
   const [isOpen, setIsOpen] = useState(false);
   const [feedback, setFeedback] = useState('');
   const [service, setService] = useState('');
@@ -32,7 +35,29 @@ export default function FeedbackWidget({
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files) {
-      setFiles(Array.from(e.target.files));
+      const selectedFiles = Array.from(e.target.files);
+      const validFiles: File[] = [];
+      const rejectedFiles: string[] = [];
+
+      selectedFiles.forEach((file) => {
+        const validation = validateUploadLimit(file, MAX_FILE_BYTES);
+        if (!validation.valid) {
+          rejectedFiles.push(file.name);
+          return;
+        }
+        validFiles.push(file);
+      });
+
+      if (rejectedFiles.length > 0) {
+        toast({
+          title: 'Invalid files skipped',
+          description: `${rejectedFiles.join(', ')} exceed the 25MB upload limit.`,
+          variant: 'destructive',
+        });
+      }
+
+      setFiles(validFiles);
+      e.target.value = '';
     }
   };
 
@@ -164,13 +189,17 @@ export default function FeedbackWidget({
                 <label className="text-sm font-semibold">Feedback</label>
                 <textarea
                   value={feedback}
-                  onChange={(e) => setFeedback(e.target.value)}
+                  onChange={(e) => setFeedback(clampTextInput(e.target.value, MAX_FEEDBACK_CHARS))}
+                  maxLength={MAX_FEEDBACK_CHARS}
                   placeholder="Type your feedback here..."
                   rows={4}
                   className="w-full rounded-md border border-input
                              bg-background p-3 text-sm
                              focus:outline-none focus:ring-2 focus:ring-ring"
                 />
+                <p className="mt-1 text-right text-xs text-muted-foreground">
+                  {feedback.length}/{MAX_FEEDBACK_CHARS}
+                </p>
               </div>
 
               {/* File Input */}
@@ -190,7 +219,8 @@ export default function FeedbackWidget({
                   <Paperclip className="w-4 h-4" />
                   <span>Attach files (optional)</span>
                 </label>
-                
+                <p className="mt-1 text-xs text-muted-foreground">Max file size: 25MB per file</p>
+
                 {/* Selected Files */}
                 {files.length > 0 && (
                   <div className="mt-2 flex flex-wrap gap-2">

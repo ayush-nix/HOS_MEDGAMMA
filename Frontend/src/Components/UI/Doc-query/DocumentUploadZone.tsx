@@ -2,7 +2,8 @@ import React, { useRef } from 'react';
 import { Button } from '../Button';
 import { FileText, Upload } from 'lucide-react';
 import { useSidebar } from '@/contexts/SidebarContext';
-import { useToast } from '@/Hooks/useToast';
+import { validateUploadLimit } from '@/lib/utilityHelpers';
+import { toast } from '@/Hooks/useToast';
 
 interface DocumentUploadZoneProps {
   onFileUpload: (files: File[]) => void;
@@ -14,23 +15,21 @@ const DocumentUploadZone: React.FC<DocumentUploadZoneProps> = ({
   disabled = false,
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const { toast } = useToast();
+  const MAX_FILE_BYTES = 25 * 1024 * 1024;
+  const allowedExtensions = ['.pdf', '.txt', '.docx', '.doc', '.pptx', '.ppt'];
 
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (disabled) return;
-
-    const allowedExtensions = ['pdf', 'txt', 'docx', 'doc', 'pptx', 'ppt'];
     const files = e.target.files;
     if (!files || files.length === 0) return;
 
     const file = files[0];
-    const ext = file.name.split('.').pop()?.toLowerCase();
-
-    if (!ext || !allowedExtensions.includes(ext)) {
+    const validation = validateUploadLimit(file, MAX_FILE_BYTES, allowedExtensions);
+    if (!validation.valid) {
       toast({
-        title: 'File type not allowed',
-        description: `Only ${allowedExtensions.join(', ')} files are allowed.`,
+        title: 'File upload not allowed',
+        description: validation.error || 'File upload not allowed.',
         variant: 'destructive',
       });
       if (fileInputRef.current) {
@@ -56,10 +55,18 @@ const DocumentUploadZone: React.FC<DocumentUploadZoneProps> = ({
           description: 'Please drop a single file at a time.',
           variant: 'destructive',
         });
-        onFileUpload([files[0]]);
-      } else {
-        onFileUpload([files[0]]);
       }
+      const file = files[0];
+      const validation = validateUploadLimit(file, MAX_FILE_BYTES, allowedExtensions);
+      if (!validation.valid) {
+        toast({
+          title: 'File upload not allowed',
+          description: validation.error || 'File upload not allowed.',
+          variant: 'destructive',
+        });
+        return;
+      }
+      onFileUpload([file]);
     }
   };
 
@@ -86,6 +93,7 @@ const DocumentUploadZone: React.FC<DocumentUploadZoneProps> = ({
           <h3 className="text-sm font-semibold text-muted-foreground">Add Documents</h3>
           <p className="text-xs text-primary">Drag & drop or click to browse (single file)</p>
           <p className="text-xs text-primary">pdf, txt, docx, doc, pptx, ppt</p>
+          <p className="text-xs text-primary">Max file size: 25MB</p>
         </div>
 
         <Button

@@ -34,6 +34,7 @@ import {
   sanitizeFilename,
   triggerBrowserDownload,
 } from "@/lib/markdownExport";
+import { clampTextInput, validateUploadLimit } from "@/lib/utilityHelpers";
 
 interface SummaryResult {
   summary: string;
@@ -57,6 +58,9 @@ interface SummaryResult {
 }
 
 const DocumentSummarizer = () => {
+  const MAX_FILE_BYTES = 30 * 1024 * 1024;
+  const MAX_PROMPT_CHARS = 1000;
+  const allowedExtensions = [".pdf", ".txt", ".doc", ".docx"];
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
   const [summaryResult, setSummaryResult] = useState<SummaryResult | null>(
@@ -90,14 +94,16 @@ const DocumentSummarizer = () => {
   const handleFileSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (file) {
-      const allowedTypes = [
-        "application/pdf",
-        "text/plain",
-        "application/msword",
-        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-      ];
-      if (!allowedTypes.includes(file.type)) {
-        setError("Please select a PDF, DOC, DOCX, or TXT file.");
+      const validation = validateUploadLimit(file, MAX_FILE_BYTES, allowedExtensions);
+      if (!validation.valid) {
+        const message = validation.error || "File upload not allowed.";
+        toast({
+          title: "File upload not allowed",
+          description: message,
+          variant: "destructive",
+        });
+        setError(message);
+        if (fileInputRef.current) fileInputRef.current.value = "";
         return;
       }
 
@@ -295,6 +301,7 @@ const DocumentSummarizer = () => {
                 <p className="text-sm text-muted-foreground">
                   Support for PDF, DOC, DOCX, and TXT files
                 </p>
+                <p className="text-xs text-muted-foreground">Max file size: 30MB</p>
               </div>
               <div className="space-y-4">
                 <Input
@@ -352,9 +359,13 @@ const DocumentSummarizer = () => {
                     id="prompt"
                     className="text-sm w-full bg-background dark:bg-army-olive/20"
                     value={prompt}
-                    onChange={(e) => setPrompt(e.target.value)}
+                    onChange={(e) => setPrompt(clampTextInput(e.target.value, MAX_PROMPT_CHARS))}
                     placeholder="Enter prompt for the summary"
+                    maxLength={MAX_PROMPT_CHARS}
                   />
+                  <p className="text-xs text-muted-foreground text-right">
+                    {prompt.length}/{MAX_PROMPT_CHARS}
+                  </p>
                 </div>
               </div>
             </div>

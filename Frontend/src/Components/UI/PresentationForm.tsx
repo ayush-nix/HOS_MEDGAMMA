@@ -4,7 +4,8 @@ import { Card } from './Card';
 import { Input } from './Input';
 import { Textarea } from './TextArea';
 import { Sparkles, Upload, X } from 'lucide-react';
-import { useToast } from '@/Hooks/useToast';
+import { clampTextInput, validateUploadLimit } from '@/lib/utilityHelpers';
+import { toast } from '@/Hooks/useToast';
 
 interface Template {
   id: string;
@@ -51,35 +52,43 @@ const PresentationForm: React.FC<PresentationFormProps> = ({
   setFiles,
 }) => {
 
-  const {toast} = useToast()
+  const MAX_TOPIC_CHARS = 120;
+  const MAX_PROMPT_CHARS = 600;
+  const MAX_FILE_BYTES = 25 * 1024 * 1024;
+  const allowedExtensions = ['.pdf', '.txt', '.ppt', '.pptx'];
 
  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const allowedExtensions = ['pdf', 'txt'];
     const selectedFiles = Array.from(e.target.files || []);
     if (!selectedFiles.length) return;
 
     const allowedFiles: File[] = [];
     let hasRejected = false;
+    let firstError: string | null = null;
 
     selectedFiles.forEach((file) => {
-      const ext = file.name.split('.').pop()?.toLowerCase();
-      if (ext && allowedExtensions.includes(ext)) {
-        allowedFiles.push(file);
-      } else {
+      const validation = validateUploadLimit(file, MAX_FILE_BYTES, allowedExtensions);
+      if (!validation.valid) {
         hasRejected = true;
+        if (!firstError) {
+          firstError = validation.error || 'File upload not allowed.';
+        }
+        return;
       }
+      allowedFiles.push(file);
     });
 
     if (hasRejected) {
       toast({
-        title: 'File type not allowed',
-        description: `Only ${allowedExtensions.join(', ')} files are allowed.`,
+        title: 'File upload not allowed',
+        description: firstError || 'File upload not allowed.',
         variant: 'destructive',
       });
+      e.target.value = '';
     }
 
     if (!allowedFiles.length) return;
     setFiles((prev: File[]) => [...prev, ...allowedFiles]);
+    e.target.value = '';
   };
 
 
@@ -110,11 +119,12 @@ const PresentationForm: React.FC<PresentationFormProps> = ({
               className="min-h-[60px] w-full overflow-x-auto"
               placeholder="Please enter the Topic for the presentation"
               value={prompt}
-              onChange={(e) => setPrompt(e.target.value)}
+              onChange={(e) => setPrompt(clampTextInput(e.target.value, MAX_TOPIC_CHARS))}
+              maxLength={MAX_TOPIC_CHARS}
               required
             />
             <p className="text-xs text-muted-foreground mt-1">
-              
+              {prompt.length}/{MAX_TOPIC_CHARS}
             </p>
           </div>
 
@@ -139,6 +149,9 @@ const PresentationForm: React.FC<PresentationFormProps> = ({
                 <span className="text-sm text-muted-foreground">Click to upload files</span>
                 <span className="text-xs text-muted-foreground mt-1">
                   PDF, TXT, PPT files supported
+                </span>
+                <span className="text-xs text-muted-foreground mt-1">
+                  Max file size: 25MB per file
                 </span>
               </label>
             </div>
@@ -219,10 +232,14 @@ const PresentationForm: React.FC<PresentationFormProps> = ({
             <Textarea
               placeholder="Please instruct the AI for any specific requirements or preferences,"
               value={promptPPT}
-              onChange={(e) => setPromptPPT(e.target.value)}
+              onChange={(e) => setPromptPPT(clampTextInput(e.target.value, MAX_PROMPT_CHARS))}
+              maxLength={MAX_PROMPT_CHARS}
               rows={4}
               className="mt-2"
             />
+            <p className="text-xs text-muted-foreground mt-1 text-right">
+              {promptPPT.length}/{MAX_PROMPT_CHARS}
+            </p>
           </div>
 
           <div className="mt-8">

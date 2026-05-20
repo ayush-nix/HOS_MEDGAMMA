@@ -331,6 +331,7 @@ const OrganizePdfPage = () => {
               <p className="max-w-xl text-sm leading-6 text-muted-foreground">
                 Upload one or more PDFs to reorder, remove, and review pages before exporting.
               </p>
+              <p className="text-xs text-muted-foreground">Max file size: 50MB per file</p>
             </div>
             <Button
               size="lg"

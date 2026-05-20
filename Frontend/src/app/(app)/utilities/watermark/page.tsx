@@ -32,7 +32,7 @@ import UtilityFileUpload from '@/Components/UI/UtilityFileUpload';
 import { Document, Page, pdfjs } from 'react-pdf';
 import 'react-pdf/dist/Page/TextLayer.css';
 import 'react-pdf/dist/Page/AnnotationLayer.css';
-import { validateFile } from '@/lib/utilityHelpers';
+import { clampTextInput, validateFile } from '@/lib/utilityHelpers';
 
 pdfjs.GlobalWorkerOptions.workerSrc =
   new URL('pdfjs-dist/build/pdf.worker.min.mjs', import.meta.url).toString();
@@ -50,6 +50,7 @@ interface DragState {
 /* ─────────────────────────── component ─────────────────────────── */
 
 const WatermarkPdf = () => {
+  const MAX_WATERMARK_CHARS = 40;
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [watermarkText, setWatermarkText] = useState('');
   const [isProcessing, setIsProcessing] = useState(false);
@@ -320,11 +321,15 @@ const WatermarkPdf = () => {
                   id="watermarkText"
                   type="text"
                   value={watermarkText}
-                  onChange={(e) => setWatermarkText(e.target.value)}
+                  onChange={(e) => setWatermarkText(clampTextInput(e.target.value, MAX_WATERMARK_CHARS))}
                   placeholder="Enter text (e.g., CONFIDENTIAL)"
                   className="bg-background dark:bg-army-olive/20"
+                  maxLength={MAX_WATERMARK_CHARS}
                 />
               </div>
+              <p className="text-xs text-muted-foreground text-right">
+                {watermarkText.length}/{MAX_WATERMARK_CHARS}
+              </p>
             </div>
 
             {error && (

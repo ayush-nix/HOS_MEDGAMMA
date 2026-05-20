@@ -30,6 +30,7 @@ import {
   chatAdminDeleteDocument,
   chatAdminDownloadDocument,
 } from "@/lib/constants";
+import { validateUploadLimit } from "@/lib/utilityHelpers";
 interface UploadedFile {
   filename: string;
   source?: string;
@@ -37,6 +38,7 @@ interface UploadedFile {
 }
 
 const ChatAdmin = () => {
+  const MAX_FILE_BYTES = 100 * 1024 * 1024;
   const router = useRouter();
   const { role } = useUserStore();
   const { toast } = useToast();
@@ -77,16 +79,26 @@ const ChatAdmin = () => {
   }, [role, router]);
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || []);
-    // Filter only PDF files
-    const pdfFiles = files.filter((file) => file.type === "application/pdf");
-    if (pdfFiles.length !== files.length) {
+    const pdfFiles: File[] = [];
+    const invalidFileNames: string[] = [];
+
+    for (const file of files) {
+      const validation = validateUploadLimit(file, MAX_FILE_BYTES, [".pdf"]);
+      if (!validation.valid) {
+        invalidFileNames.push(file.name);
+        continue;
+      }
+      pdfFiles.push(file);
+    }
+
+    if (invalidFileNames.length > 0) {
       toast({
-        title: "Invalid File Type",
-        description:
-          "Only PDF files are supported. Non-PDF files were filtered out.",
+        title: "Invalid files skipped",
+        description: `${invalidFileNames.join(", ")} ${invalidFileNames.length === 1 ? "is" : "are"} not eligible. Only PDF files up to 100MB are supported.`,
         variant: "destructive",
       });
     }
+
     // Add new files to existing ones, avoiding duplicates
     setSelectedFiles((prev) => {
       const newFiles = [...prev];
@@ -321,6 +333,9 @@ const ChatAdmin = () => {
                     {selectedFiles.length > 0
                       ? `${selectedFiles.length} file(s) selected`
                       : "No files selected"}
+                  </span>
+                  <span className="text-sm text-muted-foreground">
+                    Max file size: 100MB per file
                   </span>
                 </div>
                 {/* Selected Files List */}

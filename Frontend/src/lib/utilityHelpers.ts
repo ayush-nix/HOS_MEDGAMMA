@@ -94,9 +94,18 @@ export const revokeUrl = (url: string | null): null => {
 };
 
 /**
+ * Clamp text input to a maximum length
+ */
+export const clampTextInput = (value: string, maxChars: number): string => {
+  if (maxChars <= 0) return '';
+  if (value.length <= maxChars) return value;
+  return value.slice(0, maxChars);
+};
+
+/**
  * Maximum file size in bytes (50MB)
  */
-export const MAX_FILE_SIZE = 100 * 1024 * 1024; // 100MB in bytes
+export const MAX_FILE_SIZE = 50 * 1024 * 1024; // 50MB in bytes
 
 /**
  * Validate file extension
@@ -137,6 +146,39 @@ export const validateFileSize = (
   return { valid: true };
 };
 
+const normalizeExtensions = (allowedExtensions: string[]): string[] => {
+  return allowedExtensions.map((ext) => {
+    const lowered = ext.trim().toLowerCase();
+    return lowered.startsWith('.') ? lowered : `.${lowered}`;
+  });
+};
+
+/**
+ * Validate file size and extension in one call
+ */
+export const validateUploadLimit = (
+  file: File,
+  maxBytes: number,
+  allowedExtensions?: string[]
+): { valid: boolean; error?: string } => {
+  if (allowedExtensions && allowedExtensions.length > 0) {
+    const extensionCheck = validateFileExtension(
+      file.name,
+      normalizeExtensions(allowedExtensions)
+    );
+    if (!extensionCheck.valid) {
+      return extensionCheck;
+    }
+  }
+
+  const sizeCheck = validateFileSize(file, maxBytes);
+  if (!sizeCheck.valid) {
+    return sizeCheck;
+  }
+
+  return { valid: true };
+};
+
 /**
  * Validate file (extension and size)
  */
@@ -145,15 +187,5 @@ export const validateFile = (
   allowedExtensions: string[],
   maxSize: number = MAX_FILE_SIZE
 ): { valid: boolean; error?: string } => {
-  const extensionCheck = validateFileExtension(file.name, allowedExtensions);
-  if (!extensionCheck.valid) {
-    return extensionCheck;
-  }
-  
-  const sizeCheck = validateFileSize(file, maxSize);
-  if (!sizeCheck.valid) {
-    return sizeCheck;
-  }
-  
-  return { valid: true };
+  return validateUploadLimit(file, maxSize, allowedExtensions);
 };

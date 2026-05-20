@@ -31,6 +31,7 @@ import ModelSelector from './ModelSelector';
 import { toast } from '@/Hooks/useToast';
 import { getChatResponse } from '@/lib/constants';
 import axios from 'axios';
+import { clampTextInput, validateUploadLimit } from '@/lib/utilityHelpers';
 
 interface ChatInterfaceProps {
   className?: string;
@@ -186,41 +187,41 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ className }) => {
     });
   };
 
-  const ALLOWED_TYPES = ['image/png', 'image/jpeg', 'image/jpg', 'image/gif', 'image/webp', 'image/svg+xml', 'image/bmp'];
-  const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10 MB
+  const INPUT_MAX_CHARS = 4000;
+  const ALLOWED_IMAGE_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg', '.bmp'];
+  const MAX_IMAGE_BYTES = 5 * 1024 * 1024; // 5 MB
+  const ACCEPTED_IMAGE_TYPES = ALLOWED_IMAGE_EXTENSIONS.join(',');
 
   const handleImageSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || []);
-    const imageFiles = files.filter(file => ALLOWED_TYPES.includes(file.type));
+    if (!files.length) return;
 
-    if (imageFiles.length === 0) {
+    const validFiles: File[] = [];
+    const errors: string[] = [];
+
+    files.forEach((file) => {
+      const result = validateUploadLimit(file, MAX_IMAGE_BYTES, ALLOWED_IMAGE_EXTENSIONS);
+      if (!result.valid) {
+        errors.push(result.error || 'Invalid file');
+        return;
+      }
+      validFiles.push(file);
+    });
+
+    if (errors.length > 0) {
       toast({
-        title: 'Invalid file type',
-        description: 'Only PNG, JPEG, GIF, WebP, SVG and BMP images are allowed.',
+        title: 'File upload not allowed',
+        description: errors[0],
         variant: 'destructive',
       });
+    }
+
+    if (validFiles.length === 0) {
+      if (fileInputRef.current) {
+        fileInputRef.current.value = '';
+      }
       return;
     }
-
-    if (imageFiles.length < files.length) {
-      toast({
-        title: 'Some files skipped',
-        description: 'Only image files (PNG, JPEG, GIF, WebP, SVG, BMP) are accepted.',
-      });
-    }
-
-    const oversized = imageFiles.filter(f => f.size > MAX_FILE_SIZE);
-    if (oversized.length > 0) {
-      toast({
-        title: 'File too large',
-        description: `${oversized.map(f => f.name).join(', ')} exceed${oversized.length === 1 ? 's' : ''} the 10 MB limit. Please compress or resize.`,
-        variant: 'destructive',
-      });
-      const valid = imageFiles.filter(f => f.size <= MAX_FILE_SIZE);
-      if (valid.length === 0) return;
-    }
-
-    const validFiles = imageFiles.filter(f => f.size <= MAX_FILE_SIZE);
 
     if (selectedImages.length + validFiles.length > 5) {
       toast({
@@ -228,6 +229,9 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ className }) => {
         description: 'Maximum 5 images per message.',
         variant: 'destructive',
       });
+      if (fileInputRef.current) {
+        fileInputRef.current.value = '';
+      }
       return;
     }
 
@@ -795,7 +799,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ className }) => {
                           <div className="space-y-2">
                             <Textarea
                               value={editingValue}
-                              onChange={(e) => setEditingValue(e.target.value)}
+                              onChange={(e) => setEditingValue(clampTextInput(e.target.value, INPUT_MAX_CHARS))}
                               onKeyDown={(e) => {
                                 if (e.key === 'Enter' && !e.shiftKey) {
                                   e.preventDefault();
@@ -807,9 +811,13 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ className }) => {
                                 }
                               }}
                               className="min-h-16 w-full resize-none rounded-lg border border-white/30 bg-white/10 text-sm text-white placeholder:text-white/60 focus:border-white/60"
+                              maxLength={INPUT_MAX_CHARS}
                               rows={3}
                               autoFocus
                             />
+                            <p className="text-right text-xs text-white/70">
+                              {editingValue.length}/{INPUT_MAX_CHARS}
+                            </p>
                             <div className="flex items-center justify-end gap-2">
                               <Button
                                 type="button"
@@ -951,7 +959,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ className }) => {
               <input
                 type="file"
                 ref={fileInputRef}
-                accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml,image/bmp"
+                accept={ACCEPTED_IMAGE_TYPES}
                 multiple
                 className="hidden"
                 onChange={handleImageSelect}
@@ -979,7 +987,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ className }) => {
               <Textarea
                 ref={textareaRef}
                 value={input}
-                onChange={(e) => setInput(e.target.value)}
+                onChange={(e) => setInput(clampTextInput(e.target.value, INPUT_MAX_CHARS))}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' && !e.shiftKey) {
                     e.preventDefault();
@@ -994,6 +1002,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ className }) => {
                     : `Please type your query ...`
                 }
                 disabled={currentSessionLoading || !canChat || isUploading}
+                maxLength={INPUT_MAX_CHARS}
                 rows={1}
                 className="min-h-10 max-h-40 flex-1 resize-none overflow-y-auto border-0 bg-transparent px-2 py-2 shadow-none focus:border-0 focus-visible:ring-0"
               />
@@ -1049,6 +1058,8 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ className }) => {
             <p className="mt-2 text-center text-xs text-muted-foreground">
               AI models can make mistakes. Consider checking important information.
               {selectedImages.length > 0 && ` • ${selectedImages.length} image${selectedImages.length > 1 ? 's' : ''} ready to send`}
+              {selectedModel?.multiModal && ' • Images: max 5MB each'}
+              {` • ${input.length}/${INPUT_MAX_CHARS}`}
             </p>
           </div>
         </div>

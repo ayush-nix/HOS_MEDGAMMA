@@ -2,12 +2,14 @@ import React, { useEffect, useRef } from 'react';
 import { Button } from './Button';
 import { Textarea } from './TextArea';
 import { Send } from 'lucide-react';
+import { clampTextInput } from '@/lib/utilityHelpers';
 
 interface QuestionInterfaceProps {
   onSubmit: (question: string) => void;
   disabled: boolean;
   currentQuestion: string;
   setCurrentQuestion: (question: string) => void;
+  maxChars?: number;
 }
 
 const QuestionInterface: React.FC<QuestionInterfaceProps> = ({
@@ -15,6 +17,7 @@ const QuestionInterface: React.FC<QuestionInterfaceProps> = ({
   disabled,
   currentQuestion,
   setCurrentQuestion,
+  maxChars,
 }) => {
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
@@ -43,7 +46,10 @@ const QuestionInterface: React.FC<QuestionInterfaceProps> = ({
           ref={textareaRef}
           value={currentQuestion}
           onChange={(e) => {
-            setCurrentQuestion(e.target.value);
+            const nextValue = maxChars
+              ? clampTextInput(e.target.value, maxChars)
+              : e.target.value;
+            setCurrentQuestion(nextValue);
           }}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !e.shiftKey) {
@@ -57,6 +63,7 @@ const QuestionInterface: React.FC<QuestionInterfaceProps> = ({
               : 'Ask a question about your document...'
           }
           disabled={disabled}
+          maxLength={maxChars}
           rows={1}
           className="flex-1 resize-none overflow-y-auto min-h-12 max-h-40"
         />
@@ -68,6 +75,11 @@ const QuestionInterface: React.FC<QuestionInterfaceProps> = ({
           <Send size={16} className="transition-transform group-hover:translate-x-0.5" />
         </Button>
       </div>
+      {maxChars && (
+        <p className="text-right text-xs text-muted-foreground">
+          {currentQuestion.length}/{maxChars}
+        </p>
+      )}
     </form>
   );
 };

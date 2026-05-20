@@ -3,6 +3,7 @@ import React, { useEffect, useRef } from 'react';
 import { Button } from '../Button';
 import { Send } from 'lucide-react';
 import { Textarea } from '../TextArea';
+import { clampTextInput } from '@/lib/utilityHelpers';
 
 interface SOPQueryInterfaceProps {
   onsubmit: (question: string) => void;
@@ -19,6 +20,7 @@ const SOPQueryInterface: React.FC<SOPQueryInterfaceProps> = ({
   setCurrentQuestion,
 }) => {
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const MAX_QUERY_CHARS = 2000;
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (currentQuestion.trim()) {
@@ -44,7 +46,7 @@ const SOPQueryInterface: React.FC<SOPQueryInterfaceProps> = ({
           <Textarea
             ref={textareaRef}
             value={currentQuestion}
-            onChange={(e) => setCurrentQuestion(e.target.value)}
+            onChange={(e) => setCurrentQuestion(clampTextInput(e.target.value, MAX_QUERY_CHARS))}
             onKeyDown={(e) => {
               if (e.key === 'Enter' && !e.shiftKey) {
                 e.preventDefault();
@@ -57,6 +59,7 @@ const SOPQueryInterface: React.FC<SOPQueryInterfaceProps> = ({
                 : 'Ask a question about the selected category...'
             }
             disabled={disabled}
+            maxLength={MAX_QUERY_CHARS}
             rows={1}
             className="flex-1 border-army-olive/30 focus:border-army-olive focus:ring-army-olive/20 resize-none overflow-y-auto min-h-12 max-h-40"
           />
@@ -68,6 +71,9 @@ const SOPQueryInterface: React.FC<SOPQueryInterfaceProps> = ({
             <Send size={16} className="transition-transform group-hover:translate-x-0.5" />
           </Button>
         </div>
+        <p className="text-right text-xs text-muted-foreground">
+          {currentQuestion.length}/{MAX_QUERY_CHARS}
+        </p>
       </form>
     </div>
   );

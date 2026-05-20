@@ -33,6 +33,7 @@ import axios from 'axios';
 import ProcessingOverlay from '@/Components/UI/ProcessingOverlay';
 import { Document, Page, pdfjs } from 'react-pdf';
 import 'react-pdf/dist/Page/TextLayer.css';
+import { validateUploadLimit } from '@/lib/utilityHelpers';
 import 'react-pdf/dist/Page/AnnotationLayer.css';
 
 pdfjs.GlobalWorkerOptions.workerSrc = '/pdf.worker.min.mjs';
@@ -44,6 +45,8 @@ interface OCRResult {
 }
 
 const OCRSystem = () => {
+  const MAX_FILE_BYTES = 30 * 1024 * 1024;
+  const allowedExtensions = ['.png', '.jpg', '.jpeg', '.pdf', '.docx', '.doc'];
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [isProcessing, setIsProcessing] = useState(false);
   const [ocrResults, setOcrResults] = useState<OCRResult[]>([]);
@@ -81,22 +84,28 @@ const OCRSystem = () => {
 
   const handleFileSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(event.target.files || []);
-    const allowedTypes = [
-      'image/png',
-      'image/jpeg',
-      'image/jpg',
-      'application/pdf',
-      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-      'application/msword',
-    ];
-
+    const errors: string[] = [];
     const validFiles = files.filter((file) => {
-      if (!allowedTypes.includes(file.type)) {
-        setError('Please select PNG, JPG, PDF, or DOCX files only.');
+      const validation = validateUploadLimit(file, MAX_FILE_BYTES, allowedExtensions);
+      if (!validation.valid) {
+        errors.push(validation.error || 'File upload not allowed.');
         return false;
       }
       return true;
     });
+
+    if (errors.length > 0) {
+      const message = errors[0];
+      toast({
+        title: 'File upload not allowed',
+        description: message,
+        variant: 'destructive',
+      });
+      setError(message);
+      if (fileInputRef.current) {
+        fileInputRef.current.value = '';
+      }
+    }
 
     if (validFiles.length > 0) {
       setSelectedFiles((prev) => [...prev, ...validFiles]);
@@ -119,6 +128,10 @@ const OCRSystem = () => {
           setPreviewFile('document');
         }
       }
+    }
+
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
     }
   };
 
@@ -370,6 +383,7 @@ const OCRSystem = () => {
                   <Upload size={14} className="mr-1" /> Upload Document
                 </Button>
                 <p className="text-[11px] text-muted-foreground mt-1">PNG, JPG, PDF, DOCX</p>
+                <p className="text-xs text-muted-foreground">Max file size: 30MB</p>
               </div>
 
               {selectedFiles.length > 0 && (

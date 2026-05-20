@@ -52,6 +52,7 @@ interface DragState {
 /* ─────────────────────────── component ─────────────────────────── */
 
 const JpegToPdf = () => {
+  const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [isProcessing, setIsProcessing] = useState(false);
   const [convertedFileUrl, setConvertedFileUrl] = useState<string | null>(null);
@@ -145,7 +146,7 @@ const JpegToPdf = () => {
       const invalidFiles: string[] = [];
 
       Array.from(files).forEach((file) => {
-        const validation = validateFile(file, allowedExtensions);
+        const validation = validateFile(file, allowedExtensions, MAX_IMAGE_BYTES);
         if (validation.valid) {
           validFiles.push(file);
         } else {
@@ -168,6 +169,7 @@ const JpegToPdf = () => {
       setError(null);
       setConvertedFileUrl(null);
       setPdfError(null);
+      event.target.value = '';
     }
   };
 
@@ -326,6 +328,7 @@ const JpegToPdf = () => {
                 <p className="text-sm text-muted-foreground">
                   Select JPEG, JPG or PNG images to convert
                 </p>
+                <p className="text-xs text-muted-foreground">Max file size: 10MB per file</p>
               </div>
               <div className="space-y-4">
                 <Input

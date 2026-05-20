@@ -128,7 +128,7 @@ const CompressPdf = () => {
     if (!validation.valid) {
       toast({
         title: 'Invalid file',
-        description: validation.error,
+        description: validation.error || 'Invalid file',
         variant: 'destructive',
       });
       setSelectedFile(null);

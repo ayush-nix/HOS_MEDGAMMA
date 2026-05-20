@@ -148,7 +148,7 @@ const PdfToWord = () => {
         setError(validation.error || 'Invalid file');
         toast({
           title: 'Invalid file',
-          description: validation.error,
+          description: validation.error || 'Invalid file',
           variant: 'destructive',
         });
         setSelectedFile(null);
