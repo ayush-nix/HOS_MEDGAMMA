@@ -1,5 +1,6 @@
 from fastapi import APIRouter, UploadFile, File, Form, HTTPException, Depends, Request, Response, BackgroundTasks
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, FileResponse
+from starlette.background import BackgroundTask
 from pydantic import BaseModel
 import httpx
 import os
@@ -11,6 +12,8 @@ import asyncio
 import hashlib
 import json as json_stdlib
 import urllib.parse
+import tempfile
+import zipfile
 import redis.asyncio as aioredis
 from http import HTTPStatus
 from fastapi.routing import APIRoute
@@ -32,6 +35,11 @@ from db.aiaas_models import AIaaSRequest
 from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 from api.v1.utils.logging_helper import track_service_utilization, send_to_logger
+from api.v1.utils.pdf_ip_watermark import (
+    build_ip_watermark_text,
+    resolve_client_ip,
+    watermark_pdf_bytes,
+)
 
 class QueryRequest(BaseModel):
     query: str
@@ -1613,6 +1621,7 @@ async def delete_file(
 async def download_file(
     domain: str = Form(...),
     filename: str = Form(...),
+    request: Request = None,
     current_user: User = Depends(admin_required)
 ):
     """Download a file from a domain (admin only)."""
@@ -1636,9 +1645,31 @@ async def download_file(
             logger.warning("Download file failed; file not found in domain metadata", extra={"domain": domain, "file_name": filename})
             raise HTTPException(status_code=404, detail="File not found in domain")
         
+        quoted = urllib.parse.quote(safe_name)
+        data = {"domain": domain, "filename": safe_name}
+        client = _get_sop_http_client()
+
+        if safe_name.lower().endswith(".pdf"):
+            response = await client.post(
+                f"{sop_compendium_url}/download",
+                data=data,
+                timeout=httpx.Timeout(1800.0, connect=30.0),
+            )
+            response.raise_for_status()
+            source_ip = resolve_client_ip(request)
+            watermark_text = build_ip_watermark_text(source_ip)
+            watermarked_pdf = watermark_pdf_bytes(response.content, watermark_text)
+            logger.info(
+                "Download file completed with IP watermark",
+                extra={"domain": domain, "file_name": safe_name, "source_ip": source_ip},
+            )
+            return StreamingResponse(
+                iter([watermarked_pdf]),
+                media_type="application/pdf",
+                headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quoted}"},
+            )
+
         async def stream_file():
-            data = {"domain": domain, "filename": safe_name}
-            client = _get_sop_http_client()
             async with client.stream(
                 "POST",
                 f"{sop_compendium_url}/download",
@@ -1650,7 +1681,6 @@ async def download_file(
                     yield chunk
 
         logger.info("Download file streaming started", extra={"domain": domain, "file_name": safe_name})
-        quoted = urllib.parse.quote(safe_name)
         return StreamingResponse(
             stream_file(),
             media_type="application/octet-stream",
@@ -1667,11 +1697,12 @@ async def download_file(
 @router.post("/domains/files/download-all")
 async def download_all_files(
     domain: str = Form(...),
+    request: Request = None,
     current_user: User = Depends(get_current_active_user)
 ):
     """Download all files from a domain as a ZIP archive (admin or subadmin).
     
-    Uses true streaming to handle large files (5GB+) without loading into memory.
+    PDFs inside the ZIP receive the same IP watermark as individual downloads.
     """
     domain = _safe_domain_name(domain)
     logger.info("Download all files requested", extra={"domain": domain, "user_id": str(current_user.id)})
@@ -1685,30 +1716,54 @@ async def download_all_files(
             if str(current_user.id) not in subadmins:
                 logger.warning("Download all files forbidden", extra={"domain": domain, "actor_user_id": str(current_user.id)})
                 raise HTTPException(status_code=403, detail="You are not authorized to download files from this domain")
-        
-        # Call SOP service to download all files as ZIP with true streaming
-        zip_filename = f"{domain}_files.zip"
-        
-        async def stream_zip():
-            """Stream ZIP from sop_compendium service in chunks."""
-            data = {"domain": domain}
-            client = _get_sop_http_client()
-            async with client.stream(
-                "POST",
-                f"{sop_compendium_url}/download-all",
-                data=data,
-                timeout=httpx.Timeout(1800.0, connect=30.0),
-            ) as response:
+
+        domain_service = get_domain_service()
+        domain_data = await domain_service.repository.get_by_name(domain)
+        if not domain_data:
+            logger.warning("Download all files failed; domain not found", extra={"domain": domain})
+            raise HTTPException(status_code=404, detail="Domain not found")
+
+        files = domain_data.get("files", [])
+        if not files:
+            logger.warning("Download all files failed; no files in domain metadata", extra={"domain": domain})
+            raise HTTPException(status_code=404, detail="No files found in domain")
+
+        source_ip = resolve_client_ip(request)
+        watermark_text = build_ip_watermark_text(source_ip)
+        client = _get_sop_http_client()
+
+        tmp_file = tempfile.NamedTemporaryFile(prefix=f"{domain}_", suffix=".zip", delete=False)
+        tmp_zip_path = tmp_file.name
+        tmp_file.close()
+
+        with zipfile.ZipFile(tmp_zip_path, "w", zipfile.ZIP_STORED) as zf:
+            for file_info in files:
+                safe_name = _safe_filename(file_info.get("filename", ""))
+                if not safe_name:
+                    continue
+
+                response = await client.post(
+                    f"{sop_compendium_url}/download",
+                    data={"domain": domain, "filename": safe_name},
+                    timeout=httpx.Timeout(1800.0, connect=30.0),
+                )
                 response.raise_for_status()
-                async for chunk in response.aiter_bytes(chunk_size=1024 * 1024):  # 1MB chunks
-                    yield chunk
-        
-        return StreamingResponse(
-            stream_zip(),
-            media_type='application/zip',
-            headers={
-                "Content-Disposition": f"attachment; filename=\"{zip_filename}\""
-            }
+                file_bytes = response.content
+
+                if safe_name.lower().endswith(".pdf"):
+                    file_bytes = watermark_pdf_bytes(file_bytes, watermark_text)
+
+                zf.writestr(safe_name, file_bytes)
+
+        logger.info(
+            "Download all files prepared with PDF IP watermarking",
+            extra={"domain": domain, "files_count": len(files), "source_ip": source_ip},
+        )
+        return FileResponse(
+            path=tmp_zip_path,
+            filename=f"{domain}_files.zip",
+            media_type="application/zip",
+            background=BackgroundTask(os.remove, tmp_zip_path),
         )
         
     except HTTPException:

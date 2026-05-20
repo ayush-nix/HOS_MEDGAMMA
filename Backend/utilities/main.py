@@ -1,6 +1,7 @@
 from fastapi import FastAPI, UploadFile, File, Form, BackgroundTasks
 from fastapi.responses import FileResponse, StreamingResponse, JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi import Request
 from pdf2docx import Converter
 from PIL import Image, ImageDraw, ImageFont
 import json
@@ -13,8 +14,14 @@ import io
 import fitz
 import subprocess
 from fastapi_offline import FastAPIOffline
+from starlette.background import BackgroundTask
 
 app = FastAPIOffline()
+from pdf_ip_watermark import (
+    build_ip_watermark_text,
+    resolve_client_ip,
+    watermark_pdf_to_temp_copy,
+)
 
 # CORS
 origins = ["http://localhost:3000", "http://127.0.0.1:3000"]
@@ -36,6 +43,18 @@ def save_upload(file: UploadFile) -> str:
     with open(path, "wb") as f:
         shutil.copyfileobj(file.file, f)
     return path
+
+
+def _pdf_download_response(pdf_path: str, filename: str, request: Request):
+    source_ip = resolve_client_ip(request)
+    watermark_text = build_ip_watermark_text(source_ip)
+    watermarked_pdf_path = watermark_pdf_to_temp_copy(pdf_path, watermark_text)
+    return FileResponse(
+        watermarked_pdf_path,
+        filename=filename,
+        media_type="application/pdf",
+        background=BackgroundTask(os.remove, watermarked_pdf_path),
+    )
 
 @app.post("/convert/pdf-to-docx")
 async def pdf_to_docx(file: UploadFile = File(...), background_tasks: BackgroundTasks = None):
@@ -64,7 +83,7 @@ async def pdf_to_docx(file: UploadFile = File(...), background_tasks: Background
 
 
 @app.post("/convert/docx-to-pdf")
-async def docx_to_pdf_endpoint(file: UploadFile = File(...), background_tasks: BackgroundTasks = None):
+async def docx_to_pdf_endpoint(file: UploadFile = File(...), background_tasks: BackgroundTasks = None, request: Request = None):
     allowedextension = (".docx", ".doc")
     if not file.filename.lower().endswith(allowedextension):
         return JSONResponse(
@@ -90,7 +109,7 @@ async def docx_to_pdf_endpoint(file: UploadFile = File(...), background_tasks: B
 
         background_tasks.add_task(os.remove, output_path)
 
-        return FileResponse(output_path, filename=os.path.basename(output_path), media_type="application/pdf")
+        return _pdf_download_response(output_path, os.path.basename(output_path), request)
     
     except Exception as e:
         return JSONResponse(
@@ -104,7 +123,7 @@ async def docx_to_pdf_endpoint(file: UploadFile = File(...), background_tasks: B
 
 
 @app.post("/pdf/compress")
-async def compress_pdf(file: UploadFile = File(...), background_tasks: BackgroundTasks = None):
+async def compress_pdf(file: UploadFile = File(...), background_tasks: BackgroundTasks = None, request: Request = None):
     if not file.filename.lower().endswith(".pdf"):
         return JSONResponse(
             status_code=400,
@@ -155,16 +174,11 @@ async def compress_pdf(file: UploadFile = File(...), background_tasks: Backgroun
 
         background_tasks.add_task(os.remove, output_path)
         
-        return FileResponse(
-            path=output_path,
-            filename=f"compressed_{file.filename}",
-            media_type="application/pdf",
-            headers={
-                "X-Original-Size": str(original_size),
-                "X-Compressed-Size": str(compressed_size),
-                "X-Compression-Ratio": f"{ratio:.2f}%"
-            },
-        )
+        response = _pdf_download_response(output_path, f"compressed_{file.filename}", request)
+        response.headers["X-Original-Size"] = str(original_size)
+        response.headers["X-Compressed-Size"] = str(compressed_size)
+        response.headers["X-Compression-Ratio"] = f"{ratio:.2f}%"
+        return response
     
     except Exception as e:
         if os.path.exists(output_path):
@@ -177,7 +191,7 @@ async def compress_pdf(file: UploadFile = File(...), background_tasks: Backgroun
             
             
 @app.post("/pdf/add-password")
-async def add_password_pdf(file: UploadFile = File(...), password: str = Form(...), background_tasks: BackgroundTasks = None):
+async def add_password_pdf(file: UploadFile = File(...), password: str = Form(...), background_tasks: BackgroundTasks = None, request: Request = None):
     if not file.filename.lower().endswith(".pdf"):
         return JSONResponse(
             status_code=400,
@@ -200,13 +214,13 @@ async def add_password_pdf(file: UploadFile = File(...), password: str = Form(..
             )
 
         background_tasks.add_task(os.remove, output_path)
-        return FileResponse(output_path, filename=os.path.basename(output_path), media_type="application/pdf")
+        return _pdf_download_response(output_path, os.path.basename(output_path), request)
     finally:
         os.remove(input_path)
 
 
 @app.post("/pdf/watermark")
-async def add_watermark_pdf(file: UploadFile = File(...), text: str = Form(...), background_tasks: BackgroundTasks = None):
+async def add_watermark_pdf(file: UploadFile = File(...), text: str = Form(...), background_tasks: BackgroundTasks = None, request: Request = None):
     if not file.filename.lower().endswith(".pdf"):
         return JSONResponse(
             status_code=400,
@@ -255,7 +269,7 @@ async def add_watermark_pdf(file: UploadFile = File(...), text: str = Form(...),
 
         if background_tasks:
             background_tasks.add_task(os.remove, output_path)
-        return FileResponse(output_path, filename=os.path.basename(output_path), media_type="application/pdf")
+        return _pdf_download_response(output_path, os.path.basename(output_path), request)
     except Exception as e:
         if os.path.exists(output_path):
             os.remove(output_path)
@@ -269,7 +283,8 @@ async def add_watermark_pdf(file: UploadFile = File(...), text: str = Form(...),
 async def organize_pdf(
     files: list[UploadFile] = File(...),
     instructions: str = Form(...),
-    background_tasks: BackgroundTasks = None
+    background_tasks: BackgroundTasks = None,
+    request: Request = None,
 ):
     # Validate all files are PDFs
     invalid_files = [f.filename for f in files if not f.filename.lower().endswith(".pdf")]
@@ -358,7 +373,7 @@ async def organize_pdf(
         if background_tasks:
             background_tasks.add_task(os.remove, output_path)
 
-        return FileResponse(output_path, filename="organized.pdf", media_type="application/pdf")
+        return _pdf_download_response(output_path, "organized.pdf", request)
 
     except Exception as e:
         if os.path.exists(output_path):
@@ -382,7 +397,7 @@ async def organize_pdf(
 
 
 @app.post("/pdf/merge")
-async def merge_pdfs(files: list[UploadFile] = File(...), background_tasks: BackgroundTasks = None):
+async def merge_pdfs(files: list[UploadFile] = File(...), background_tasks: BackgroundTasks = None, request: Request = None):
     # Validate all files are PDFs
     invalid_files = [f.filename for f in files if not f.filename.lower().endswith(".pdf")]
     if invalid_files:
@@ -442,7 +457,7 @@ async def merge_pdfs(files: list[UploadFile] = File(...), background_tasks: Back
         if background_tasks:
             background_tasks.add_task(os.remove, output_path)
         
-        return FileResponse(output_path, filename="merged.pdf", media_type="application/pdf")
+        return _pdf_download_response(output_path, "merged.pdf", request)
     
     except Exception as e:
         # Catch any unexpected errors
@@ -493,7 +508,7 @@ async def pdf_to_jpg_zip(file: UploadFile = File(...), background_tasks: Backgro
 
 
 @app.post("/convert/jpeg-to-pdf")
-async def images_to_pdf(files: list[UploadFile] = File(...), background_tasks: BackgroundTasks = None):
+async def images_to_pdf(files: list[UploadFile] = File(...), background_tasks: BackgroundTasks = None, request: Request = None):
     # Validate all files are supported image formats
     supported_extensions = ('.jpg', '.jpeg', '.png', '.gif', '.bmp', '.webp')
     invalid_files = [f.filename for f in files if not f.filename.lower().endswith(supported_extensions)]
@@ -519,7 +534,7 @@ async def images_to_pdf(files: list[UploadFile] = File(...), background_tasks: B
         first_image.save(output_path, save_all=True, append_images=rest_images)
 
         background_tasks.add_task(os.remove, output_path)
-        return FileResponse(output_path, filename="images.pdf", media_type="application/pdf")
+        return _pdf_download_response(output_path, "images.pdf", request)
     finally:
         for f in saved_files:
             os.remove(f)
@@ -535,7 +550,7 @@ def ppt_to_pdf_libreoffice(input_path: str, output_dir: str):
 
 
 @app.post("/convert/ppt-to-pdf")
-async def convert_ppt(file: UploadFile = File(...), background_tasks: BackgroundTasks = None):
+async def convert_ppt(file: UploadFile = File(...), background_tasks: BackgroundTasks = None, request: Request = None):
     if not (file.filename.lower().endswith(".pptx") or file.filename.lower().endswith(".ppt")):
         return JSONResponse(
             status_code=400,
@@ -551,6 +566,6 @@ async def convert_ppt(file: UploadFile = File(...), background_tasks: Background
             return {"error": "Conversion failed. Check LibreOffice installation."}
 
         background_tasks.add_task(os.remove, output_pdf_path)
-        return FileResponse(output_pdf_path, filename=os.path.basename(output_pdf_path), media_type="application/pdf")
+        return _pdf_download_response(output_pdf_path, os.path.basename(output_pdf_path), request)
     finally:
         os.remove(input_path)

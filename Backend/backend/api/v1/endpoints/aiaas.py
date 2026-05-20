@@ -29,9 +29,11 @@ from fastapi import (
     Form,
     Header,
     HTTPException,
+    Request,
     UploadFile,
 )
 from fastapi.responses import FileResponse, HTMLResponse
+from starlette.background import BackgroundTask
 from pydantic import BaseModel
 from sqlalchemy import select, update, and_
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -48,6 +50,12 @@ from services import notification_service
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
+
+from api.v1.utils.pdf_ip_watermark import (
+    build_ip_watermark_text,
+    resolve_client_ip,
+    watermark_pdf_to_temp_copy,
+)
 
 # ---------------------------------------------------------------------------
 # Constants
@@ -936,6 +944,7 @@ async def get_report_status(
 @router.get("/reports/{report_id}/download")
 async def download_report(
     report_id: int,
+    request: Request,
     current_user: User = Depends(get_current_active_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -953,8 +962,12 @@ async def download_report(
         raise HTTPException(status_code=404, detail="Report file not found on disk")
 
     base_name = Path(report.original_filename).stem
+    source_ip = resolve_client_ip(request)
+    watermark_text = build_ip_watermark_text(source_ip)
+    watermarked_path = watermark_pdf_to_temp_copy(report.report_path, watermark_text)
     return FileResponse(
-        path=report.report_path,
+        path=watermarked_path,
         filename=f"report_{base_name}.pdf",
         media_type="application/pdf",
+        background=BackgroundTask(os.remove, watermarked_path),
     )

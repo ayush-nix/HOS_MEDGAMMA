@@ -15,6 +15,12 @@ LLM_CHATBOT_URL = os.getenv("LLM_CHATBOT_URL", "http://host.docker.internal:8010
 
 LOGGER_URL = os.getenv("LOGGER_URL", "http://logger:9000/log")
 
+from api.v1.utils.pdf_ip_watermark import (
+    build_ip_watermark_text,
+    resolve_client_ip,
+    watermark_pdf_bytes,
+)
+
 
 async def log_request(user_id: str, service_name: str, request_data: dict, response_data: dict):
     """Simple wrapper for logging requests using the existing logging infrastructure"""
@@ -364,15 +370,18 @@ async def list_documents():
 
 
 @router.get("/chat-admin/documents/{filename}/download")
-async def download_document(filename: str):
+async def download_document(filename: str, request: Request):
     """Download a document from the chatbot"""
     async with httpx.AsyncClient(timeout=600) as client:
         response = await client.get(f"{LLM_CHATBOT_URL}/api/documents/{filename}/download")
         response.raise_for_status()
         
         # Return the file content as a streaming response
+        source_ip = resolve_client_ip(request)
+        watermark_text = build_ip_watermark_text(source_ip)
+        watermarked_pdf = watermark_pdf_bytes(response.content, watermark_text)
         return StreamingResponse(
-            iter([response.content]),
+            iter([watermarked_pdf]),
             media_type='application/pdf',
             headers={"Content-Disposition": f"attachment; filename={filename}"}
         )

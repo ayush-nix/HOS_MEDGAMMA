@@ -1,5 +1,5 @@
-from fastapi import APIRouter, Depends, Query, HTTPException, Path, UploadFile, File, Form
-from fastapi.responses import FileResponse
+from fastapi import APIRouter, Depends, Query, HTTPException, Path, UploadFile, File, Form, Request
+from fastapi.responses import FileResponse, StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 from sqlalchemy import desc, func
@@ -15,6 +15,11 @@ import os
 import uuid
 import shutil
 from services import notification_service
+from api.v1.utils.pdf_ip_watermark import (
+    build_ip_watermark_text,
+    resolve_client_ip,
+    watermark_pdf_bytes,
+)
 
 IST = ZoneInfo("Asia/Kolkata")
 
@@ -401,6 +406,7 @@ async def get_my_feedback(
 async def download_attachment(
     feedback_id: int = Path(..., description="Feedback ID"),
     stored_filename: str = Path(..., description="Stored filename"),
+    request: Request = None,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_active_user)
 ):
@@ -433,9 +439,23 @@ async def download_attachment(
     file_path = os.path.join(FEEDBACK_ATTACHMENTS_DIR, str(feedback_id), stored_filename)
     if not os.path.exists(file_path):
         raise HTTPException(status_code=404, detail="File not found on server")
+
+    download_name = attachment_info.get("filename", stored_filename)
+    content_type = attachment_info.get("content_type", "application/octet-stream")
+
+    if download_name.lower().endswith(".pdf"):
+        with open(file_path, "rb") as pdf_file:
+            source_ip = resolve_client_ip(request)
+            watermark_text = build_ip_watermark_text(source_ip)
+            watermarked_pdf = watermark_pdf_bytes(pdf_file.read(), watermark_text)
+        return StreamingResponse(
+            iter([watermarked_pdf]),
+            media_type="application/pdf",
+            headers={"Content-Disposition": f'attachment; filename="{download_name}"'},
+        )
     
     return FileResponse(
         file_path,
-        filename=attachment_info.get("filename", stored_filename),
-        media_type=attachment_info.get("content_type", "application/octet-stream")
+        filename=download_name,
+        media_type=content_type
     )
