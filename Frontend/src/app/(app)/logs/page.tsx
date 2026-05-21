@@ -17,7 +17,6 @@ import { toast } from '@/Hooks/useToast';
 import ProcessingOverlay from '@/Components/UI/ProcessingOverlay';
 import Autocomplete from '@/Components/UI/Autocomplete';
 import {
-  getAllLogs,
   getLogs,
   getAllUsersLogger,
   getActiveUsers,
@@ -66,6 +65,46 @@ export default function LogsPage() {
   const [service, setService] = useState<string | 'all'>('all');
   const [users, setUsers] = useState<string[]>([]);
   const [selectedUsers, setSelectedUsers] = useState<string[]>([]);
+  const [userSearchQuery, setUserSearchQuery] = useState('');
+  const [userFilterLabel, setUserFilterLabel] = useState('');
+
+  const clearUserFilter = () => {
+    setSelectedUsers([]);
+    setUserFilterLabel('');
+    setUserSearchQuery('');
+  };
+
+  const applyAllMatchingUsers = (matchedUsers: string[], query: string) => {
+    if (matchedUsers.length === 0) {
+      toast({
+        title: 'No matching users',
+        description: `No users contain "${query}"`,
+        variant: 'destructive',
+      });
+      return;
+    }
+    setSelectedUsers(matchedUsers);
+    setUserFilterLabel(
+      matchedUsers.length === 1
+        ? matchedUsers[0]
+        : `${matchedUsers.length} users (${query})`
+    );
+    setUserSearchQuery('');
+    toast({
+      title: 'User filter applied',
+      description: `Showing logs for ${matchedUsers.length} user${matchedUsers.length === 1 ? '' : 's'} matching "${query}"`,
+    });
+  };
+
+  const selectSingleUser = (email: string) => {
+    if (!email) {
+      clearUserFilter();
+      return;
+    }
+    setSelectedUsers([email]);
+    setUserFilterLabel(email);
+    setUserSearchQuery('');
+  };
 
   const [activeUsers, setActiveUsers] = useState<number>(0);
   const [totalActiveUsers, setTotalActiveUsers] = useState<number>(0);
@@ -128,21 +167,12 @@ export default function LogsPage() {
     const offset = (page - 1) * activeLimit;
 
     try {
-      let response;
-      const hasFilters = service !== 'all' || selectedUsers.length > 0;
-
-      if (!hasFilters) {
-        response = await axios.get(getAllLogs, {
-          params: { limit: activeLimit, offset: offset }
-        });
-      } else {
-        const serviceArray = service === 'all' ? [] : [service];
-        const userArray = selectedUsers.length ? selectedUsers : [];
-        response = await axios.get(getLogs, {
-          params: { days, service: serviceArray, users: userArray, limit: activeLimit, offset: offset },
-          paramsSerializer: (params) => serializeParams(params),
-        });
-      }
+      const serviceArray = service === 'all' ? [] : [service];
+      const userArray = selectedUsers.length ? selectedUsers : [];
+      const response = await axios.get(getLogs, {
+        params: { days, service: serviceArray, users: userArray, limit: activeLimit, offset: offset },
+        paramsSerializer: (params) => serializeParams(params),
+      });
 
       const fetchedLogs = response.data.logs || [];
 
@@ -261,7 +291,7 @@ export default function LogsPage() {
     <DashboardLayout title="LOGS" description="Monitor system logs across all services.">
       <ProcessingOverlay isVisible={isProcessing && logs.length === 0} title="Loading Logs" description="Fetching records..." />
 
-      <div className="space-y-2">
+      <div className="flex flex-col gap-2 max-h-[calc(100vh-7rem)] min-h-0 overflow-hidden">
         <AnimatePresence>
           {detailModal.isOpen && (
             <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
@@ -348,7 +378,7 @@ export default function LogsPage() {
 
         {/* Header bar with title, stats, and utility controls */}
         <motion.div
-          className="bg-gradient-to-r from-army-olive/10 to-army-forest/10 dark:from-army-olive/30 dark:to-army-forest/30 backdrop-blur-sm rounded-lg px-6 py-3 border border-army-olive/20 dark:border-army-olive/40 shadow-md"
+          className="shrink-0 bg-gradient-to-r from-army-olive/10 to-army-forest/10 dark:from-army-olive/30 dark:to-army-forest/30 backdrop-blur-sm rounded-lg px-6 py-3 border border-army-olive/20 dark:border-army-olive/40 shadow-md"
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.6 }}
@@ -378,14 +408,14 @@ export default function LogsPage() {
         </motion.div>
 
         {/* Table with inline header filters */}
-        <div className="border rounded-md border-army-olive/40 bg-card dark:bg-black/30 overflow-hidden relative">
+        <div className="flex flex-col flex-1 min-h-0 border rounded-md border-army-olive/40 bg-card dark:bg-black/30 relative">
           {isProcessing && logs.length > 0 && (
             <div className="absolute inset-0 bg-white/20 dark:bg-black/20 backdrop-blur-[1px] z-20 flex items-center justify-center">
               <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-army-olive"></div>
             </div>
           )}
 
-          <div className="max-h-[calc(100vh-280px)] overflow-x-auto overflow-y-auto">
+          <div className="flex-1 min-h-0 overflow-x-auto overflow-y-auto">
             <table className="w-full text-sm table-fixed">
               <thead className="bg-army-olive/90 dark:bg-army-olive sticky top-0 z-10">
                 <tr>
@@ -393,11 +423,24 @@ export default function LogsPage() {
                   <th className="px-2 py-2 text-left font-semibold text-white w-[12%]">
                     <Autocomplete
                       options={users}
-                      value={selectedUsers[0] || ''}
-                      onChange={(val) => setSelectedUsers(val ? [val] : [])}
+                      value={userFilterLabel}
+                      query={userSearchQuery}
+                      onQueryChange={setUserSearchQuery}
+                      onChange={selectSingleUser}
+                      onApplyAllMatching={(matched) =>
+                        applyAllMatchingUsers(matched, userSearchQuery.trim())
+                      }
+                      hasActiveFilter={selectedUsers.length > 0}
+                      applyAllMatchingLabel={(count) =>
+                        `View logs for all ${count} matching user${count === 1 ? '' : 's'}`
+                      }
                       placeholder="All Users"
-                      className="!w-full [&_svg]:text-white/80 [&_.absolute.z-50]:text-popover-foreground"
+                      emptyMessage="No users match your search"
+                      className="!w-full [&_svg]:text-white/80 [&_.absolute]:text-popover-foreground"
                       inputClassName="!h-7 !py-0 !text-xs !bg-transparent !border-white/40 !text-white placeholder:text-white !placeholder:opacity-100 !shadow-xs"
+                      dropdownMaxHeight="min(240px, 45vh)"
+                      largeListThreshold={50}
+                      maxRenderedOptions={150}
                     />
                   </th>
                   <th className="px-2 py-2 text-left font-semibold text-white w-[12%]">
@@ -510,16 +553,19 @@ export default function LogsPage() {
             </table>
           </div>
 
-          <div className="bg-army-olive/5 border-t border-army-olive/20 px-4 py-3 grid grid-cols-3 items-center">
+          <div className="shrink-0 bg-army-olive/5 border-t border-army-olive/20 px-4 py-3 grid grid-cols-3 items-center">
             {/* Left: Page info */}
             <div className="text-xs font-semibold text-army-steel">
               Page <span className="text-army-olive">{currentPage}</span> —
               <span className="ml-1 uppercase text-[10px]">
-                {service !== 'all' || selectedUsers.length > 0 ? 'Filtered' : 'All Logs'}
+                {service !== 'all' || selectedUsers.length > 0
+                  ? selectedUsers.length > 1
+                    ? `Filtered · ${selectedUsers.length} users · ${days}d`
+                    : `Filtered · ${days}d`
+                  : `Last ${days} days`}
               </span>
             </div>
 
-            {/* Center: Utility Controls */}
             <div className="flex items-center justify-center gap-6">
               <div className="flex items-center gap-1.5 whitespace-nowrap">
                 <span className="text-[10px] font-bold text-army-steel uppercase">Logs Per Page:</span>

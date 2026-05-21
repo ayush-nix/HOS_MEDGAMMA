@@ -133,7 +133,7 @@ const PublishedCategories: React.FC<PublishedCategoriesProps> = ({ handleDownloa
     try {
       setLoadingUsers(true);
       const response = await axios.get(getAllUsers, { withCredentials: true });
-      const users = response.data.filter((user: User) => user.role === 'user' && user.is_active);
+      const users = response.data.filter((user: User) => user.role === 'user');
       setAvailableUsers(users);
     } catch {
       toast({

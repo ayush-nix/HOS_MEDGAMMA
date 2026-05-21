@@ -7,6 +7,7 @@ import DashboardLayout from "@/Components/Layout/DashboardLayout";
 import axios from "axios";
 import { voiceToText } from "@/lib/constants";
 import ProcessingOverlay from "@/Components/UI/ProcessingOverlay";
+import { toast } from "@/Hooks/useToast";
 
 const VoiceToText = () => {
   const [transcribedText, setTranscribedText] = useState("");
@@ -14,11 +15,56 @@ const VoiceToText = () => {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
 
+
   const inputRef = useRef<HTMLInputElement>(null);
+
+  const allowedAudioTypes = [
+    "audio/opus",
+    "audio/ogg",
+    "audio/x-matroska",
+    "audio/flac",
+    "audio/webm",
+    "audio/weba",
+    "audio/wav",
+    "audio/mp4",
+    "audio/mpeg",
+    "audio/aiff",
+    "audio/x-aiff",
+    "audio/x-ms-wma",
+    "audio/basic",
+  ];
+
+
+  const isValidAudioFile = (file: File) => {
+
+    // Check if the file type is in the allowed list
+    return allowedAudioTypes.includes(file.type);
+  };
+
+  const isDecodableAudio = async (file: File) => {
+    try {
+      const arrayBuffer = await file.arrayBuffer();
+      const audioContext = new AudioContext();
+      await audioContext.decodeAudioData(arrayBuffer);
+      await audioContext.close();
+      return true;
+    } catch {
+      return false;
+    }
+  };
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
+      if (!isValidAudioFile(file)) {
+         toast({
+          title: "Please upload a valid audio file.",
+          description: "Please upload a valid audio file.",
+          variant: "destructive",
+        });
+        e.target.value = "";
+        return;
+      }
       setSelectedFile(file);
     }
   };
@@ -32,11 +78,32 @@ const VoiceToText = () => {
     e.stopPropagation();
     const file = e.dataTransfer.files?.[0];
     if (file) {
-      setSelectedFile(file);
+      if (!isValidAudioFile(file)) {
+         toast({
+          title: "Please upload a valid audio file.",
+          description: "Please upload a valid audio file.",
+          variant: "destructive",
+        });
+        return;
+      }
+
+    setSelectedFile(file);
     }
   };
 
   const sendToBackend = async (file: File) => {
+
+    // Checking if the audio file is not corrupted and can be decoded before sending to backend
+    const validAudio = await isDecodableAudio(file);
+    if (!validAudio) {
+      toast({
+        title: "Invalid Audio File",
+        description: "The selected audio file appears to be corrupted or unsupported.",
+        variant: "destructive",
+      });
+      return;
+    }
+
     setIsProcessing(true);
     try {
       const formData = new FormData();
@@ -49,8 +116,18 @@ const VoiceToText = () => {
         withCredentials: true,
       });
       setTranscribedText(response?.data?.data?.text);
-    } catch (err: unknown) {
-      console.error('Voice-to-text transcription failed', err);
+    } catch (error) {
+      console.error('Voice-to-text transcription failed', error);
+      const message = axios.isAxiosError(error)
+      ? error.response?.data?.detail || error.message
+      : "Failed to transcribe audio. Please try another file.";
+
+      setTranscribedText("");
+      toast({
+        title: "Transcription Failed",
+        description: "Some error occurred while transcribing the audio.",
+        variant: "destructive",
+      });
     } finally {
       setIsProcessing(false);
     }
@@ -113,7 +190,7 @@ const VoiceToText = () => {
             </span>
           </h2>
           <div className="border-2 border-dashed border-gray-300 dark:border-army-olive/40 rounded-lg p-6 text-center">
-            <input
+            <input 
               type="file"
               accept="audio/*"
               onChange={handleFileUpload}
