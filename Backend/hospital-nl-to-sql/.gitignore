@@ -1,0 +1,36 @@
+# Environments
+venv/
+env/
+.env
+
+# Large data files
+*.xlsx
+*.csv
+*.db
+*.sqlite
+cleaned_data/
+new/
+ICD\ CODE\ &\ ICD\ DIAG\ _\ REVISED\ LIST.pdf
+
+# Logs
+*.log
+
+# Python caching
+__pycache__/
+*.pyc
+
+# IDE
+.idea/
+.vscode/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Docker volumes
+postgres_data/
+cleaned_data/
+data/
+uploads/
+storage/
+static/

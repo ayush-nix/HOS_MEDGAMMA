@@ -1,0 +1,93 @@
+﻿Hospital Admission Dataset AI Training Questionnaire
+This document contains analytical and NLP-style questions designed for training AI/ML models using the hospital admission datasets provided to you.
+    1. What is the average age of patients admitted this month?
+    2. How many male and female patients were admitted during the last quarter?
+    3. Which diagnosis category had the highest number of admissions?
+    4. What is the average length of hospital stay for patients with pneumonia?
+    5. Which locations contributed the highest number of hospital admissions?
+    6. How many dependent patients were admitted compared to self patients?
+    7. What percentage of admitted patients were newborn babies?
+    8. What is the average birth weight of newborn babies admitted to the hospital?
+    9. Which age group had the highest admission frequency?
+    10. How many patients were discharged within 3 days of admission?
+    11. Which diagnosis resulted in the longest average hospital stay?
+    12. What is the monthly trend of hospital admissions?
+    13. Which patient category has the highest average duration of stay?
+    14. How many female patients above 60 years were admitted?
+    15. Which hospital had the highest number of newborn admissions?
+    16. What is the average newborn weight by gender?
+    17. How many patients were admitted and discharged on the same day?
+    18. Which diagnoses are most common among dependent patients?
+    19. What is the average stay duration for newborn babies?
+    20. How many patients belong to each patient category?
+    21. Which sex has a higher average hospital stay duration?
+    22. How many admissions occurred during weekends?
+    23. Which diagnosis is most common in children below 10 years?
+    24. What is the maximum hospital stay recorded in the dataset?
+    25. Which locations have the highest number of elderly patients?
+    26. What is the average age of patients by diagnosis type?
+    27. How many newborn babies weighed below 2.5 kg?
+    28. What percentage of patients are self category versus dependents?
+    29. Which diagnosis has the highest discharge rate within one week?
+    30. How many patients were admitted in each month of the year?
+    31. Which patient category shows the highest readmission tendency?
+    32. What is the median age of admitted patients?
+    33. How many female newborn babies were admitted?
+    34. Which diagnosis is most frequent among male patients?
+    35. What is the average newborn weight across different locations?
+    36. Which month had the lowest number of admissions?
+    37. How many patients stayed more than 15 days in the hospital?
+    38. Which age range is associated with the highest number of dependent admissions?
+    39. What is the average discharge time for surgery patients?
+    40. Which locations show increasing admission trends over time?
+    41. How many patients were admitted for infectious diseases?
+    42. What is the correlation between patient age and duration of stay?
+    43. Which diagnosis category has the highest mortality-related discharge indicator?
+    44. Which sex has higher admission rates for cardiac diseases?
+    45. What is the average stay duration by hospital admission category?
+    46. Which diagnosis is most common among patients above 60 years?
+    47. How many admissions occurred per Command per month?
+    48. What percentage of newborn babies had normal birth weight (≥2.5 kg)?
+    49. What is the hospital admission rates of diseases like--------and compare the last three-year trends of the same disease?
+    50. What is the total number of patients admitted for any particular disease category wise?
+    51. What is the total number of patients admitted for any particular disease Command wise?
+    52. What is the total number of patients admitted for any particular disease self and dependent wise?
+    53. What are ten most common cause of hospital admission year wise?
+    54. Which are the top 10 hospitals with highest admission rates?
+    55. What is the Infant mortality rate year wise?
+    56. What is the neonatal mortality rates year wise?
+    57. What is the maternal mortality rates year wise (death during pregnancy or within 6 weeks of termination of pregnancy)?
+    58. What are the commonest cause of hospital admission in children below 12 years?
+    59. What are the commonest cause of hospital admissions in wife of serving soldiers?
+    60. How many caesarean sections were performed year wise, hospital wise, command wise?
+    61. List commonest complications during pregnancy year wise?
+    62. Average weight of newborn babies year wise?
+    63. Total number of deliveries year wise?
+    64. On typing the personal number and patient name will be able to find out history of hospitalisation
+    65. Give me the diseases with highest duration of hospital stay?
+    66. How many patients died in the hospital after admission?
+    67. How many patients were brought in dead or found dead in the hospital?
+    68. What were the complications of pregnancy year wise?
+    69. How many new born babies were below 2.5 kg?
+    70. How many cases of suicides / self harm reported in hospital admissions?
+    71. How many case of burns admitted in the hospital?
+    72. What are the types of burn-superficial, deep, or undefined?
+    73. How many cases of dog bites? Categorise them as Class 1/2/3 or unknown
+    74. Cases of snake bites / Venomous/Non venomous/Unknown?
+    75. How many cases of stress fractures or other training related incidents reported year wise?
+    76. How many cases of high altitude related illness year wise and sector wise?
+    77. How many cases of cold related injuries reported in high altitude and in plains?
+    78. How many cases of heat stroke reported year wise?
+    79. Give me the list of commonest communicable diseases admitted in the hospital?
+    80. What are the total admissions of lifestyle diseases year wise?
+    81. How many cases were transferred out and transferred in? Give the 5 highest hospitals
+    82. Give age wise distribution of lifestyle diseases with rates? 20-30/30-40/40-50
+    83. Give a graphical trend of any disease year wise?
+    84. Give the graphical trend of the same disease category wise based on rates year wise?
+    85. Give the graphical trend of the same disease (self and dependent ) based on rates year wise
+    86. Can you list the ten commonest communicable disease in a year and show any seasonal variation?
+    87. Make inferences from the trends and suggest recommendations that can be made in army set up?
+    88. Depending on hospital admissions bring out top hospitals with high admission rates?
+    89. Make an API with MISO and the total number of SHAPE 1 and medical category in serving soldiers Command/Corps/Division wise for benefit of Commanders.
+    90. Distribution of medical category in SHAPE parameters formation wise?
+

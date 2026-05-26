@@ -510,12 +510,79 @@ services:
     networks:
       - ai-network
 
+  hospital-api:
+    image: hospital-api:latest
+    container_name: hospital-api
+    restart: always
+    build:
+      context: ./Backend/hospital-nl-to-sql
+      dockerfile: Dockerfile
+    ports:
+      - "8001:8001"
+    environment:
+      - DB_HOST=hospital-db
+      - DB_USER=postgres
+      - DB_PASSWORD=postgres
+      - DB_NAME=military_hospital
+      - DB_PORT=5429
+      - POSTGRES_CONNECTION_HOSPITAL=${POSTGRES_CONNECTION_HOSPITAL}
+      - USERS_DB_DSN=${POSTGRES_CONNECTION_STRING}
+      - MONGODB_CONNECTION_STRING=${MONGODB_CONNECTION_STRING}
+      - SECRET_KEY=${SECRET_KEY}
+      - HOSPITAL_ADMIN_EMAIL=${HOSPITAL_ADMIN_EMAIL}
+    depends_on:
+      hospital-db:
+        condition: service_healthy
+      mongodb:
+        condition: service_started
+      postgres:
+        condition: service_started
+    volumes:
+      - ./Backend/hospital-nl-to-sql:/app  
+    networks:
+      - ai-network
+
+  hospital-db:
+    image: postgres:15
+    container_name: hospital-db
+    restart: always
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: military_hospital
+    ports:
+      - "5429:5432"
+    volumes:
+      - postgres_Hospital_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d military_hospital"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - ai-network
+  
+  adminer:
+    image: adminer
+    container_name: military_adminer
+    restart: always
+    depends_on:
+      - hospital-db
+      - postgres
+    ports:
+      - "8080:8080"
+    environment:
+        ADMINER_DESIGN: nette
+    networks:
+      - ai-network
+
 networks:
   ai-network:
     driver: bridge
 
 volumes:
   postgres_data:
+  postgres_Hospital_data:
   mongodb_data:
     name: mongodb_data
     external: true

@@ -45,7 +45,7 @@ import { useRouter } from "next/navigation";
 import DashboardLayout from "@/Components/Layout/DashboardLayout";
 import { useUserStore } from "@/lib/stores/userStore";
 import { useDashboardStore } from "@/lib/stores/dashboardStore";
-import { getMyDomains } from "@/lib/constants";
+import { getMyDomains, HOSPITAL_CHAT_ACCESS } from "@/lib/constants";
 import axios from "axios";
 import FeedbackModal from "@/Components/UI/FeedbackModal";
 
@@ -218,7 +218,7 @@ const VideoBackground = memo(function VideoBackground({
 });
 
 // Tools configuration
-const createTools = (userRole: string | null, isSubadmin: boolean = false) => [
+const createTools = (userRole: string | null, isSubadmin: boolean = false, hasHospitalAccess: boolean = false, isHospitalAdmin: boolean = false) => [
   {
     iconName: "MessageSquare",
     title: "जिज्ञासा- AI Chat",
@@ -496,6 +496,42 @@ const createTools = (userRole: string | null, isSubadmin: boolean = false) => [
       },
     ]
     : []),
+  ...(hasHospitalAccess
+    ? [{
+        iconName: "MessageCircle",
+        title: "Hospital AI Chat",
+        description:
+          "Chat with hospital medical records using natural language queries.",
+        features: [
+          "Natural language to SQL",
+          "Chat with patient data",
+          "Query hospital records",
+          "AI-powered insights",
+        ],
+        path: "/hospital-chat",
+        color: "army-card border-army-olive/30",
+        tags: ["nl2sql", "hospital", "medical", "chatbot", "ai"],
+        videoSrc: "/videos/tools-cards/LLM-chat.mp4",
+      }]
+    : []),
+  ...(isHospitalAdmin
+    ? [{
+        iconName: "Settings",
+        title: "Hospital Admin",
+        description:
+          "Manage hospital application users, data uploads, and system settings.",
+        features: [
+          "User Management",
+          "Grant/Revoke Chat Access",
+          "Data Upload & Ingestion",
+          "Hospital System Settings",
+        ],
+        path: "/hospital-admin",
+        color: "army-card border-army-olive/30",
+        tags: ["hospital", "admin", "medical", "users", "data"],
+        videoSrc: "/videos/tools-cards/LLM-chat.mp4",
+      }]
+    : []),
   ...(userRole === "admin"
     ? [
       {
@@ -558,6 +594,8 @@ const Dashboard = () => {
     {}
   );
   const [isSubadmin, setIsSubadmin] = useState<boolean>(false);
+  const [hasHospitalAccess, setHasHospitalAccess] = useState<boolean>(false);
+  const [isHospitalAdmin, setIsHospitalAdmin] = useState<boolean>(false);
   const [messages, setMessages] = useState<{ id: string; text: string }[]>([]);
   const [showMessagesModal, setShowMessagesModal] = useState(false);
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
@@ -719,7 +757,25 @@ const Dashboard = () => {
     checkSubadminStatus()
   }, [role])
 
-  const tools = useMemo(() => createTools(role, isSubadmin), [role, isSubadmin]);
+  // const tools = useMemo(() => createTools(role, isSubadmin), [role, isSubadmin]);
+    const tools = useMemo(() => createTools(role, isSubadmin, hasHospitalAccess, isHospitalAdmin), [role, isSubadmin, hasHospitalAccess, isHospitalAdmin]);
+
+    useEffect(() => {
+    const checkHospitalAccess = async () => {
+      try {
+        const response = await axios.get(HOSPITAL_CHAT_ACCESS, {
+          withCredentials: true
+        });
+        setHasHospitalAccess(response.data.has_access === true);
+        setIsHospitalAdmin(response.data.is_admin === true);
+      } catch (error) {
+        setHasHospitalAccess(false);
+        setIsHospitalAdmin(false);
+      }
+    };
+    checkHospitalAccess();
+  }, []);
+
 
   // Filter tools based on search
   const filteredTools = useMemo(() => {

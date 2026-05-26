@@ -1,0 +1,46 @@
+# Prakshepan NL2SQL Intelligence Engine v3.1 - Enhanced with Chat
+# Air-gapped deployment — all packages must be pre-downloaded as wheels
+
+# ── Core Web Framework ───────────────────────────────────────
+uvicorn
+fastapi==0.115.14
+fastapi-offline==1.7.3
+python-multipart==0.0.20
+
+# ── HTTP Client (Ollama communication) ───────────────────────
+httpx>=0.24.0
+
+# ── Data Validation ──────────────────────────────────────────
+pydantic>=2.0.0
+
+# ── SQL Parsing & AST Validation ─────────────────────────────
+sqlglot>=18.0.0
+
+# ── Text Processing ──────────────────────────────────────────
+jellyfish>=1.0.0
+
+# ── DB and Ingestion ─────────────────────────────────────────
+psycopg2-binary>=2.9.9
+pandas>=2.0.0
+openpyxl>=3.1.0
+SQLAlchemy>=2.0.0
+
+# ── MongoDB Support for Chat Storage ───────────────────────────────
+pymongo>=4.0.0
+motor>=3.0.0
+
+# ── Authentication & Security ───────────────────────────────────────
+python-jose[cryptography]>=3.3.0
+passlib[bcrypt]>=1.7.4
+
+# ── ML & Embeddings (CPU-only for air-gapped) ────────────────
+sentence-transformers>=2.2.0
+numpy>=1.24.0
+
+# ── For FAISS (CPU version only in air-gapped) ───────────────
+faiss-cpu>=1.7.4
+
+# ── Additional Utilities ─────────────────────────────────────
+python-dotenv>=1.0.0
+
+asyncpg

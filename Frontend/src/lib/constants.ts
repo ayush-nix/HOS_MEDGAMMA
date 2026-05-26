@@ -203,3 +203,17 @@ export const getAnalyticsRegistrations = "/api/v1/analytics/registrations";
 export const getAnalyticsServices = "/api/v1/analytics/services";
 export const getPersonalAnalytics = "/api/v1/analytics/personal";
 export const getCurrentlyActiveUsers = "/api/v1/analytics/currently-active-users";
+
+
+//hospital 
+export const HOSPITAL_CHAT_ACCESS = '/api/hospital/chat/access'
+export const HOSPITAL_NEW_CHAT = '/api/hospital/chat/new'
+export const HOSPITAL_CHAT_SESSION = '/api/hospital/chat/new';
+export const HOSPITAL_CHAT_MESSAGE = '/api/hospital/chat/message';
+export const HOSPITAL_CHAT_HISTORY = '/api/hospital/chat/history';
+export const HOSPITAL_CHAT_DELETE = '/api/hospital/chat/delete'
+export const HOSPITAL_CHAT_RENAME = '/api/hospital/chat/rename'
+
+export const HOSPITAL_ADMIN_UPLOAD = '/api/hospital/admin/upload';
+export const HOSPITAL_ADMIN_USER = '/api/hospital/admin/users'
+export const HOSPITAL_ADMIN_PERMISSION = '/api/hospital/admin/permissions'
