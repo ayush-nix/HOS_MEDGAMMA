@@ -116,12 +116,17 @@ class QueryUnderstandingEngine:
                 self._group_columns[group] = []
             self._group_columns[group].append(col["name"])
 
-    async def understand(self, query: str) -> dict:
+    async def understand(self, query: str, conversation_context: str = "") -> dict:
         """
         Full understanding pipeline:
         Phase A: Deterministic pre-processing (instant)
         Phase B: LLM Chain-of-Thought (1 call)
-        
+
+        Args:
+            query: User's natural language question
+            conversation_context: Formatted last-3-turn history for follow-up understanding.
+                                  Appended at END of CoT prompt as reference-only.
+
         Returns structured plan dict.
         """
         start = time.time()
@@ -129,8 +134,11 @@ class QueryUnderstandingEngine:
         # ── Phase A: Pre-LLM (zero cost) ─────────────────────
         phase_a = self._phase_a(query)
 
+        if not conversation_context:
+            conversation_context = self._get_active_conversation_context()
+
         # ── Phase B: LLM Chain-of-Thought ────────────────────
-        phase_b = await self._phase_b(query, phase_a)
+        phase_b = await self._phase_b(query, phase_a, conversation_context)
 
         elapsed_ms = int((time.time() - start) * 1000)
 
@@ -151,6 +159,10 @@ class QueryUnderstandingEngine:
         validated_filters = self._validate_filter_columns(
             phase_b.get("filter_conditions", [])
         )
+        validated_groups = self._validate_target_groups(
+            phase_b.get("target_groups", []),
+            phase_a["detected_groups"],
+        )
 
         # Merge Phase A + Phase B into final plan
         plan = {
@@ -166,7 +178,7 @@ class QueryUnderstandingEngine:
             # From LLM — VALIDATED against real schema
             "reasoning": phase_b.get("reasoning", ""),
             "resolved_question": phase_b.get("resolved_question", phase_a["expanded_query"]),
-            "target_groups": phase_b.get("target_groups", phase_a["detected_groups"]),
+            "target_groups": validated_groups,
             "target_columns": validated_cols,
             "filter_conditions": validated_filters,
             "aggregation": phase_b.get("aggregation"),
@@ -184,10 +196,53 @@ class QueryUnderstandingEngine:
         )
         return plan
 
+    def _validate_target_groups(self, llm_groups: list, deterministic_groups: list) -> list[str]:
+        """Keep only real schema groups so Agent 2 never falls back from table names."""
+        valid_groups = set(self._group_columns.keys())
+        if not valid_groups:
+            return deterministic_groups if isinstance(deterministic_groups, list) else []
+
+        selected = [
+            group for group in (llm_groups or [])
+            if isinstance(group, str) and group in valid_groups
+        ]
+        if selected:
+            return selected
+
+        fallback = [
+            group for group in (deterministic_groups or [])
+            if isinstance(group, str) and group in valid_groups
+        ]
+        if fallback:
+            if llm_groups:
+                logger.warning(
+                    "Agent 1 ignored invalid LLM groups %s; using deterministic groups %s",
+                    llm_groups,
+                    fallback,
+                )
+            return fallback
+
+        if llm_groups:
+            logger.warning(
+                "Agent 1 produced no valid groups from %s; falling back to all schema groups",
+                llm_groups,
+            )
+        return list(valid_groups)
+
+    @staticmethod
+    def _get_active_conversation_context() -> str:
+        """Read request-local Mongo-backed context captured by conversation routing."""
+        try:
+            from core.conversation_handler import conversation_handler
+            return conversation_handler.get_active_context()
+        except Exception as e:
+            logger.debug(f"Conversation context unavailable for Agent 1: {e}")
+            return ""
+
     def _phase_a(self, query: str) -> dict:
         """
         Phase A — Deterministic pre-processing. Zero LLM calls.
-        
+
         1. Abbreviation expansion
         2. Fuzzy entity matching against all column synonyms
         3. Intent classification
@@ -236,7 +291,8 @@ class QueryUnderstandingEngine:
             "semantic_conditions": semantic_conditions,
         }
 
-    async def _phase_b(self, original_query: str, phase_a: dict) -> dict:
+    async def _phase_b(self, original_query: str, phase_a: dict,
+                        conversation_context: str = "") -> dict:
         """Phase B — LLM Chain-of-Thought decomposition. 1 LLM call."""
         # Build group summary for prompt
         group_summary_lines = []
@@ -260,6 +316,17 @@ class QueryUnderstandingEngine:
             intent_types=", ".join(phase_a["intent_types"]),
             business_hints=hints_str,
         )
+
+        # ── Inject conversation context at END of prompt ─────
+        # WHY at the end: LLMs attend strongly to the beginning and end.
+        # By placing context AFTER the JSON schema instructions, it serves
+        # as reference material without overriding the main task.
+        if conversation_context:
+            prompt += (
+                "\n\nCONVERSATION HISTORY (reference only — DO NOT let this change your "
+                "SQL plan. Use ONLY to understand what the user has been discussing):\n"
+                f"{conversation_context}"
+            )
 
         try:
             raw = await llm_manager.reason(
@@ -382,7 +449,9 @@ class QueryUnderstandingEngine:
         # Sort by length descending so longer phrases match first
         sorted_terms = sorted(BUSINESS_TERM_HINTS.keys(), key=len, reverse=True)
         for term in sorted_terms:
-            if term in q_lower:
+            # Use regex word boundaries to prevent substring collisions (e.g. "disc" matching "discharged")
+            pattern = r'\b' + re.escape(term) + r'\b'
+            if re.search(pattern, q_lower):
                 hints.append(f"'{term}': {BUSINESS_TERM_HINTS[term]}")
         return hints
 
@@ -426,30 +495,30 @@ class QueryUnderstandingEngine:
         'A and B are high' → left as-is (both modify same subject)
         """
         q = query.lower().strip()
-        
+
         # Patterns that indicate logical splits
         split_patterns = [
             r'(.+?)\s+(?:but|however|yet|though|even though|while|although)\s+(.+)',
         ]
-        
+
         for pat in split_patterns:
             m = re.match(pat, q, re.IGNORECASE)
             if m:
                 parts = [m.group(1).strip(), m.group(2).strip()]
                 logger.info(f"Decomposed query into {len(parts)} parts: {parts}")
                 return parts
-        
+
         return [q]
 
     # ── Column Name Validation Gate ───────────────────────────
     def _validate_target_columns(self, columns: list) -> list[str]:
         """
         Scrub LLM-hallucinated column names from Agent 1 Phase B output.
-        
+
         WHY: The LLM sees a group summary with 10 columns per group and
         guesses names like "snow_depth_change" or "wind_speed_24h" that
         don't exist. These flow downstream and cause SQL failures.
-        
+
         ALGORITHM:
         1. Exact match (case-insensitive) → keep
         2. Fuzzy match (≥ 0.70) → replace with closest real column
@@ -457,21 +526,21 @@ class QueryUnderstandingEngine:
         """
         if not columns or not self.column_metadata:
             return columns if isinstance(columns, list) else []
-        
+
         all_names = [c["name"] for c in self.column_metadata]
         all_lower = {c.lower(): c for c in all_names}
-        
+
         validated = []
         for col in columns:
             if not isinstance(col, str):
                 continue
             col_lower = col.lower()
-            
+
             # Check 1: Exact match (case-insensitive)
             if col_lower in all_lower:
                 validated.append(all_lower[col_lower])
                 continue
-            
+
             # Check 2: Underscore-normalized match
             col_normalized = col_lower.replace("_", "")
             for real_name in all_names:
@@ -489,7 +558,7 @@ class QueryUnderstandingEngine:
                 else:
                     # DROP — this column is a hallucination
                     logger.warning(f"Agent 1: DROPPED hallucinated column '{col}' — no match found")
-        
+
         # Remove duplicates while preserving order
         seen = set()
         deduped = []
@@ -497,7 +566,7 @@ class QueryUnderstandingEngine:
             if c.lower() not in seen:
                 seen.add(c.lower())
                 deduped.append(c)
-        
+
         return deduped
 
     def _validate_filter_columns(self, filters: list) -> list:
@@ -507,21 +576,21 @@ class QueryUnderstandingEngine:
         """
         if not filters or not self.column_metadata:
             return filters if isinstance(filters, list) else []
-        
+
         all_names = [c["name"] for c in self.column_metadata]
         all_lower = {c.lower(): c for c in all_names}
-        
+
         validated = []
         for f in filters:
             if not isinstance(f, dict):
                 validated.append(f)
                 continue
-            
+
             col = f.get("column", "")
             if not col:
                 validated.append(f)
                 continue
-            
+
             col_lower = col.lower()
             if col_lower in all_lower:
                 f["column"] = all_lower[col_lower]
@@ -536,21 +605,21 @@ class QueryUnderstandingEngine:
                     validated.append(f)
                 else:
                     logger.warning(f"Agent 1: DROPPED filter with hallucinated column '{col}'")
-        
+
         return validated
 
     # ── Semantic Soft Hints (NOT hard filters) ─────────────────
     def _inject_semantic_conditions(self, query: str, fuzzy_matches: dict) -> list[dict]:
         """
         Convert vague domain terms into SOFT HINT strings.
-        
+
         CRITICAL DESIGN DECISION: These are returned as hint text for the LLM
         to consider, NOT as pre-baked WHERE conditions. Soft hints let the LLM
         reason about which column is most appropriate for the user's intent.
         """
         q_lower = query.lower()
         hints = []
-        
+
         SEMANTIC_HINTS = {
             # ── Mortality & Death ──
             "high mortality": "'high mortality' means mortality_rate_pct > 5% or COUNT(is_death=1) is high.",
@@ -584,14 +653,14 @@ class QueryUnderstandingEngine:
             "summer": "'summer' means season = 'SUMMER' (Apr-Jun). Heat stroke risk period.",
             "winter": "'winter' means season = 'WINTER' (Dec-Mar). Respiratory disease period.",
         }
-        
+
         matched_hints = []
         # Sort by length descending so longer phrases match first
         for phrase in sorted(SEMANTIC_HINTS.keys(), key=len, reverse=True):
             if phrase in q_lower:
                 matched_hints.append(SEMANTIC_HINTS[phrase])
                 logger.info(f"Semantic soft hint: '{phrase}'")
-                
+
         # ── TIER 3 FAISS DYNAMIC INJECTION ──
         try:
             from utils.disease_vector_cache import disease_vector_cache
@@ -606,24 +675,24 @@ class QueryUnderstandingEngine:
                 logger.info(f"FAISS Semantic Vector Intercepted: {match_codes} ({match_names})")
         except Exception as e:
             logger.error(f"FAISS semantic match failed: {e}")
-            
+
         return matched_hints
 
     # ── Query Complexity Classification ───────────────────────
     def classify_complexity(self, query: str, intent_types: list) -> str:
         """
         Classify query complexity for adaptive prompting.
-        
+
         EASY: Simple select, basic filter, show rows. → Ultra-minimal prompt.
         MEDIUM: Aggregation, grouping, ranking with filter. → Standard prompt.
         HARD: Subqueries, comparisons vs averages, temporal+filter, contradictions. → Full decomposition.
-        
+
         WHY: DIN-SQL research proves simple queries perform WORSE with complex
         prompts because the model gets confused by irrelevant rules/skeletons.
         "show top 10 rows" should NOT trigger a 2500-token prompt with 13 rules.
         """
         q = query.lower()
-        
+
         # HARD signals: subqueries, comparisons against averages, contradictions
         hard_signals = [
             "than average", "above average", "below average",
@@ -641,7 +710,7 @@ class QueryUnderstandingEngine:
         has_filter = any(w in q for w in ["where", "greater", "less", "more", "above", "below"])
         if has_temporal and has_filter:
             return "HARD"
-        
+
         # MEDIUM signals: aggregation, grouping, ranking with specifics
         medium_signals = [
             "average", "avg", "mean", "count", "how many",
@@ -654,6 +723,6 @@ class QueryUnderstandingEngine:
                 return "MEDIUM"
         if "AGGREGATION" in intent_types or "GROUPBY" in intent_types or "RANKING" in intent_types:
             return "MEDIUM"
-        
+
         # EASY: everything else (simple selects, show rows, basic filters)
         return "EASY"

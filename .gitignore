@@ -25,5 +25,3 @@ celerybeat-schedule
 mcp.json
 .cgcignore
 .codegraphcontext/
-
-Backend/hospital-nl-to-sql/data/

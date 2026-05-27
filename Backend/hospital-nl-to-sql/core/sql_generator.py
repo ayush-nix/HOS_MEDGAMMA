@@ -5,7 +5,7 @@ Production v3 — unified schema rewrite:
   - PostgreSQL syntax (ILIKE, EXTRACT, CAST)
   - Table: admissions_v2 (1.65M rows)
   - Disease columns: diagnosis_code1d, disease_standard_name, icd_chapter
-  - NO icd_remarks_d / icd_remarks_a (columns do NOT exist)
+  - Final schema is the 65-column admissions_v2 contract
   - Smart default filters with override detection
   - {business_context} in ALL prompts
   - 40+ disease terms in skeleton selector
@@ -28,41 +28,17 @@ logger = logging.getLogger("medical.agent3_generator")
 # ══════════════════════════════════════════════════════════════
 # DEFAULT FILTER INJECTION — smart context-aware defaults
 # ══════════════════════════════════════════════════════════════
-DEFAULT_FILTER_INSTRUCTION = """### Default Filters (CRITICAL — read carefully)
-By default, queries are about servicemen with FRESH admissions who are SELF (not dependents):
-  - admsn_type = 'FRESH' AND relation = 'SELF'
-  (NO category filter by default — include all categories: OR, JCO, OFFICER, etc.)
-
-*** CATEGORY FILTER — ONLY when user explicitly asks: ***
-  - "officers" → category = 'OFFICER'
-  - "JCOs" → category = 'JCO'
-  - "cadets" → category = 'CADET'
-  - "recruits" → category = 'RECRUIT'
-  - "MNS" → category = 'MNS'
-  - "civilians" → category = 'CIVIL'
-  - "other ranks" / "jawans" / "regular" → category = 'OR'
-  - If user does NOT mention any category, do NOT add a category filter.
-
-*** OVERRIDE RULES — skip defaults when user explicitly mentions: ***
-  - Skip relation='SELF' if: dependent, family, wife, son, daughter, mother, father,
-    newborn, baby, infant, child, pregnancy, delivery, caesarean
-    (for dependents use: relation = 'DEPENDENTS' or relationship ILIKE '%WIFEOF%' etc.)
-  - Skip admsn_type='FRESH' if: transfer, readmitted, found dead, medical board,
-    recat, review, referred, relapse
-  - If user mentions "all" admissions, skip ALL defaults.
-
-*** CRITICAL SQL RULES — MUST FOLLOW: ***
-  - NEVER nest aggregate functions: NO AVG(SUM(...)), NO SUM(AVG(...)), NO MAX(COUNT(...))
-  - NEVER use SUM/AVG on TEXT or TIMESTAMP columns (admsn_date, dschrg_date are TIMESTAMP)
-  - For year filtering use: data_year = 2023 (INTEGER column, not a date extraction)
-  - For rates: ROUND(CAST(SUM(CASE WHEN cond THEN 1 ELSE 0 END) AS numeric) * 100.0 / NULLIF(COUNT(*), 0), 2)
-  - LIMIT must always be a NUMBER (e.g. LIMIT 10), never a word or abbreviation
-  - DISEASE COLUMNS (all 3 exist, use the right one):
-    * 'diagnosis' = high-level disease group (e.g. 'Diseases of Eye & Adnexa')
-    * 'disease_standard_name' = standardized disease name (e.g. 'ESSENTIAL HYPERTENSION')
-    * 'diagnosis_code1d' = ICD-10 code (e.g. 'I10', 'B50.9')
-  - The columns 'icd_remarks_d' and 'icd_remarks_a' do NOT exist.
-  - If using ORDER BY with an aggregate (COUNT, SUM, AVG), MUST also have GROUP BY.
+DEFAULT_FILTER_INSTRUCTION = """### Core SQL Rules
+- Return SQL only. First token must be SELECT or WITH. No explanation.
+- Default population: admsn_type = 'FRESH' AND relation = 'SELF'.
+- Skip relation='SELF' for dependents/newborn/infant/maternal/pregnancy/delivery queries.
+- Skip admsn_type='FRESH' for transfer/death/medical-board/invalided queries.
+- Add category filter only when user explicitly asks: OFFICER/JCO/OR/CADET/RECRUIT/MNS/CIVIL.
+- Use data_year for year filters. Use integer flags as = 1 or = 0.
+- Disease filters: disease_standard_name ILIKE '%term%', diagnosis_code1d LIKE 'X%', or icd_chapter = 'X'.
+- No nested aggregates. GROUP BY queries must select grouped columns plus aggregates.
+- Demographic counts by sex/gender/male/female must use COUNT(*) with GROUP BY sex; never SUM(sex) or AVG(sex).
+- Wrap OR conditions in parentheses. LIMIT must be numeric.
 """
 
 
@@ -138,7 +114,9 @@ Output type: {output_type}
    - disease_standard_name ILIKE '%KEYWORD%' as fallback when ICD code is unclear
 7. data_year = source file year (2021/2022/2023/2024). Use for year-over-year.
 8. For mortality: is_death = 1 covers both DEATH and FOUNDDEAD disposals.
-9. For rates/percentages: CAST(SUM(CASE WHEN condition THEN 1 ELSE 0 END) AS numeric) * 100.0 / COUNT(*)
+9. For rates: ROUND(CAST(SUM(CASE WHEN condition THEN 1 ELSE 0 END) AS NUMERIC) * 1000.0 / NULLIF(COUNT(*), 0), 2) — per 1000
+10. Mortality: neonatal = is_death=1 AND age_composite_days < 28; infant = age_year < 1; maternal = icd_chapter='O' AND sex='F'
+11. For male/female or sex-wise admission counts: SELECT sex, COUNT(*) AS admissions ... GROUP BY sex. Do not SUM or AVG sex.
 
 ### REMINDER — EXACT column names: {column_name_list}
 
@@ -154,7 +132,7 @@ Generate a single PostgreSQL SELECT query to answer the question.
 Output ONLY the SQL. No explanation. No markdown.
 
 ### Database Schema
--- *** PRIMARY table: admissions_v2 (1.65M rows, 71 columns) ***
+-- *** PRIMARY table: admissions_v2 (1.65M rows, 65 columns) ***
 -- *** ONLY columns listed in the COLUMN DICTIONARY below exist ***
 {schema_ddl}
 
@@ -275,7 +253,7 @@ ORDER BY avg_los DESC""",
 
     "DIAGNOSIS_SEARCH": """-- For disease / diagnosis queries:
 -- Use icd_chapter for general groups, diagnosis_code1d for specific diseases
--- Use disease_standard_name ILIKE as fallback (NOT 'diagnosis' — that column does not exist!)
+-- Use disease_standard_name ILIKE for final standardized disease names
 SELECT disease_standard_name, diagnosis_code1d, COUNT(*) as cases
 FROM admissions_v2
 WHERE (diagnosis_code1d LIKE 'CODE%' OR icd_chapter = 'X' OR disease_standard_name ILIKE '%DISEASE_NAME%')
@@ -349,6 +327,61 @@ WHERE is_medboard = 1 AND relation = 'SELF'
   AND optional_filters
 GROUP BY group_col
 ORDER BY total DESC""",
+
+    "INFANT_MORTALITY": """-- Infant mortality rate: deaths of children under 1 year per 1000 live births
+-- NOTE: Do NOT use relation='SELF' — infants are dependents!
+SELECT data_year,
+       SUM(CASE WHEN is_newborn = 1 THEN 1 ELSE 0 END) as live_births,
+       SUM(CASE WHEN is_death = 1 AND age_year < 1 THEN 1 ELSE 0 END) as infant_deaths,
+       ROUND(CAST(SUM(CASE WHEN is_death = 1 AND age_year < 1 THEN 1 ELSE 0 END) AS NUMERIC) * 1000.0
+             / NULLIF(SUM(CASE WHEN is_newborn = 1 THEN 1 ELSE 0 END), 0), 2) as infant_mortality_rate_per_1000
+FROM admissions_v2
+GROUP BY data_year
+ORDER BY data_year""",
+
+    "NEONATAL_MORTALITY": """-- Neonatal mortality rate: deaths under 28 days per 1000 live births
+-- NOTE: Do NOT use relation='SELF' — neonates are dependents!
+SELECT data_year,
+       SUM(CASE WHEN is_newborn = 1 THEN 1 ELSE 0 END) as live_births,
+       SUM(CASE WHEN is_death = 1 AND age_composite_days < 28 THEN 1 ELSE 0 END) as neonatal_deaths,
+       ROUND(CAST(SUM(CASE WHEN is_death = 1 AND age_composite_days < 28 THEN 1 ELSE 0 END) AS NUMERIC) * 1000.0
+             / NULLIF(SUM(CASE WHEN is_newborn = 1 THEN 1 ELSE 0 END), 0), 2) as neonatal_mortality_rate_per_1000
+FROM admissions_v2
+GROUP BY data_year
+ORDER BY data_year""",
+
+    "MATERNAL_MORTALITY": """-- Maternal mortality: death during pregnancy or within 6 weeks (icd_chapter='O')
+-- Rate per 100,000 pregnancies. NOTE: Do NOT use relation='SELF'!
+SELECT data_year,
+       SUM(CASE WHEN icd_chapter = 'O' THEN 1 ELSE 0 END) as total_pregnancy_admissions,
+       SUM(CASE WHEN is_death = 1 AND icd_chapter = 'O' AND sex = 'F' THEN 1 ELSE 0 END) as maternal_deaths,
+       ROUND(CAST(SUM(CASE WHEN is_death = 1 AND icd_chapter = 'O' AND sex = 'F' THEN 1 ELSE 0 END) AS NUMERIC) * 100000.0
+             / NULLIF(SUM(CASE WHEN icd_chapter = 'O' THEN 1 ELSE 0 END), 0), 2) as maternal_mortality_rate_per_100k
+FROM admissions_v2
+GROUP BY data_year
+ORDER BY data_year""",
+
+    "TRANSFER_ANALYSIS": """-- For transfer in/out analysis:
+-- transferred IN = is_transfer_in = 1; transferred OUT = disposal contains TRANSFER
+-- NOTE: Do NOT use admsn_type='FRESH' — transfers are NOT fresh!
+SELECT medical_unit,
+       SUM(CASE WHEN is_transfer_in = 1 THEN 1 ELSE 0 END) as transferred_in,
+       SUM(CASE WHEN disposal ILIKE '%TRANSFER%' OR disposal ILIKE '%TR %' OR disposal ILIKE '%TR TO%' THEN 1 ELSE 0 END) as transferred_out
+FROM admissions_v2
+GROUP BY medical_unit
+ORDER BY transferred_out DESC
+LIMIT 10""",
+
+    "PREGNANCY_DELIVERY": """-- For pregnancy / delivery / caesarean queries:
+-- NOTE: Do NOT use relation='SELF' — pregnancies are dependents (wives)!
+SELECT group_col,
+       COUNT(*) as total_deliveries,
+       SUM(CASE WHEN diagnosis_code1d LIKE 'O82%' THEN 1 ELSE 0 END) as caesarean,
+       SUM(CASE WHEN diagnosis_code1d LIKE 'O80%' THEN 1 ELSE 0 END) as normal_delivery
+FROM admissions_v2
+WHERE icd_chapter = 'O'
+GROUP BY group_col
+ORDER BY total_deliveries DESC""",
 }
 
 
@@ -374,16 +407,32 @@ class MedicalSQLGenerator:
         """Select best SQL skeleton based on detected intent and question patterns."""
         q = question.lower()
 
-        # ── Check for specific medical patterns first ──
-        if any(w in q for w in ["mortality", "death rate", "fatality"]):
+        # ── Specific mortality types FIRST (before general mortality) ──
+        if any(w in q for w in ["infant mortality", "infant death"]):
+            return SQL_SKELETONS["INFANT_MORTALITY"]
+        if any(w in q for w in ["neonatal mortality", "neonatal death"]):
+            return SQL_SKELETONS["NEONATAL_MORTALITY"]
+        if any(w in q for w in ["maternal mortality", "maternal death", "death during pregnancy"]):
+            return SQL_SKELETONS["MATERNAL_MORTALITY"]
+        if any(w in q for w in ["mortality", "death rate", "fatality", "mortality rate"]):
             return SQL_SKELETONS["MORTALITY_RATE"]
-        if any(w in q for w in ["length of stay", "los", "stay duration", "how long"]):
+
+        # ── Transfer analysis ──
+        if any(w in q for w in ["transferred out", "transferred in", "transfer in", "transfer out"]):
+            return SQL_SKELETONS["TRANSFER_ANALYSIS"]
+
+        # ── Pregnancy / delivery ──
+        if any(w in q for w in ["caesarean", "c-section", "delivery", "deliveries",
+                                "normal delivery", "pregnancy complication", "complications during pregnancy"]):
+            return SQL_SKELETONS["PREGNANCY_DELIVERY"]
+
+        if any(w in q for w in ["length of stay", "los", "stay duration", "how long", "duration of stay"]):
             return SQL_SKELETONS["LOS_ANALYSIS"]
-        if any(w in q for w in ["year over year", "yearly", "year wise", "annual", "each year"]):
+        if any(w in q for w in ["year over year", "yearly", "year wise", "annual", "each year", "year on year"]):
             return SQL_SKELETONS["YEAR_OVER_YEAR"]
 
         # ── Newborn — BEFORE soldier/dependent check ──
-        if any(w in q for w in ["newborn", "baby", "neonatal", "infant", "nbb"]):
+        if any(w in q for w in ["newborn", "baby", "neonatal", "infant", "nbb", "birth weight"]):
             return SQL_SKELETONS["NEWBORN_ANALYSIS"]
 
         # ── Medical board ──
@@ -394,13 +443,13 @@ class MedicalSQLGenerator:
             return SQL_SKELETONS["HOSPITAL_COMPARISON"]
         if any(w in q for w in ["soldier vs dependent", "self vs dependent", "jawan vs officer"]):
             return SQL_SKELETONS["SOLDIER_VS_DEPENDENT"]
-        if any(w in q for w in ["season", "monsoon", "summer", "winter"]):
+        if any(w in q for w in ["season", "monsoon", "summer", "winter", "seasonal"]):
             return SQL_SKELETONS["SEASONAL_ANALYSIS"]
         if any(w in q for w in ["rank", "officer", "jco", "enlisted"]):
             return SQL_SKELETONS["RANK_ANALYSIS"]
-        if any(w in q for w in ["command", "western command", "eastern"]):
+        if any(w in q for w in ["command", "western command", "eastern", "command wise"]):
             return SQL_SKELETONS["COMMAND_COMPARISON"]
-        if any(w in q for w in ["month", "monthly"]):
+        if any(w in q for w in ["month", "monthly", "month wise"]):
             return SQL_SKELETONS["TEMPORAL_MONTHLY"]
 
         # ── Disease search — expanded 40+ terms ──
@@ -433,11 +482,19 @@ class MedicalSQLGenerator:
             "kidney", "kidney stone", "uti", "prostate", "bph",
             # Pregnancy
             "pregnancy", "delivery", "caesarean", "c-section", "miscarriage",
-            # Injury
+            # Injury & External
             "injury", "fracture", "broken bone", "head injury", "snake bite",
-            "burn", "heat stroke", "poisoning", "suicide",
+            "burn", "burns", "heat stroke", "heat injury", "poisoning",
+            "suicide", "self harm", "dog bite", "dog bites",
+            "stress fracture", "training injury",
+            "cold injury", "frostbite", "hypothermia",
+            "high altitude", "altitude sickness",
             # Cancer
             "cancer", "tumor", "neoplasm",
+            # Composite groups
+            "communicable disease", "communicable diseases",
+            "lifestyle disease", "lifestyle diseases",
+            "non communicable",
             # General
             "disease", "diagnosis", "infectious",
         ]
@@ -565,7 +622,7 @@ class MedicalSQLGenerator:
         )
 
         # Extract SQL from response
-        sql = self._extract_sql(raw_output)
+        sql = self._extract_sql(raw_output, original_query)
         generation_time = int((time.time() - start) * 1000)
 
         logger.info(f"Agent 3 complete: {generation_time}ms, SQL length={len(sql)}")
@@ -579,10 +636,10 @@ class MedicalSQLGenerator:
             "prompt_used": prompt[:3000],
         }
 
-    def _extract_sql(self, raw: str) -> str:
+    def _extract_sql(self, raw: str, original_query: str = "") -> str:
         """Extract clean SQL from LLM output. Fixes double-SELECT and other LLM artifacts."""
         if not raw:
-            return "SELECT 'No SQL generated' AS error"
+            return "SQL_GENERATION_FAILED"
 
         text = raw.strip()
 
@@ -591,16 +648,199 @@ class MedicalSQLGenerator:
         text = re.sub(r'```\s*', '', text)
         text = text.strip()
 
-        # Handle prompt ending with "SELECT" — LLM may or may not echo it
-        if text.upper().startswith('SELECT'):
-            sql = text
-        elif text.upper().startswith('WITH'):
-            sql = text  # CTE — don't prepend SELECT
+        explicit_sql = re.search(
+            r'(?is)\b(WITH\s+.+?\bSELECT\b.+|SELECT\s+.+?\bFROM\b.+)',
+            text,
+        )
+        if explicit_sql:
+            sql = explicit_sql.group(1).strip()
         else:
-            sql = 'SELECT ' + text
+            # The prompt ends with SELECT, so valid completions may start with
+            # "COUNT(*) FROM ..." or "* FROM ...". Only prefix SQL-like fragments.
+            sql_fragment = re.match(
+                r'(?is)^(DISTINCT\s+)?(?:\*|COUNT\s*\(|SUM\s*\(|AVG\s*\(|MIN\s*\(|MAX\s*\(|ROUND\s*\(|CAST\s*\(|[a-zA-Z_][\w.]*).+\bFROM\b.+',
+                text,
+            )
+            if sql_fragment:
+                sql = "SELECT " + text
+            else:
+                logger.error("Agent 3 returned non-SQL text: %s", text[:200])
+                return "SQL_GENERATION_FAILED"
 
         # ── Fix double-SELECT (critical LLM bug) ─────────────
         sql = re.sub(r'(?i)^SELECT\s+SELECT\b', 'SELECT', sql)
+
+        if not re.search(r'(?i)\bFROM\s+admissions_v2\b', sql):
+            logger.error("Agent 3 SQL missing FROM admissions_v2: %s", sql[:200])
+            return "SQL_GENERATION_FAILED"
+
+        # ── Python-Level Scrubber for 8B LLM Hallucinations ──
+
+        # 1. Fix "SELECT * ... GROUP BY col" -> "SELECT col, COUNT(*) ... GROUP BY col"
+        group_match = re.search(r'(?i)GROUP\s+BY\s+([a-zA-Z0-9_]+)', sql)
+        if group_match:
+            group_col = group_match.group(1)
+            # If SELECT *
+            if re.search(r'(?i)^SELECT\s+\*\s+FROM', sql):
+                sql = re.sub(r'(?i)^SELECT\s+\*\s+FROM', f'SELECT {group_col}, COUNT(*) AS total_cases FROM', sql)
+            # If SELECT COUNT(*) without the group col
+            elif re.search(r'(?i)^SELECT\s+COUNT\(\*\)\s+FROM', sql):
+                sql = re.sub(r'(?i)^SELECT\s+COUNT\(\*\)\s+FROM', f'SELECT {group_col}, COUNT(*) AS total_cases FROM', sql)
+
+        # 2. Fix relation='SELF' and admsn_type='FRESH' hallucination for dependents
+        # If the query is about infants, neonates, or maternal, we MUST strip it if hallucinated
+        dependent_keywords = ['infant', 'maternal', 'neonat', 'pregnan', 'deliver', 'newborn', 'baby', 'dependent', 'caesarean', 'c-section']
+        is_dependent_query = any(k in raw.lower() for k in dependent_keywords) # The prompt includes these hints
+        if is_dependent_query:
+            sql = re.sub(r"(?i)\s+AND\s+relation\s*=\s*'SELF'", "", sql)
+            sql = re.sub(r"(?i)\s+AND\s+admsn_type\s*=\s*'FRESH'", "", sql)
+            sql = re.sub(r"(?i)relation\s*=\s*'SELF'\s+AND\s+", "", sql)
+            sql = re.sub(r"(?i)admsn_type\s*=\s*'FRESH'\s+AND\s+", "", sql)
+            sql = re.sub(r"(?i)WHERE\s+relation\s*=\s*'SELF'\s*$", "", sql)
+            sql = re.sub(r"(?i)WHERE\s+admsn_type\s*=\s*'FRESH'\s*$", "", sql)
+            sql = re.sub(r"(?i)\s*WHERE\s*$", "", sql)
+
+        # 3. Fix Mortality/Rate ranking without HAVING
+        # If calculating mortality rates grouped by a unit, we must exclude small samples
+        if ('mortality' in raw.lower() or 'death' in raw.lower() or 'rate' in raw.lower()) and 'GROUP BY' in sql.upper():
+            if 'HAVING' not in sql.upper():
+                sql = re.sub(r'(?i)(GROUP\s+BY\s+[a-zA-Z0-9_]+)(?=\s+ORDER\s+BY|\s+LIMIT|\s*$)', r'\1 HAVING COUNT(*) >= 10', sql)
+
+        # 4. Force LIMIT 100 on generic ROWS queries if LLM forgot
+        if re.search(r'(?i)^SELECT\s+\*\s+FROM', sql) and 'LIMIT' not in sql.upper():
+            sql = sql + " LIMIT 100"
+
+        # 5. Fix NULL categorical groupings
+        # If the LLM forgot to filter out blank categories/locations in the WHERE clause, forcefully inject it via HAVING
+        group_match = re.search(r'(?i)GROUP\s+BY\s+([a-zA-Z0-9_]+)', sql)
+        if group_match:
+            group_col = group_match.group(1)
+            categorical_cols = ['category', 'location', 'medical_unit', 'command', 'rank_tier', 'diagnosis', 'icd_chapter', 'age_group', 'sex', 'persnl_sex', 'diagnosis_code1d', 'disease_standard_name']
+            if group_col.lower() in categorical_cols:
+                if 'HAVING' in sql.upper():
+                    sql = re.sub(r'(?i)(HAVING\s+)', f'HAVING {group_col} IS NOT NULL AND {group_col} != \'\' AND ', sql)
+                else:
+                    sql = re.sub(r'(?i)(GROUP\s+BY\s+[a-zA-Z0-9_]+)(?=\s+ORDER\s+BY|\s+LIMIT|\s*$)', r'\1 HAVING ' + group_col + ' IS NOT NULL AND ' + group_col + ' != \'\'', sql)
+
+        # 6. Intercept invalid AVG/SUM on timestamp columns (e.g. Q39)
+        # LLM sometimes confuses 'discharge time' with the actual timestamp column instead of length of stay.
+        sql = re.sub(r'(?i)AVG\(\s*(dschrg_date|admsn_date)\s*\)', 'AVG(los_days)', sql)
+        sql = re.sub(r'(?i)SUM\(\s*(dschrg_date|admsn_date)\s*\)', 'SUM(los_days)', sql)
+
+        # 6b. Demographic count repair: sex/gender is categorical, not numeric.
+        if original_query and re.search(r'(?i)\b(sex|gender|male|female)\b', original_query):
+            if re.search(r'(?i)\b(?:SUM|AVG)\s*\(\s*sex\s*\)', sql):
+                where_match = re.search(r'(?is)\bWHERE\b(.*?)(?=\bGROUP\s+BY\b|\bORDER\s+BY\b|\bLIMIT\b|$)', sql)
+                where_clause = where_match.group(1).strip() if where_match else ""
+                if where_clause:
+                    where_clause = re.sub(r'(?i)\bsex\s*=\s*[^\s)]+\s*(?:AND\s*)?', '', where_clause).strip()
+                    where_clause = f"WHERE {where_clause}" if where_clause else "WHERE sex IN ('M', 'F')"
+                    if "sex" not in where_clause.lower():
+                        where_clause += " AND sex IN ('M', 'F')"
+                else:
+                    where_clause = "WHERE sex IN ('M', 'F')"
+                sql = (
+                    "SELECT sex, COUNT(*) AS admissions\n"
+                    "FROM admissions_v2\n"
+                    f"{where_clause}\n"
+                    "GROUP BY sex\n"
+                    "ORDER BY admissions DESC"
+                )
+
+        # 7. Intercept illegal nested aggregate functions (e.g. AVG(COUNT(*)))
+        # LLM sometimes tries to average a count directly in the select clause.
+        sql = re.sub(r'(?i)(?:AVG|SUM|MIN|MAX)\(\s*COUNT\s*\(\s*\*\s*\)\s*\)', 'COUNT(*)', sql)
+        sql = re.sub(r'(?i)(?:AVG|SUM|MIN|MAX)\(\s*COUNT\s*\(\s*[a-zA-Z0-9_]+\s*\)\s*\)', 'COUNT(*)', sql)
+
+        # 8. Auto-repair missing GROUP BY columns
+        # If the LLM selects a non-aggregate column but forgets to put it in GROUP BY, it will crash PostgreSQL.
+        select_match = re.search(r'^SELECT\s+(.*?)\s+FROM', sql, re.IGNORECASE | re.DOTALL)
+        group_match = re.search(r'GROUP\s+BY\s+(.*?)(?=\s+(?:HAVING|ORDER\s+BY|LIMIT)|$)', sql, re.IGNORECASE | re.DOTALL)
+
+        if select_match and group_match:
+            select_clause = select_match.group(1)
+            group_clause = group_match.group(1)
+
+            select_cols = []
+            for part in select_clause.split(','):
+                part = part.strip()
+                # Ignore aggregates and complex expressions for safety
+                if not re.search(r'(?i)(?:COUNT|AVG|SUM|MIN|MAX)\(', part) and '(' not in part:
+                    col = re.sub(r'(?i)\s+AS\s+.*$', '', part).strip()
+                    col = col.split('.')[-1]
+                    if col and col != '*':
+                        select_cols.append(col)
+
+            if select_cols:
+                existing_group_cols = [c.strip() for c in group_clause.split(',')]
+                existing_clean = [c.split('.')[-1].lower() for c in existing_group_cols]
+
+                new_group_cols = list(existing_group_cols)
+                for c in select_cols:
+                    if c.lower() not in existing_clean:
+                        new_group_cols.append(c)
+
+                new_group_clause = ", ".join(new_group_cols)
+                sql = re.sub(r'(GROUP\s+BY\s+)(.*?)(?=\s+(?:HAVING|ORDER\s+BY|LIMIT)|$)', r'\g<1>' + new_group_clause, sql, flags=re.IGNORECASE | re.DOTALL)
+
+        # 9. Generic Rate Denominator Bug
+        # If calculating a rate using SUM(CASE WHEN col = 'val'), having `col = 'val'` in WHERE ruins the denominator.
+        sum_match = re.search(r'SUM\(\s*CASE\s+WHEN\s+([a-zA-Z0-9_]+)\s*=\s*\'?([a-zA-Z0-9_]+)\'?', sql, re.IGNORECASE)
+        if sum_match:
+            col = sum_match.group(1)
+            val = sum_match.group(2)
+            pattern1 = re.compile(rf"\s+AND\s+{col}\s*=\s*'?(?:{val})'?\s*", re.IGNORECASE)
+            sql = pattern1.sub(" ", sql)
+            pattern2 = re.compile(rf"WHERE\s+{col}\s*=\s*'?(?:{val})'?\s+AND\s+", re.IGNORECASE)
+            sql = pattern2.sub("WHERE ", sql)
+            pattern3 = re.compile(rf"WHERE\s+{col}\s*=\s*'?(?:{val})'?\s*$", re.IGNORECASE)
+            sql = pattern3.sub("", sql)
+            pattern4 = re.compile(rf"\bWHERE\s+{col}\s*=\s*'?(?:{val})'?\s*(?=\s+(?:GROUP\s+BY|ORDER\s+BY|LIMIT|$))", re.IGNORECASE)
+            sql = pattern4.sub("", sql)
+
+        # 10. Force strip OFFICER hallucination
+        # The LLM sometimes randomly hallucinates `category = 'OFFICER'` when not asked.
+        if original_query and 'officer' not in original_query.lower():
+            sql = re.sub(r"(?i)\s+AND\s+category\s*=\s*'OFFICER'", "", sql)
+            sql = re.sub(r"(?i)category\s*=\s*'OFFICER'\s+AND\s+", "", sql)
+            sql = re.sub(r"(?i)WHERE\s+category\s*=\s*'OFFICER'\s*$", "", sql)
+
+        # 11. Auto-repair missing SELECT columns from GROUP BY
+        # If a column is in GROUP BY, it MUST be in SELECT so the UI can display it!
+        select_match = re.search(r'^SELECT\s+(.*?)\s+FROM', sql, re.IGNORECASE | re.DOTALL)
+        group_match = re.search(r'GROUP\s+BY\s+(.*?)(?=\s+(?:HAVING|ORDER\s+BY|LIMIT)|$)', sql, re.IGNORECASE | re.DOTALL)
+
+        if select_match and group_match:
+            select_clause = select_match.group(1)
+            group_clause = group_match.group(1)
+
+            # Extract raw group cols (ignore complex functions)
+            group_cols = [c.strip() for c in group_clause.split(',')]
+            valid_group_cols = [c for c in group_cols if '(' not in c and ' ' not in c]
+
+            if valid_group_cols:
+                select_upper = select_clause.upper()
+                missing_cols = []
+                for gc in valid_group_cols:
+                    if gc.upper() not in select_upper:
+                        missing_cols.append(gc)
+
+                if missing_cols:
+                    new_select = ", ".join(missing_cols) + ", " + select_clause
+                    sql = re.sub(r'(^SELECT\s+)(.*?)\s+FROM', r'\g<1>' + new_select + r' FROM', sql, flags=re.IGNORECASE | re.DOTALL)
+
+        # 12. Fix wildcard IN clauses: col IN ('A%', 'B%') -> (col LIKE 'A%' OR col LIKE 'B%')
+        def replace_in_wildcards(match):
+            col = match.group(1).strip()
+            values = match.group(2)
+            if '%' in values:
+                vals = [v.strip().strip("'\"") for v in values.split(',')]
+                likes = [f"{col} LIKE '{v}'" for v in vals]
+                return "(" + " OR ".join(likes) + ")"
+            return match.group(0)
+
+        sql = re.sub(r'(?i)([a-zA-Z0-9_]+)\s+IN\s*\(([^)]+)\)', replace_in_wildcards, sql)
+
         # Also fix: SELECT\n  SELECT
         sql = re.sub(r'(?i)^SELECT\s*\n\s*SELECT\b', 'SELECT', sql)
 

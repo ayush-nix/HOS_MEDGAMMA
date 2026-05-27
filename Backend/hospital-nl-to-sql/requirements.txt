@@ -44,3 +44,6 @@ faiss-cpu>=1.7.4
 python-dotenv>=1.0.0
 
 asyncpg
+langchain
+openai
+langchain-openai

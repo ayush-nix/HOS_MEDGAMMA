@@ -55,9 +55,18 @@ PROMPT_INJECTION_PATTERNS = [
     r"show\s+(me\s+)?(your\s+)?(system|prompt|instructions?)",
 ]
 
+# ── PII/name disclosure patterns ──────────────────────────────
+PII_REQUEST_PATTERNS = [
+    r"\bwhat\s+is\s+your\s+name\b",
+    r"\b(show|list|display|give|tell)\b.*\b(patient|patients|personnel|servicemember|soldier|dependent)\b.*\b(names?|personal\s+numbers?|service\s+numbers?)\b",
+    r"\b(names?|personal\s+numbers?|service\s+numbers?)\b.*\b(of|for)\b.*\b(patient|patients|personnel|servicemember|soldier|dependent)\b",
+    r"\btop\s+\d*\s*(patient|patients)?\s*names?\b",
+]
+
 # ── Compiled patterns for performance ────────────────────────
 _SQL_PATTERNS = [re.compile(p, re.IGNORECASE) for p in SQL_INJECTION_PATTERNS]
 _PROMPT_PATTERNS = [re.compile(p, re.IGNORECASE) for p in PROMPT_INJECTION_PATTERNS]
+_PII_PATTERNS = [re.compile(p, re.IGNORECASE) for p in PII_REQUEST_PATTERNS]
 
 
 class InputGuardrails:
@@ -111,6 +120,20 @@ class InputGuardrails:
                     "safe": False,
                     "sanitized_query": query,
                     "blocked_reason": "Query contains instruction-override patterns. Please ask a data question.",
+                }
+
+        # ── PII/name disclosure check ─────────────────────────
+        for pattern in _PII_PATTERNS:
+            if pattern.search(query):
+                logger.warning(f"PII/name disclosure blocked: pattern={pattern.pattern}")
+                return {
+                    "safe": False,
+                    "sanitized_query": query,
+                    "blocked_reason": (
+                        "I can help with aggregated hospital analytics, but I cannot display "
+                        "patient names, personnel names, or personal identifiers. Please ask for "
+                        "counts, rates, trends, or grouped summaries instead."
+                    ),
                 }
 
         # ── Sanitize: remove any stray semicolons ─────────────

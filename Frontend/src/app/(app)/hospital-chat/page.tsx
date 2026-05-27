@@ -100,12 +100,13 @@ const ChatPage = () => {
                     chats: Array<{
                         chat_id: string;
                         created_at: string;
+                        updated_at?: string | null;
                         name?: string | null;
                         messages: Array<{
                             role: 'user' | 'assistant';
                             content: string;
                             sql_query?: string | null;
-                            query_result?: any | null;
+                            query_result?: unknown | null;
                         }>;
                     }>;
                 };

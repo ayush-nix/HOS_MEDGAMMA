@@ -29,15 +29,19 @@ RULES:
 1. Return ONLY the corrected SQL query. No explanation. No markdown.
 2. Use ONLY column names from the CREATE TABLE above. Copy-paste EXACTLY.
 3. Table name: {table_name}
-4. PostgreSQL syntax only: ILIKE for case-insensitive, EXTRACT for dates, LIMIT N (not TOP N).
+4. PostgreSQL syntax only: ILIKE for case-insensitive, LIMIT N (not TOP N).
 5. NEVER nest aggregate functions: NO AVG(SUM(...)), NO MAX(COUNT(...)). Use subquery/CTE instead.
-6. LIMIT must be a NUMBER (e.g. LIMIT 10). Never use words.
+6. LIMIT must be a NUMBER (e.g. LIMIT 10). Never use words or column names as LIMIT.
 7. If using ORDER BY with aggregate (COUNT, SUM, AVG), MUST have a matching GROUP BY clause.
-8. Disease columns: 'diagnosis' (high-level group), 'disease_standard_name' (specific), 'diagnosis_code1d' (ICD code).
-9. 'icd_remarks_d' and 'icd_remarks_a' do NOT exist.
-10. category values: 'OR' (regular), 'JCO', 'OFFICER', 'RECRUIT', 'MNS', 'CADET', 'CIVIL'.
-11. relation values: 'SELF', 'DEPENDENTS'. relationship = 'SELF','WIFEOF','SONOF','FATHEROF', etc.
-12. For year filtering use data_year (INTEGER, 2021-2024), NOT EXTRACT from admsn_date.
+8. Disease filtering: use disease_standard_name ILIKE '%KEYWORD%' for text search, diagnosis_code1d LIKE 'X%' for ICD code matching, icd_chapter = 'X' for broad disease groups.
+9. category values: 'OR' (regular soldiers), 'JCO', 'OFFICER', 'RECRUIT', 'MNS', 'CADET', 'CIVIL'.
+10. relation values: 'SELF' (serving soldier), 'DEPENDENTS' (family). relationship = 'SELF','WIFEOF','SONOF','FATHEROF','MOTHEROF', etc.
+11. For year filtering use data_year (INTEGER, 2021-2024), NOT EXTRACT from admsn_date.
+12. is_death=1 for deaths. Mortality rate = SUM(CASE WHEN is_death=1 THEN 1 ELSE 0 END)::NUMERIC * 1000.0 / NULLIF(COUNT(*), 0).
+13. Neonatal mortality: is_death=1 AND age_composite_days < 28. Infant: age_year < 1. Maternal: icd_chapter='O' AND sex='F'.
+14. For disposal/outcome: DEATH, FOUNDDEAD, DSCHRGHOME, DSCHRGUNIT, S/L, TRANSFER, READMITTED, STILL ADMITTED, ABSCOND.
+15. For male/female or sex-wise admission counts: use SELECT sex, COUNT(*) AS admissions ... GROUP BY sex. sex is TEXT; never use SUM(sex) or AVG(sex).
+16. In GROUP BY queries, every non-aggregated selected column must appear in GROUP BY.
 
 EXACT COLUMN NAMES AVAILABLE:
 {column_names}
@@ -55,7 +59,7 @@ class SQLRefiner:
                      validate_fn=None) -> dict:
         """
         Attempt to fix a failed SQL query.
-        
+
         Args:
             failed_sql: the SQL that failed validation
             error: the specific error message
@@ -65,7 +69,7 @@ class SQLRefiner:
             table_name: table name
             column_names: list of valid column names
             validate_fn: callable to re-validate (returns ValidationResult)
-        
+
         Returns:
             {
                 "sql": str,
@@ -115,13 +119,21 @@ class SQLRefiner:
                 # Re-validate
                 if validate_fn:
                     result = validate_fn(refined_sql)
-                    if result.passed:
+
+                    # Handle both dictionary (from SQLExecutor) and ValidationResult objects
+                    passed = False
+                    fixed_sql = refined_sql
+                    if isinstance(result, dict):
+                        passed = result.get("success", False)
+                    else:
+                        passed = getattr(result, "passed", False)
+                        fixed_sql = getattr(result, "fixed_sql", refined_sql) or refined_sql
+
+                    if passed:
                         elapsed = int((time.time() - start) * 1000)
-                        # Use the auto-fixed version if available
-                        final_sql = result.fixed_sql if result.fixed_sql else refined_sql
                         logger.info(f"Agent 4: FIXED on attempt {attempt} in {elapsed}ms")
                         return {
-                            "sql": final_sql,
+                            "sql": fixed_sql,
                             "fixed": True,
                             "attempts": attempt,
                             "errors": errors,
@@ -129,9 +141,13 @@ class SQLRefiner:
                         }
                     else:
                         current_sql = refined_sql
-                        current_error = result.error
-                        current_pass = result.pass_number
-                        errors.append(result.error)
+                        if isinstance(result, dict):
+                            current_error = result.get("error", "Unknown validation error")
+                            current_pass = 1
+                        else:
+                            current_error = getattr(result, "error", "Unknown validation error")
+                            current_pass = getattr(result, "pass_number", 1)
+                        errors.append(current_error)
                 else:
                     # No validator provided — return as-is
                     elapsed = int((time.time() - start) * 1000)

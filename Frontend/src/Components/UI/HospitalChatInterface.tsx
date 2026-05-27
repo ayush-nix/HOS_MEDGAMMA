@@ -29,7 +29,7 @@ interface HospitalChatInterfaceProps {
   isChatStarted: boolean;
 }
 
-const HospitalChatInterface: React.FC<HospitalChatInterfaceProps> = ({ className, isChatStarted }) => {
+const HospitalChatInterface: React.FC<HospitalChatInterfaceProps> = ({ className }) => {
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -52,8 +52,8 @@ const HospitalChatInterface: React.FC<HospitalChatInterfaceProps> = ({ className
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
   const [editingValue, setEditingValue] = useState('');
 
-  const currentSessionLoading = currentSession?.loading || false;
-  const canChat = !!currentSession && chatId && !currentSessionLoading;
+  const currentSessionLoading = currentSession?.isLoading || false;
+  const canChat = Boolean(currentSession && chatId && !currentSessionLoading);
 
   const scrollToBottom = () => {
     if (messagesEndRef.current) {
@@ -122,7 +122,6 @@ const HospitalChatInterface: React.FC<HospitalChatInterfaceProps> = ({ className
         addMessage(sessionId, {
           role: 'user',
           content: message,
-          timestamp: new Date(),
         });
       }
 
@@ -131,7 +130,6 @@ const HospitalChatInterface: React.FC<HospitalChatInterfaceProps> = ({ className
         role: 'assistant' as const,
         content: '',
         loading: true,
-        timestamp: new Date(),
       };
       addMessage(sessionId, loadingMessage);
       queueScrollToBottom();
@@ -186,7 +184,7 @@ const HospitalChatInterface: React.FC<HospitalChatInterfaceProps> = ({ className
           errorMessage = 'Too many requests. Please wait a moment before sending another message.';
           toastTitle = 'Rate Limited';
           toastDescription = 'Please wait before sending another message';
-        } else if (status >= 400 && status < 500) {
+        } else if (typeof status === 'number' && status >= 400 && status < 500) {
           errorMessage = 'There was an issue with your request. Please check your input and try again.';
           toastTitle = 'Request Error';
           toastDescription = `Error ${status}: Please check your input`;
@@ -332,6 +330,17 @@ const HospitalChatInterface: React.FC<HospitalChatInterfaceProps> = ({ className
             </div>
           </div>
           <div className="flex items-center gap-2">
+            {currentSessionLoading && (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={handleStopGeneration}
+                className="h-9 rounded-lg px-3 text-xs"
+              >
+                <Square size={14} className="mr-1.5" />
+                Stop
+              </Button>
+            )}
             <Button
               type="button"
               variant="outline"

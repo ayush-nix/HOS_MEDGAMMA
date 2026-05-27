@@ -77,6 +77,11 @@ def validate_sql(sql: str, valid_columns: set, valid_tables: set,
     if not result.passed:
         return result
 
+    # ── Pass 2b: Required SELECT structure ────────────────────
+    result = _pass2b_required_structure(sql, valid_tables)
+    if not result.passed:
+        return result
+
     # ── Pass 3: Schema Conformance + STRICT Auto-Fix ──────────
     check_set = pruned_columns if pruned_columns else valid_columns
     result, sql, new_corrections = _pass3_schema(sql, check_set, valid_columns, valid_tables)
@@ -174,6 +179,36 @@ def _pass2_safety(sql: str) -> ValidationResult:
     return ValidationResult(passed=True, pass_number=2)
 
 
+def _pass2b_required_structure(sql: str, valid_tables: set) -> ValidationResult:
+    """Require executable SELECT/WITH queries to reference an allowed table."""
+    try:
+        parsed = sqlglot.parse_one(sql)
+    except Exception as e:
+        return ValidationResult(
+            passed=False,
+            error=f"SQL syntax error: {str(e)[:200]}",
+            pass_number=2,
+        )
+
+    tables = {table.name.lower() for table in parsed.find_all(exp.Table) if table.name}
+    if not tables:
+        return ValidationResult(
+            passed=False,
+            error="SQL must include FROM admissions_v2. A bare SELECT list is not executable for hospital data.",
+            pass_number=2,
+        )
+
+    invalid_tables = sorted(t for t in tables if t not in valid_tables)
+    if invalid_tables:
+        return ValidationResult(
+            passed=False,
+            error=f"Invalid table(s): {', '.join(invalid_tables)}. Use admissions_v2 only.",
+            pass_number=2,
+        )
+
+    return ValidationResult(passed=True, pass_number=2)
+
+
 def _pass3_schema(sql: str, primary_columns: set, all_columns: set,
                   valid_tables: set) -> tuple[ValidationResult, str, list]:
     """
@@ -193,6 +228,7 @@ def _pass3_schema(sql: str, primary_columns: set, all_columns: set,
 
     try:
         parsed = sqlglot.parse_one(sql)
+        aliases = _select_aliases(parsed)
 
         # Check table names
         for table in parsed.find_all(exp.Table):
@@ -218,6 +254,8 @@ def _pass3_schema(sql: str, primary_columns: set, all_columns: set,
                 continue
 
             col_lower = col_name.lower()
+            if col_lower in aliases:
+                continue
             
             # Check 1: Exact match in primary (pruned) columns
             if col_lower in {c.lower() for c in primary_columns}:
@@ -274,6 +312,19 @@ def _pass3_schema(sql: str, primary_columns: set, all_columns: set,
     except Exception as e:
         logger.warning(f"Pass 3 error: {e}")
         return ValidationResult(passed=True, pass_number=3), sql, corrections
+
+
+def _select_aliases(parsed) -> set[str]:
+    """Return SELECT aliases that are legal to reference later in the query."""
+    aliases = set()
+    try:
+        for projection in parsed.expressions or []:
+            alias = getattr(projection, "alias", None)
+            if alias:
+                aliases.add(alias.lower())
+    except Exception:
+        pass
+    return aliases
 
 
 def _get_closest_columns(query_col: str, valid_columns: set, n: int = 3) -> list[tuple[str, float]]:
@@ -489,6 +540,45 @@ def _pass6_consistency(sql: str, valid_columns: set) -> tuple[str, list]:
     return fixed, corrections
 
 
+def _group_by_projection_error(sql: str) -> str | None:
+    """Return an error when SELECT has bare columns missing from GROUP BY."""
+    try:
+        parsed = sqlglot.parse_one(sql)
+        group = parsed.args.get("group")
+        if not group:
+            return None
+
+        grouped_cols = set()
+        for expr in group.expressions or []:
+            if isinstance(expr, exp.Column):
+                grouped_cols.add(expr.name.lower())
+            elif hasattr(expr, "name") and expr.name:
+                grouped_cols.add(expr.name.lower())
+
+        if not grouped_cols:
+            return None
+
+        missing = []
+        aggregate_types = (exp.Count, exp.Sum, exp.Avg, exp.Min, exp.Max)
+        for projection in parsed.expressions or []:
+            if projection.find(aggregate_types):
+                continue
+            target = projection.this if isinstance(projection, exp.Alias) else projection
+            if isinstance(target, exp.Column):
+                col = target.name.lower()
+                if col not in grouped_cols:
+                    missing.append(target.name)
+
+        if missing:
+            return (
+                "GROUP BY query selects non-aggregated column(s) not present in GROUP BY: "
+                f"{', '.join(sorted(set(missing)))}. Add them to GROUP BY or aggregate/remove them."
+            )
+    except Exception as e:
+        logger.debug(f"GROUP BY projection check skipped: {e}")
+    return None
+
+
 def _pass7_structural(sql: str) -> tuple[ValidationResult, str, list]:
     """
     Pass 7: Fix structural SQL issues the LLM commonly generates.
@@ -559,6 +649,19 @@ def _pass7_structural(sql: str) -> tuple[ValidationResult, str, list]:
                 f"STRUCT_FIX: SELECT DISTINCT + ORDER BY aggregate → GROUP BY {col}"
             )
             logger.info(f"Pass 7: Fixed DISTINCT+aggregate → GROUP BY {col}")
+
+    # ── Fix 2b: selected columns must be grouped or aggregated ──
+    group_projection_error = _group_by_projection_error(fixed)
+    if group_projection_error:
+        return (
+            ValidationResult(
+                passed=False,
+                error=group_projection_error,
+                pass_number=7,
+            ),
+            fixed,
+            corrections,
+        )
 
     # ── Fix 3: Non-numeric LIMIT ──────────────────────────────
     limit_match = re.search(r'\bLIMIT\s+([a-zA-Z_]\w*)\s*$', fixed, re.IGNORECASE)

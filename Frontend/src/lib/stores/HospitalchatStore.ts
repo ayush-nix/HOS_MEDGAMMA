@@ -10,7 +10,7 @@ export interface HospitalChatMessage {
   /** SQL query for hospital chatbot */
   sqlQuery?: string | null;
   /** Query result data for hospital chatbot */
-  queryResult?: any | null;
+  queryResult?: unknown | null;
 }
 
 export interface HospitalChatApiResponse {
@@ -23,7 +23,7 @@ export interface HospitalChatApiResponse {
   /** SQL query for hospital chatbot */
   sql?: string | null;
   /** Query result data for hospital chatbot */
-  data?: any | null;
+  data?: unknown | null;
 }
 
 export interface HospitalChatSession {

@@ -4,6 +4,7 @@ import { useState, useRef, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { useUserStore } from '@/lib/stores/userStore';
 import axios from 'axios';
+import { AxiosError } from 'axios';
 import { toast } from '@/Hooks/useToast';
 import { sessionLoggedOut } from '@/lib/utils';
 import DashboardLayout from '@/Components/Layout/DashboardLayout';
@@ -322,17 +323,19 @@ const HospitalAdminPage = () => {
 
       setFiles([]);
       setTimeout(() => window.location.reload(), 1500);
-    } catch (error: any) {
-      if (error.response?.status === 401) {
-        sessionLoggedOut(error, toast, router);
-      } else {
-        toast({
-          title: 'Upload Failed',
-          description: error.response?.data?.detail || 'An error occurred during upload',
-          variant: 'destructive',
-        });
-      }
-    } finally {
+    } catch (error: unknown) {
+        const axiosError = error as AxiosError<{ detail?: string }>;
+
+        if (axiosError.response?.status === 401) {
+          sessionLoggedOut(axiosError, toast, router);
+        } else {
+          toast({
+            title: 'Upload Failed',
+            description: axiosError.response?.data?.detail || 'An error occurred during upload',
+            variant: 'destructive',
+          });
+        }
+      } finally {
       setUploading(false);
     }
   };

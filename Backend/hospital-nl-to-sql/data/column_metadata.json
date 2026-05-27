@@ -1,0 +1,1029 @@
+{
+  "primary_table": "admissions_v2",
+  "table_description": "Military hospital admissions table loaded from the 65-column final schema.",
+  "columns": [
+    {
+      "name": "diagnosis",
+      "type": "text",
+      "description": "Original diagnosis text from admission register (raw, may be null)",
+      "group": "Diagnosis",
+      "display": "Diagnosis Text",
+      "synonyms": [
+        "diagnosis text",
+        "disease",
+        "illness",
+        "condition",
+        "ailment",
+        "sickness",
+        "medical condition",
+        "what disease"
+      ]
+    },
+    {
+      "name": "id1",
+      "type": "float",
+      "description": "Record identifier from source data",
+      "group": "Identifiers",
+      "display": "Record ID",
+      "synonyms": [
+        "record id",
+        "id"
+      ]
+    },
+    {
+      "name": "medical_unit",
+      "type": "text",
+      "description": "Name of the military hospital (e.g. MH BAREILLY, CH LUCKNOW). 170 unique hospitals",
+      "group": "Hospital",
+      "display": "Medical Unit / Hospital",
+      "synonyms": [
+        "hospital",
+        "hospital name",
+        "medical unit",
+        "unit",
+        "which hospital",
+        "hospital wise",
+        "military hospital"
+      ]
+    },
+    {
+      "name": "and_no",
+      "type": "text",
+      "description": "Army Number / service number (e.g. IC-12345, JC-67890)",
+      "group": "Military",
+      "display": "Army Number",
+      "synonyms": [
+        "army number",
+        "service number",
+        "and number",
+        "personal number"
+      ]
+    },
+    {
+      "name": "admsn_date",
+      "type": "text",
+      "description": "Date of hospital admission (timestamp). Use data_year for year filtering, not EXTRACT",
+      "group": "Admission",
+      "display": "Admission Date",
+      "synonyms": [
+        "admission date",
+        "date admitted",
+        "when admitted",
+        "date of admission",
+        "admitted on"
+      ]
+    },
+    {
+      "name": "name",
+      "type": "text",
+      "description": "Patient name",
+      "group": "Identifiers",
+      "display": "Patient Name",
+      "synonyms": [
+        "patient name",
+        "name of patient"
+      ]
+    },
+    {
+      "name": "age_year",
+      "type": "float",
+      "description": "Patient age in years at admission (0 for neonates/infants). Range 0-120",
+      "group": "Demographics",
+      "display": "Age (Years)",
+      "unit": "years",
+      "synonyms": [
+        "age",
+        "patient age",
+        "years old",
+        "how old",
+        "age of patient",
+        "age in years"
+      ]
+    },
+    {
+      "name": "age_month",
+      "type": "float",
+      "description": "Patient age months component (0-11). Important for infant queries",
+      "group": "Demographics",
+      "display": "Age (Months)",
+      "unit": "months",
+      "synonyms": [
+        "age months",
+        "months old",
+        "age in months"
+      ]
+    },
+    {
+      "name": "age_days",
+      "type": "float",
+      "description": "Patient age days component (0-30). Critical for neonatal mortality (death < 28 days)",
+      "group": "Demographics",
+      "display": "Age (Days)",
+      "unit": "days",
+      "synonyms": [
+        "age days",
+        "days old",
+        "age in days",
+        "neonatal age"
+      ]
+    },
+    {
+      "name": "sex",
+      "type": "text",
+      "description": "Patient gender (M=Male, F=Female)",
+      "group": "Demographics",
+      "display": "Gender",
+      "enum": [
+        "M",
+        "F"
+      ],
+      "synonyms": [
+        "gender",
+        "sex",
+        "male female",
+        "male",
+        "female",
+        "man woman",
+        "men women"
+      ]
+    },
+    {
+      "name": "marital_status",
+      "type": "text",
+      "description": "Patient marital status",
+      "group": "Demographics",
+      "display": "Marital Status",
+      "enum": [
+        "MARRIED",
+        "SINGLE",
+        "SEPARATED",
+        "WIDOW",
+        "WIDOWER",
+        "DIVORCED"
+      ],
+      "synonyms": [
+        "marital status",
+        "married single",
+        "marriage status"
+      ]
+    },
+    {
+      "name": "relationship",
+      "type": "text",
+      "description": "Specific relationship: SELF, WIFEOF, SONOF, DAUGHTEROF, FATHEROF, MOTHEROF, etc.",
+      "group": "Military",
+      "display": "Relationship",
+      "synonyms": [
+        "relationship",
+        "wife",
+        "son",
+        "daughter",
+        "father",
+        "mother",
+        "spouse",
+        "family relation"
+      ]
+    },
+    {
+      "name": "relation",
+      "type": "text",
+      "description": "SELF=serving soldier, DEPENDENTS=family member. CRITICAL: only add relation='SELF' filter when question is specifically about serving soldiers",
+      "group": "Military",
+      "display": "Relation (Self/Dependent)",
+      "enum": [
+        "SELF",
+        "DEPENDENTS"
+      ],
+      "synonyms": [
+        "relation",
+        "self or dependent",
+        "serving or family",
+        "self dependent",
+        "dependents",
+        "family member",
+        "soldier himself"
+      ]
+    },
+    {
+      "name": "nbb",
+      "type": "text",
+      "description": "Newborn baby flag: Y if patient is a newborn baby. 72K newborns in dataset",
+      "group": "Newborn",
+      "display": "Newborn Baby Flag",
+      "enum": [
+        "Y"
+      ],
+      "synonyms": [
+        "newborn",
+        "newborn baby",
+        "nbb",
+        "baby",
+        "neonate",
+        "infant born",
+        "delivery baby"
+      ]
+    },
+    {
+      "name": "nbb_weight",
+      "type": "float",
+      "description": "Newborn baby weight in grams (valid only when nbb='Y'). Normal >= 2500g, Low birth weight < 2500g",
+      "group": "Newborn",
+      "display": "Newborn Weight",
+      "unit": "grams",
+      "synonyms": [
+        "birth weight",
+        "newborn weight",
+        "baby weight",
+        "nbb weight",
+        "weight of newborn",
+        "weight at birth",
+        "low birth weight"
+      ]
+    },
+    {
+      "name": "persnl_no",
+      "type": "text",
+      "description": "Personnel number of serving soldier (for dependent tracking)",
+      "group": "Military",
+      "display": "Personnel Number",
+      "synonyms": [
+        "personnel number",
+        "personal number",
+        "soldier number"
+      ]
+    },
+    {
+      "name": "category",
+      "type": "text",
+      "description": "Service category: OR(Other Ranks/regular soldiers), OFFICER, JCO(Junior Commissioned Officer), RECRUIT, MNS(Nursing), CADET, CIVIL",
+      "group": "Military",
+      "display": "Category",
+      "enum": [
+        "OR",
+        "OFFICER",
+        "JCO",
+        "RECRUIT",
+        "MNS",
+        "CADET",
+        "CIVIL"
+      ],
+      "synonyms": [
+        "category",
+        "service category",
+        "patient category",
+        "category wise",
+        "or officer jco",
+        "rank category",
+        "service class"
+      ]
+    },
+    {
+      "name": "rank",
+      "type": "text",
+      "description": "Military rank (Sep, NK, Hav, Sub, Lt, Capt, Maj, Lt Col, Col, Brig, etc.)",
+      "group": "Military",
+      "display": "Rank",
+      "synonyms": [
+        "rank",
+        "military rank",
+        "designation"
+      ]
+    },
+    {
+      "name": "persnl_name",
+      "type": "text",
+      "description": "Name of the serving soldier (relevant when patient is a dependent)",
+      "group": "Military",
+      "display": "Personnel Name",
+      "synonyms": [
+        "personnel name",
+        "soldier name",
+        "serving soldier name"
+      ]
+    },
+    {
+      "name": "persnl_age_year",
+      "type": "float",
+      "description": "Age of the serving soldier in years",
+      "group": "Military",
+      "display": "Personnel Age",
+      "synonyms": [
+        "personnel age",
+        "soldier age"
+      ]
+    },
+    {
+      "name": "persnl_sex",
+      "type": "text",
+      "description": "Gender of the serving soldier (M/F)",
+      "group": "Military",
+      "display": "Personnel Gender",
+      "synonyms": [
+        "personnel gender",
+        "soldier gender"
+      ]
+    },
+    {
+      "name": "service_years",
+      "type": "float",
+      "description": "Years of military service of serving soldier (0-50)",
+      "group": "Military",
+      "display": "Service Years",
+      "unit": "years",
+      "synonyms": [
+        "service years",
+        "years of service",
+        "service duration",
+        "how long served"
+      ]
+    },
+    {
+      "name": "persnl_unit",
+      "type": "text",
+      "description": "Unit of the serving soldier",
+      "group": "Military",
+      "display": "Personnel Unit",
+      "synonyms": [
+        "personnel unit",
+        "soldier unit",
+        "parent unit"
+      ]
+    },
+    {
+      "name": "persnl_unit_desc",
+      "type": "text",
+      "description": "Detailed unit description of serving soldier",
+      "group": "Military",
+      "display": "Personnel Unit Description",
+      "synonyms": [
+        "unit description",
+        "detailed unit"
+      ]
+    },
+    {
+      "name": "station",
+      "type": "text",
+      "description": "Military station/posting (APO codes, city names)",
+      "group": "Hospital",
+      "display": "Station",
+      "synonyms": [
+        "station",
+        "posting",
+        "military station"
+      ]
+    },
+    {
+      "name": "formation",
+      "type": "text",
+      "description": "Military formation (Division, Brigade, Corps level)",
+      "group": "Military",
+      "display": "Formation",
+      "synonyms": [
+        "formation",
+        "military formation",
+        "division",
+        "brigade",
+        "formation wise"
+      ]
+    },
+    {
+      "name": "arm_corps",
+      "type": "text",
+      "description": "Arm/Corps of service (Infantry, Artillery, Engineers, Signals, etc.)",
+      "group": "Military",
+      "display": "Arm / Corps of Service",
+      "synonyms": [
+        "arm",
+        "corps",
+        "branch",
+        "arm of service",
+        "infantry artillery"
+      ]
+    },
+    {
+      "name": "religion",
+      "type": "text",
+      "description": "Religion of the patient (HINDU, MUSLIM, SIKH, CHRISTIAN, BUDDHIST, etc.)",
+      "group": "Geography",
+      "display": "Religion",
+      "synonyms": [
+        "religion",
+        "faith",
+        "religious"
+      ]
+    },
+    {
+      "name": "dist_origin",
+      "type": "text",
+      "description": "District of origin of the patient",
+      "group": "Geography",
+      "display": "District of Origin",
+      "synonyms": [
+        "district",
+        "origin district",
+        "home district",
+        "district of origin"
+      ]
+    },
+    {
+      "name": "state_origin",
+      "type": "text",
+      "description": "State of origin of the patient",
+      "group": "Geography",
+      "display": "State of Origin",
+      "synonyms": [
+        "state",
+        "origin state",
+        "home state",
+        "state of origin",
+        "which state"
+      ]
+    },
+    {
+      "name": "admsn_type",
+      "type": "text",
+      "description": "How patient was admitted: FRESH(new), TRANSFER(from another hospital), FOUNDDEAD, IMB/RMB/RSMB/RECAT(medical board)",
+      "group": "Admission",
+      "display": "Admission Type",
+      "enum": [
+        "FRESH",
+        "TRANSFER",
+        "FOUNDDEAD",
+        "TRANSCIVIL",
+        "RECAT",
+        "RMB",
+        "IMB",
+        "RSMB",
+        "READMITTED",
+        "REFERRED",
+        "REVIEW",
+        "RELAPSE"
+      ],
+      "synonyms": [
+        "admission type",
+        "type of admission",
+        "how admitted",
+        "fresh transfer"
+      ]
+    },
+    {
+      "name": "admission",
+      "type": "text",
+      "description": "Admission sub-category (FRESH, OLD/REFERRED, MED BD)",
+      "group": "Admission",
+      "display": "Admission Category",
+      "enum": [
+        "FRESH",
+        "OLD/REFERRED",
+        "MED BD"
+      ],
+      "synonyms": [
+        "admission category",
+        "admission class"
+      ]
+    },
+    {
+      "name": "dschrg_date",
+      "type": "text",
+      "description": "Date of hospital discharge (timestamp). NULL if still admitted",
+      "group": "Admission",
+      "display": "Discharge Date",
+      "synonyms": [
+        "discharge date",
+        "date discharged",
+        "when discharged",
+        "date of discharge",
+        "discharged on"
+      ]
+    },
+    {
+      "name": "disposal",
+      "type": "text",
+      "description": "Patient outcome. Key values: DSCHRGHOME/DSCHRGUNIT(discharged), DEATH/FOUNDDEAD(died), TRANSFER/TR*(transferred), S/L(sick leave), READMITTED, STILL ADMITTED. For death queries use is_death=1 instead",
+      "group": "Admission",
+      "display": "Disposal / Outcome",
+      "enum": [
+        "DSCHRGHOME",
+        "DSCHRGUNIT",
+        "S/L",
+        "DEATH",
+        "FOUNDDEAD",
+        "TRANSFER",
+        "TRANSCIVIL",
+        "READMITTED",
+        "STILL ADMITTED"
+      ],
+      "synonyms": [
+        "disposal",
+        "outcome",
+        "discharge type",
+        "how discharged",
+        "patient outcome",
+        "discharged as",
+        "died",
+        "death"
+      ]
+    },
+    {
+      "name": "icd_cause_code1a",
+      "type": "text",
+      "description": "External cause code at admission (injury mechanism, e.g. W54=dog bite, X7x=self-harm)",
+      "group": "Diagnosis",
+      "display": "Cause Code (Admission)",
+      "synonyms": [
+        "cause of injury admission",
+        "external cause admission"
+      ]
+    },
+    {
+      "name": "diagnosis_code1d",
+      "type": "text",
+      "description": "Primary ICD-10 discharge diagnosis code (e.g. A15.0, I10, O82). Use LIKE 'X%' for filtering",
+      "group": "Diagnosis",
+      "display": "ICD Diagnosis Code",
+      "synonyms": [
+        "icd code",
+        "diagnosis code",
+        "icd 10 code",
+        "discharge code",
+        "disease code",
+        "icd number",
+        "classification code"
+      ]
+    },
+    {
+      "name": "admsn_dschrg_flag_d",
+      "type": "text",
+      "description": "Admission-discharge flag code",
+      "group": "Admission",
+      "display": "Discharge Flag",
+      "synonyms": [
+        "discharge flag",
+        "admission flag"
+      ]
+    },
+    {
+      "name": "icd_cause_code1d",
+      "type": "text",
+      "description": "External cause code at discharge (e.g. W54=dog bite, X7x=self-harm, V=transport accident)",
+      "group": "Diagnosis",
+      "display": "Cause Code (Discharge)",
+      "synonyms": [
+        "cause of injury",
+        "external cause",
+        "injury cause",
+        "cause code",
+        "how injured"
+      ]
+    },
+    {
+      "name": "icd_cause_code2d",
+      "type": "text",
+      "description": "Secondary external cause code at discharge",
+      "group": "Diagnosis",
+      "display": "Secondary Cause Code",
+      "synonyms": [
+        "secondary cause",
+        "second cause code"
+      ]
+    },
+    {
+      "name": "mil_hosp_id",
+      "type": "float",
+      "description": "Military hospital unique numeric identifier",
+      "group": "Hospital",
+      "display": "Hospital ID",
+      "synonyms": [
+        "hospital id",
+        "hospital identifier"
+      ]
+    },
+    {
+      "name": "mh",
+      "type": "text",
+      "description": "Military hospital type code (MH=Military Hospital, CH=Command Hospital, BH=Base Hospital)",
+      "group": "Hospital",
+      "display": "Hospital Type",
+      "synonyms": [
+        "hospital type",
+        "hospital code",
+        "mh ch bh"
+      ]
+    },
+    {
+      "name": "location",
+      "type": "text",
+      "description": "City/town where hospital is located (e.g. LUCKNOW, PUNE, DELHI CANTT)",
+      "group": "Hospital",
+      "display": "Hospital Location",
+      "synonyms": [
+        "location",
+        "city",
+        "place",
+        "where",
+        "hospital location",
+        "station location",
+        "area"
+      ]
+    },
+    {
+      "name": "command",
+      "type": "text",
+      "description": "Military command region. 6 commands in data",
+      "group": "Hospital",
+      "display": "Command",
+      "enum": [
+        "WESTERN",
+        "EASTERN",
+        "NORTHERN",
+        "SOUTHERN",
+        "CENTRAL",
+        "SOUTH WESTERN",
+        "TRAINING"
+      ],
+      "synonyms": [
+        "command",
+        "military command",
+        "command wise",
+        "command region",
+        "which command",
+        "per command"
+      ]
+    },
+    {
+      "name": "area_corps",
+      "type": "text",
+      "description": "Area/corps within command hierarchy",
+      "group": "Hospital",
+      "display": "Area / Corps",
+      "synonyms": [
+        "area",
+        "corps",
+        "area corps",
+        "sector",
+        "corps wise"
+      ]
+    },
+    {
+      "name": "data_year",
+      "type": "integer",
+      "description": "Data reporting year (2021-2024). ALWAYS use this for year filtering, NOT EXTRACT from dates",
+      "group": "Temporal",
+      "display": "Data Year",
+      "enum": [
+        2021,
+        2022,
+        2023,
+        2024
+      ],
+      "synonyms": [
+        "year",
+        "data year",
+        "reporting year",
+        "which year",
+        "year wise",
+        "in year",
+        "during year"
+      ]
+    },
+    {
+      "name": "persnl_marital_status",
+      "type": "text",
+      "description": "Marital status of the serving soldier",
+      "group": "Military",
+      "display": "Personnel Marital Status",
+      "synonyms": [
+        "personnel marital status"
+      ]
+    },
+    {
+      "name": "records_office",
+      "type": "text",
+      "description": "Records office handling soldier's records",
+      "group": "Military",
+      "display": "Records Office",
+      "synonyms": [
+        "records office",
+        "record office"
+      ]
+    },
+    {
+      "name": "los_days",
+      "type": "float",
+      "description": "Length of hospital stay in days (dschrg_date - admsn_date). 0=same-day discharge",
+      "group": "Stay",
+      "display": "Length of Stay (Days)",
+      "unit": "days",
+      "synonyms": [
+        "length of stay",
+        "los",
+        "hospital stay",
+        "duration",
+        "days in hospital",
+        "stay duration",
+        "how long",
+        "how many days",
+        "hospitalization duration",
+        "stay",
+        "days stayed"
+      ]
+    },
+    {
+      "name": "age_group",
+      "type": "text",
+      "description": "Age band: NEONATE(0), INFANT(0-1), CHILD(1-10), ADOLESCENT(10-18), YOUNG_ADULT(18-30), MID_CAREER(30-40), SENIOR(40-50), PRE_RETIREMENT(50-60), ELDERLY(60+)",
+      "group": "Demographics",
+      "display": "Age Group",
+      "enum": [
+        "NEONATE",
+        "INFANT",
+        "CHILD",
+        "ADOLESCENT",
+        "YOUNG_ADULT",
+        "MID_CAREER",
+        "SENIOR",
+        "PRE_RETIREMENT",
+        "ELDERLY"
+      ],
+      "synonyms": [
+        "age group",
+        "age category",
+        "age bracket",
+        "age range",
+        "age band",
+        "age wise",
+        "age distribution"
+      ]
+    },
+    {
+      "name": "age_composite_days",
+      "type": "integer",
+      "description": "Total patient age in days (age_year*365 + age_month*30 + age_days). Use for precise age filtering: neonatal <28, infant <365",
+      "group": "Demographics",
+      "display": "Age (Total Days)",
+      "unit": "days",
+      "synonyms": [
+        "total age days",
+        "precise age",
+        "exact age in days"
+      ]
+    },
+    {
+      "name": "los_category",
+      "type": "text",
+      "description": "LOS bucket: SAME_DAY(0), SHORT(1-3), MEDIUM(4-10), LONG(11-30), VERY_LONG(31-90), CHRONIC(90+)",
+      "group": "Stay",
+      "display": "Stay Category",
+      "enum": [
+        "SAME_DAY",
+        "SHORT",
+        "MEDIUM",
+        "LONG",
+        "VERY_LONG",
+        "CHRONIC"
+      ],
+      "synonyms": [
+        "stay category",
+        "los category",
+        "length of stay group",
+        "duration category"
+      ]
+    },
+    {
+      "name": "icd_chapter",
+      "type": "text",
+      "description": "ICD-10 chapter letter (A-Z). A/B=Infectious, C=Cancer, I=Heart, J=Respiratory, O=Pregnancy, S/T=Injury, V-Y=External causes, Z=Health services",
+      "group": "Diagnosis",
+      "display": "ICD Chapter",
+      "synonyms": [
+        "chapter",
+        "disease category",
+        "disease group",
+        "icd chapter letter",
+        "disease class",
+        "broad category",
+        "type of disease"
+      ]
+    },
+    {
+      "name": "icd_chapter_name",
+      "type": "text",
+      "description": "Human-readable ICD chapter name (e.g. Circulatory System Diseases, Infectious & Parasitic)",
+      "group": "Diagnosis",
+      "display": "ICD Chapter Name",
+      "synonyms": [
+        "chapter name",
+        "disease category name",
+        "disease group name",
+        "category of disease"
+      ]
+    },
+    {
+      "name": "diagnosis_filled",
+      "type": "text",
+      "description": "Best-effort filled diagnosis (original + ICD code recovery for nulls)",
+      "group": "Diagnosis",
+      "display": "Diagnosis (Filled)",
+      "synonyms": [
+        "filled diagnosis",
+        "completed diagnosis",
+        "recovered diagnosis"
+      ]
+    },
+    {
+      "name": "is_death",
+      "type": "integer",
+      "description": "Death flag: 1 if patient died (disposal=DEATH or FOUNDDEAD), 0 otherwise. 14K total deaths. Use SUM(is_death)/COUNT(*)*1000 for mortality rate per 1000",
+      "group": "Outcomes",
+      "display": "Death Flag",
+      "enum": [
+        0,
+        1
+      ],
+      "synonyms": [
+        "death",
+        "died",
+        "mortality",
+        "fatal",
+        "death flag",
+        "expired",
+        "dead",
+        "demise",
+        "mortality rate",
+        "death rate",
+        "brought dead",
+        "found dead"
+      ]
+    },
+    {
+      "name": "is_medboard",
+      "type": "integer",
+      "description": "Medical board flag: 1 if patient went through medical board (PMB/IMB/RMB/RSMB/RECAT)",
+      "group": "Outcomes",
+      "display": "Medical Board Flag",
+      "enum": [
+        0,
+        1
+      ],
+      "synonyms": [
+        "medical board",
+        "medboard",
+        "med bd",
+        "recat",
+        "invalided",
+        "medical category",
+        "shape"
+      ]
+    },
+    {
+      "name": "is_newborn",
+      "type": "integer",
+      "description": "Newborn flag: 1 if nbb='Y', 0 otherwise. 72K newborns total",
+      "group": "Newborn",
+      "display": "Is Newborn",
+      "enum": [
+        0,
+        1
+      ],
+      "synonyms": [
+        "is newborn",
+        "newborn flag",
+        "baby flag"
+      ]
+    },
+    {
+      "name": "is_self",
+      "type": "integer",
+      "description": "Self flag: 1=serving soldier, 0=dependent/family. Same as relation='SELF' check",
+      "group": "Military",
+      "display": "Is Self (Serving)",
+      "enum": [
+        0,
+        1
+      ],
+      "synonyms": [
+        "self",
+        "serving",
+        "soldier",
+        "is self",
+        "serving soldier",
+        "serviceman"
+      ]
+    },
+    {
+      "name": "is_transfer_in",
+      "type": "integer",
+      "description": "Transfer-in flag: 1 if admsn_type=TRANSFER or TRANSCIVIL",
+      "group": "Outcomes",
+      "display": "Transfer In Flag",
+      "enum": [
+        0,
+        1
+      ],
+      "synonyms": [
+        "transfer in",
+        "transferred in",
+        "referred from",
+        "transferred"
+      ]
+    },
+    {
+      "name": "rank_tier",
+      "type": "text",
+      "description": "Rank grouping: ENLISTED(Sep/NK/Hav), JCO(Sub/Nb Sub), OFFICER(Lt-Gen), SPECIALIST(Cadet/MNS)",
+      "group": "Military",
+      "display": "Rank Tier",
+      "enum": [
+        "ENLISTED",
+        "JCO",
+        "OFFICER",
+        "SPECIALIST",
+        "OTHER"
+      ],
+      "synonyms": [
+        "rank tier",
+        "rank group",
+        "rank level",
+        "enlisted jco officer"
+      ]
+    },
+    {
+      "name": "season",
+      "type": "text",
+      "description": "Season: SUMMER(Apr-Jun), MONSOON(Jul-Sep), AUTUMN(Oct-Nov), WINTER(Dec-Mar)",
+      "group": "Temporal",
+      "display": "Season",
+      "enum": [
+        "SUMMER",
+        "MONSOON",
+        "AUTUMN",
+        "WINTER"
+      ],
+      "synonyms": [
+        "season",
+        "seasonal",
+        "which season",
+        "summer winter monsoon",
+        "seasonal variation"
+      ]
+    },
+    {
+      "name": "admission_year",
+      "type": "integer",
+      "description": "Year extracted from admsn_date (may differ from data_year for Dec-Jan crossovers)",
+      "group": "Temporal",
+      "display": "Admission Year",
+      "synonyms": [
+        "admission year",
+        "year of admission",
+        "year admitted"
+      ]
+    },
+    {
+      "name": "admission_month",
+      "type": "integer",
+      "description": "Month extracted from admsn_date (1-12). Use for monthly trends",
+      "group": "Temporal",
+      "display": "Admission Month",
+      "synonyms": [
+        "admission month",
+        "month of admission",
+        "which month",
+        "monthly",
+        "month wise"
+      ]
+    },
+    {
+      "name": "patient_key",
+      "type": "text",
+      "description": "Proxy unique patient ID (and_no + relationship + age) for readmission tracking",
+      "group": "Identifiers",
+      "display": "Patient Key",
+      "synonyms": [
+        "patient key",
+        "patient id",
+        "unique patient",
+        "readmission",
+        "readmitted"
+      ]
+    },
+    {
+      "name": "disease_standard_name",
+      "type": "text",
+      "description": "WHO standardized disease name mapped from ICD code (e.g. ESSENTIAL HYPERTENSION, CHOLERA). Use ILIKE '%KEYWORD%' for text search",
+      "group": "Diagnosis",
+      "display": "Standard Disease Name",
+      "synonyms": [
+        "disease name",
+        "standard name",
+        "who disease",
+        "medical name",
+        "standard disease",
+        "disease",
+        "illness name",
+        "condition name",
+        "what disease"
+      ]
+    }
+  ]
+}

@@ -51,8 +51,6 @@ class SchemaPruner:
             self.columns = data.get("columns", [])
         self.column_profiles = column_profiles or {}  # Live data profiles
 
-        self.column_profiles = column_profiles or {}  # Live data profiles
-
         # Build group index
         self._group_index = {}  # group -> [col_dict]
         self._col_by_name = {}  # col_name -> col_dict
@@ -189,37 +187,62 @@ class SchemaPruner:
 
     def _compute_budget(self, agent1_plan: dict, groups_used: set) -> int:
         """
-        Adaptive column budget. Not fixed — scales with query complexity.
-        
-        - Simple single-group query: 15 columns
-        - Multi-group query: 20 columns
-        - Complex (aggregation + groupby + filter): 25 columns
-        - Very complex (comparison + temporal): 30 columns
+        Adaptive column budget that keeps simple prompts small without starving
+        complex medical questions of the columns they need.
+
+        Config remains the hard ceiling, but the starting budget is chosen from
+        the Agent 1 plan instead of blindly using the generous production max.
         """
-        base = Config.PRUNE_BASE_BUDGET  # 15
-        max_budget = Config.PRUNE_MAX_BUDGET  # 30
+        max_budget = min(Config.PRUNE_MAX_BUDGET, 45)
+        intents = set(agent1_plan.get("intent_types", []) or [])
+        filters = agent1_plan.get("filter_conditions", []) or []
+        target_columns = set(agent1_plan.get("target_columns", []) or [])
+        filter_columns = {
+            f.get("column") for f in filters
+            if isinstance(f, dict) and f.get("column")
+        }
 
-        budget = base
+        grouped = bool(intents & {"GROUPBY", "AGGREGATION", "RANKING"})
+        complex_intent = bool(intents & {"COMPARISON", "TEMPORAL"})
+        simple_filter = (
+            intents <= {"FILTER", "AGGREGATION"}
+            and len(filters) <= 2
+            and not complex_intent
+            and "GROUPBY" not in intents
+        )
 
-        # More groups = more columns needed
-        if len(groups_used) > 2:
-            budget += 5
-        if len(groups_used) > 4:
-            budget += 5
+        if simple_filter:
+            budget = 20
+        elif grouped:
+            budget = 28
+        else:
+            budget = 24
 
-        # Complex intent = more columns
-        intents = agent1_plan.get("intent_types", [])
-        if "AGGREGATION" in intents and "GROUPBY" in intents:
-            budget += 3
+        if "GROUPBY" in intents:
+            budget += 4
         if "COMPARISON" in intents:
-            budget += 3
+            budget += 4
         if "TEMPORAL" in intents:
+            budget += 3
+        if "RANKING" in intents:
             budget += 2
-
-        # Multiple filter conditions
-        filters = agent1_plan.get("filter_conditions", [])
         if len(filters) > 2:
             budget += 3
+
+        # Multiple groups are useful, but all-group fallback should not explode
+        # a simple prompt back to 45+ columns.
+        if len(groups_used) > 3:
+            budget += min(6, len(groups_used) - 3)
+
+        mandatory_count = sum(
+            1 for name in Config.PRUNE_MANDATORY_COLS
+            if name in self._col_by_name
+        )
+        minimum_needed = mandatory_count + len(target_columns | filter_columns) + 4
+        budget = max(budget, minimum_needed)
+
+        if simple_filter:
+            budget = min(budget, 25)
 
         return min(budget, max_budget)
 
@@ -239,18 +262,18 @@ class SchemaPruner:
             comment_parts = []
             desc = col.get("description", "")
             if desc:
-                comment_parts.append(desc[:60])
+                comment_parts.append(desc[:40])
 
             # Inject live data profile (THE KEY FIX for value range blindness)
             profile = self.column_profiles.get(name, {})
             if profile:
                 if 'min' in profile and 'max' in profile:
                     mn, mx, av = profile.get('min','?'), profile.get('max','?'), profile.get('mean','?')
-                    comment_parts.append(f"range: {mn}–{mx}, mean: {av}")
+                    comment_parts.append(f"range: {mn}-{mx}, mean: {av}")
                     if profile.get('samples'):
-                        comment_parts.append(f"examples: {', '.join(profile['samples'][:3])}")
+                        comment_parts.append(f"examples: {', '.join(profile['samples'][:2])}")
                 elif profile.get('top_values'):
-                    comment_parts.append(f"values: {', '.join(profile['top_values'][:5])}")
+                    comment_parts.append(f"values: {', '.join(profile['top_values'][:3])}")
             elif col.get("enum"):
                 enum_str = ", ".join(str(v) for v in col["enum"])
                 comment_parts.append(f"values: [{enum_str}]")

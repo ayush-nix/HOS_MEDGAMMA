@@ -51,7 +51,7 @@ class LLMManager:
     def _resolve_model(self, primary: str, fallback: str, available: set) -> str:
         """
         Pick the best available model.
-        
+
         Logic:
           1. If primary model is in Ollama (EXACT match) → use it
           2. If a variant of the primary base name exists → use it
@@ -75,7 +75,7 @@ class LLMManager:
             logger.info(f"Primary model '{primary}' not found → falling back to '{fallback}'")
             return fallback
 
-        # Check 4: Fallback variant 
+        # Check 4: Fallback variant
         fallback_base = fallback.split(":")[0]
         for model in available:
             if ":" in model and model.split(":")[0] == fallback_base:
@@ -89,7 +89,7 @@ class LLMManager:
     def warmup(self):
         """
         Auto-detect available models and pre-load into VRAM.
-        
+
         On Army GPU: finds gpt_oss_120b + sqlcoder:15b → uses them.
         On local PC: finds llama3.1:8b only → falls back automatically.
         """
@@ -137,8 +137,20 @@ class LLMManager:
         return self._sql_model or Config.FALLBACK_SQL_MODEL
 
     async def generate(self, prompt: str, temperature: float = None,
-                       num_ctx: int = None, model: str = None) -> str:
-        """Generate text from Ollama model."""
+                       num_ctx: int = None, model: str = None,
+                       force_json: bool = False,
+                       num_predict: int = None) -> str:
+        """
+        Generate text from Ollama model.
+
+        Args:
+            prompt: The prompt to send to the LLM.
+            temperature: Sampling temperature (0.0 = deterministic).
+            num_ctx: Context window size for the model.
+            model: Override the default model selection.
+            force_json: If True, adds format:'json' to force valid JSON output.
+                        Used by Agent 1 (CoT) and other structured-output callers.
+        """
         model = model or self.reasoning_model
         temperature = temperature if temperature is not None else Config.SQL_TEMPERATURE
         num_ctx = num_ctx or Config.SQL_NUM_CTX
@@ -151,8 +163,14 @@ class LLMManager:
             "options": {
                 "temperature": temperature,
                 "num_ctx": num_ctx,
+                "num_predict": num_predict or 8192,
             }
         }
+
+        # Only force JSON mode when the caller explicitly needs structured output.
+        # SQL generation and answer synthesis return free-form text, not JSON.
+        if force_json:
+            payload["format"] = "json"
 
         try:
             response = await self.async_client.post(
@@ -182,12 +200,16 @@ class LLMManager:
     # ── Dual-Model Convenience Methods ───────────────────────
     async def reason(self, prompt: str, temperature: float = None,
                      num_ctx: int = None) -> str:
-        """Generate using the REASONING model (gpt_oss_120b or llama3.1 fallback)."""
+        """
+        Generate using the REASONING model (gpt_oss_120b or llama3.1 fallback).
+        Forces JSON output mode since Agent 1 always expects structured JSON.
+        """
         return await self.generate(
             prompt=prompt,
             temperature=temperature if temperature is not None else Config.COT_TEMPERATURE,
             num_ctx=num_ctx or Config.COT_NUM_CTX,
             model=self.reasoning_model,
+            force_json=True,
         )
 
     async def generate_sql(self, prompt: str, temperature: float = None,
@@ -198,6 +220,8 @@ class LLMManager:
             temperature=temperature if temperature is not None else Config.SQL_TEMPERATURE,
             num_ctx=num_ctx or Config.SQL_NUM_CTX,
             model=self.sql_model,
+            force_json=False,
+            num_predict=1024,
         )
 
     def generate_sync(self, prompt: str, temperature: float = None,
@@ -211,7 +235,11 @@ class LLMManager:
             "model": model,
             "prompt": prompt,
             "stream": False,
-            "options": {"temperature": temperature, "num_ctx": num_ctx},
+            "options": {
+                "temperature": temperature,
+                "num_ctx": num_ctx,
+                "num_predict": 8192,
+            },
         }
 
         try:

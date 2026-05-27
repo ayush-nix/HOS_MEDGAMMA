@@ -5,7 +5,6 @@ Timeout protection, row limits, error capture.
 import time
 import logging
 import psycopg2
-from psycopg2.extras import RealDictCursor
 
 logger = logging.getLogger("nl2sql.executor")
 
@@ -18,7 +17,6 @@ class SQLExecutor:
     def set_connection(self, dsn: str):
         """Set the PostgreSQL connection."""
         try:
-            print("dsn"*8,dsn)
             self.conn = psycopg2.connect(dsn)
             self.conn.autocommit = True
             logger.info("SQL Executor: Postgres connection set")
@@ -36,20 +34,30 @@ class SQLExecutor:
         start = time.time()
 
         try:
-            with self.conn.cursor(cursor_factory=RealDictCursor) as cursor:
+            with self.conn.cursor() as cursor:
                 # Set timeout for PostgreSQL
                 cursor.execute(f"SET statement_timeout = {timeout * 1000}")
-                
+
                 cursor.execute(sql)
-                
+
                 if cursor.description is None:
                     columns = []
                     rows = []
                 else:
-                    columns = [desc[0] for desc in cursor.description]
+                    raw_cols = [desc[0] for desc in cursor.description]
+                    columns = []
+                    seen = {}
+                    for col in raw_cols:
+                        if col in seen:
+                            seen[col] += 1
+                            columns.append(f"{col}_{seen[col]}")
+                        else:
+                            seen[col] = 1
+                            columns.append(col)
+
                     raw_rows = cursor.fetchmany(max_rows)
-                    rows = [dict(row) for row in raw_rows]
-                
+                    rows = [dict(zip(columns, row)) for row in raw_rows]
+
                 row_count = len(rows)
 
             elapsed = int((time.time() - start) * 1000)

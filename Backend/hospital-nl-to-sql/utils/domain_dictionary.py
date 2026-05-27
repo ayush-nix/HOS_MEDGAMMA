@@ -5,11 +5,16 @@ ICD-10 CODE STRATEGY (hybrid, from DB audit):
   • General disease group  → icd_chapter = 'I' (uses the icd_chapter column directly)
   • Specific disease        → diagnosis_code1d LIKE 'I10%' (exact ICD code range)
   • Text-searchable disease → disease_standard_name ILIKE '%DENGUE%' with ICD fallback
-  • NEVER hallucinate columns: icd_remarks_d, icd_remarks_a DO NOT EXIST
 
 DB COLUMNS available for disease filtering:
   diagnosis_code1d, disease_standard_name, icd_chapter, icd_chapter_name,
-  icd_cause_code1a, icd_cause_code1d, icd_cause_code2d
+  diagnosis_filled, icd_cause_code1a, icd_cause_code1d, icd_cause_code2d
+
+MORTALITY DEFINITIONS (from WHO standards):
+  • Neonatal mortality  = is_death = 1 AND age_composite_days < 28
+  • Infant mortality    = is_death = 1 AND age_year < 1 (or age_composite_days < 365)
+  • Maternal mortality  = is_death = 1 AND icd_chapter = 'O' AND sex = 'F'
+                          (death during pregnancy or within 6 weeks of delivery)
 
 DEFAULT FILTER STRATEGY:
   • Default: category = 'OR' AND admsn_type = 'FRESH' AND relation = 'SELF'
@@ -278,9 +283,24 @@ BUSINESS_TERM_HINTS = {
     "fall": "Filter by diagnosis_code1d LIKE 'W0%' OR diagnosis_code1d LIKE 'W1%'",
     "snake bite": "Filter by diagnosis_code1d LIKE 'T63.0%' OR diagnosis_code1d LIKE 'X20%'",
     "burn": "Filter by diagnosis_code1d LIKE 'T20%' OR diagnosis_code1d LIKE 'T21%' OR diagnosis_code1d LIKE 'T22%' OR diagnosis_code1d LIKE 'T23%' OR diagnosis_code1d LIKE 'T24%' OR diagnosis_code1d LIKE 'T25%' OR diagnosis_code1d LIKE 'T30%' OR diagnosis_code1d LIKE 'T31%'",
+    "burns": "Filter by diagnosis_code1d LIKE 'T20%' OR diagnosis_code1d LIKE 'T21%' OR diagnosis_code1d LIKE 'T22%' OR diagnosis_code1d LIKE 'T23%' OR diagnosis_code1d LIKE 'T24%' OR diagnosis_code1d LIKE 'T25%' OR diagnosis_code1d LIKE 'T30%' OR diagnosis_code1d LIKE 'T31%'. For type: superficial=diagnosis_code1d ending in '.0', deep=ending in '.3', full=ending in '.7'",
+    "superficial burn": "Filter by diagnosis_code1d SIMILAR TO 'T2[0-9].0%'",
+    "deep burn": "Filter by diagnosis_code1d SIMILAR TO 'T2[0-9].3%'",
     "heat stroke": "Filter by diagnosis_code1d LIKE 'T67%'",
+    "heat injury": "Filter by diagnosis_code1d LIKE 'T67%'",
+    "cold injury": "Filter by diagnosis_code1d LIKE 'T33%' OR diagnosis_code1d LIKE 'T34%' OR diagnosis_code1d LIKE 'T35%' OR diagnosis_code1d LIKE 'T69%'",
+    "frostbite": "Filter by diagnosis_code1d LIKE 'T33%' OR diagnosis_code1d LIKE 'T34%' OR diagnosis_code1d LIKE 'T35%'",
+    "hypothermia": "Filter by diagnosis_code1d LIKE 'T68%'",
+    "high altitude": "Filter by diagnosis_code1d LIKE 'T70%' — high altitude related illness",
+    "altitude sickness": "Filter by diagnosis_code1d LIKE 'T70.2%'",
+    "dog bite": "Filter by icd_cause_code1d LIKE 'W54%' OR disease_standard_name ILIKE '%DOG%BITE%'. Class: 1=no skin break, 2=scratch, 3=bite wound",
+    "dog bites": "Filter by icd_cause_code1d LIKE 'W54%' OR disease_standard_name ILIKE '%DOG%BITE%'",
+    "stress fracture": "Filter by diagnosis_code1d LIKE 'M84.3%' — stress fracture, training related",
+    "training injury": "Filter by diagnosis_code1d LIKE 'M84.3%' OR diagnosis_code1d LIKE 'S%' — training related injuries incl stress fracture",
     "poisoning": "Filter by diagnosis_code1d LIKE 'T36%' OR diagnosis_code1d LIKE 'T50%' OR diagnosis_code1d LIKE 'T65%'",
+    "suicide": "Filter by diagnosis_code1d LIKE 'X6%' OR diagnosis_code1d LIKE 'X7%' OR diagnosis_code1d LIKE 'X8%'",
     "suicide attempt": "Filter by diagnosis_code1d LIKE 'X6%' OR diagnosis_code1d LIKE 'X7%' OR diagnosis_code1d LIKE 'X8%'",
+    "self harm": "Filter by diagnosis_code1d LIKE 'X7%' OR diagnosis_code1d LIKE 'X8%'",
 
     # ══════════════════════════════════════════════════════
     # CHAPTER Z: HEALTH SERVICES / EXAMINATIONS
@@ -296,10 +316,24 @@ BUSINESS_TERM_HINTS = {
     # ══════════════════════════════════════════════════════
     "died": "Filter by is_death = 1",
     "mortality": "Filter by is_death = 1",
-    "death rate": "Use CAST(SUM(CASE WHEN is_death = 1 THEN 1 ELSE 0 END) AS REAL) * 100.0 / COUNT(*) for mortality rate",
+    "death rate": "Use ROUND(CAST(SUM(CASE WHEN is_death = 1 THEN 1 ELSE 0 END) AS NUMERIC) * 1000.0 / NULLIF(COUNT(*), 0), 2) for mortality rate per 1000",
+    "mortality rate": "Use ROUND(CAST(SUM(CASE WHEN is_death = 1 THEN 1 ELSE 0 END) AS NUMERIC) * 1000.0 / NULLIF(COUNT(*), 0), 2) for rate per 1000",
     "deaths": "Filter by is_death = 1 (covers disposal IN ('DEATH','FOUNDDEAD'))",
     "found dead": "Filter by disposal = 'FOUNDDEAD'. NOTE: skip admsn_type='FRESH' default!",
+    "brought dead": "Filter by admsn_type = 'FOUNDDEAD'. NOTE: skip admsn_type='FRESH' default!",
+    "infant mortality": "Death of infant under 1 year: is_death = 1 AND age_year < 1. Rate = deaths / total_births * 1000. NOTE: skip relation='SELF'!",
+    "infant mortality rate": "ROUND(CAST(SUM(CASE WHEN is_death = 1 AND age_year < 1 THEN 1 ELSE 0 END) AS NUMERIC) * 1000.0 / NULLIF(SUM(CASE WHEN is_newborn = 1 THEN 1 ELSE 0 END), 0), 2) GROUP BY data_year. NOTE: skip relation='SELF'!",
+    "neonatal mortality": "Death of newborn under 28 days: is_death = 1 AND age_composite_days < 28. Rate per 1000 live births. NOTE: skip relation='SELF'!",
+    "neonatal mortality rate": "ROUND(CAST(SUM(CASE WHEN is_death = 1 AND age_composite_days < 28 THEN 1 ELSE 0 END) AS NUMERIC) * 1000.0 / NULLIF(SUM(CASE WHEN is_newborn = 1 THEN 1 ELSE 0 END), 0), 2) GROUP BY data_year. NOTE: skip relation='SELF'!",
+    "maternal mortality": "Death during pregnancy/childbirth: is_death = 1 AND icd_chapter = 'O' AND sex = 'F'. Death within 6 weeks of termination of pregnancy. NOTE: skip relation='SELF'!",
+    "maternal mortality rate": "ROUND(CAST(SUM(CASE WHEN is_death = 1 AND icd_chapter = 'O' AND sex = 'F' THEN 1 ELSE 0 END) AS NUMERIC) * 100000.0 / NULLIF(SUM(CASE WHEN icd_chapter = 'O' THEN 1 ELSE 0 END), 0), 2) — per 100K pregnancies. GROUP BY data_year. NOTE: skip relation='SELF'!",
     "survived": "Filter by is_death = 0",
+    "new born": "Filter by is_newborn = 1. Note: skip relation='SELF' default!",
+    "infant": "Filter by age_year < 1 OR is_newborn = 1. Note: skip relation='SELF' default!",
+    "dog bite": "Filter by icd_cause_code1d LIKE 'W54%'. Group by: CASE WHEN icd_cause_code1d LIKE '%0' THEN 'Class 1' WHEN icd_cause_code1d LIKE '%1' THEN 'Class 2' WHEN icd_cause_code1d LIKE '%2' THEN 'Class 3' ELSE 'Unknown' END AS dog_bite_class. IMPORTANT: In PostgreSQL, if you use a CASE statement in SELECT, you must GROUP BY 1.",
+    "snake bite": "Filter by icd_cause_code1d LIKE 'X20%'. Group by: CASE WHEN icd_cause_code1d LIKE '%0' THEN 'Venomous' WHEN icd_cause_code1d LIKE '%1' THEN 'Non-venomous' ELSE 'Unknown' END AS snake_bite_class. IMPORTANT: In PostgreSQL, if you use a CASE statement in SELECT, you must GROUP BY 1.",
+    "heat stroke": "Filter by diagnosis_code1d LIKE 'T67%'",
+    "sector": "Group by command (sector means command in military context)",
 
     # ══════════════════════════════════════════════════════
     # PATIENT IDENTITY & RELATION
@@ -369,10 +403,13 @@ BUSINESS_TERM_HINTS = {
     # ══════════════════════════════════════════════════════
     "admitted": "Count rows — each row = one admission",
     "admission": "Count rows — each row = one admission",
+    "admissions": "Count rows — each row = one admission",
     "discharged": "Filter by disposal IS NOT NULL",
     "sick leave": "Filter by disposal = 'S/L'",
-    "transfer": "Filter by admsn_type = 'TRANSFER' or disposal = 'TRANSFER'. NOTE: skip admsn_type='FRESH'!",
+    "transfer": "Filter by admsn_type = 'TRANSFER' or disposal LIKE '%TRANSFER%'. NOTE: skip admsn_type='FRESH'!",
     "transferred": "Filter by is_transfer_in = 1. NOTE: skip admsn_type='FRESH'!",
+    "transferred out": "Filter by disposal LIKE '%TRANSFER%' OR disposal LIKE '%TR %' OR disposal LIKE '%TR TO%' — patient transferred OUT to another hospital",
+    "transferred in": "Filter by is_transfer_in = 1 — patient transferred IN from another hospital. NOTE: skip admsn_type='FRESH'!",
     "readmitted": "Filter by admsn_type = 'READMITTED'. NOTE: skip admsn_type='FRESH'!",
     "readmission": "Filter by admsn_type = 'READMITTED'. NOTE: skip admsn_type='FRESH'!",
     "absconded": "Filter by disposal = 'ABSCOND'",
@@ -444,6 +481,19 @@ BUSINESS_TERM_HINTS = {
     "compare": "Use GROUP BY with the comparison dimension",
     "vs": "Use GROUP BY with the comparison dimension",
     "ratio": "Use CAST for numerator/denominator",
+
+    # ══════════════════════════════════════════════════════
+    # COMPOSITE DISEASE GROUPS
+    # ══════════════════════════════════════════════════════
+    "communicable disease": "Filter by icd_chapter IN ('A','B') — Infectious & Parasitic Diseases",
+    "communicable diseases": "Filter by icd_chapter IN ('A','B')",
+    "non communicable": "Filter by icd_chapter NOT IN ('A','B','S','T','V','W','X','Y','Z') — NCDs",
+    "lifestyle disease": "Filter by diagnosis_code1d LIKE 'I10%' OR diagnosis_code1d LIKE 'I25%' OR diagnosis_code1d LIKE 'E11%' OR diagnosis_code1d LIKE 'E66%' OR diagnosis_code1d LIKE 'E78%' — HTN, CAD, DM, Obesity, Dyslipidemia",
+    "lifestyle diseases": "Filter by diagnosis_code1d LIKE 'I10%' OR diagnosis_code1d LIKE 'I25%' OR diagnosis_code1d LIKE 'E11%' OR diagnosis_code1d LIKE 'E66%' OR diagnosis_code1d LIKE 'E78%'",
+    "pregnancy complication": "Filter by icd_chapter = 'O' AND diagnosis_code1d NOT LIKE 'O80%' AND diagnosis_code1d NOT LIKE 'O81%' — pregnancy complications excluding normal delivery. NOTE: skip relation='SELF'!",
+    "complications during pregnancy": "Filter by icd_chapter = 'O' AND diagnosis_code1d NOT LIKE 'O80%'. NOTE: skip relation='SELF'!",
+    "total deliveries": "Filter by diagnosis_code1d LIKE 'O80%' OR diagnosis_code1d LIKE 'O81%' OR diagnosis_code1d LIKE 'O82%' OR diagnosis_code1d LIKE 'O84%' OR (is_newborn = 1). NOTE: skip relation='SELF'!",
+    "stillbirth": "Filter by disposal = 'S/BIRTH' — stillborn babies. NOTE: skip relation='SELF'!",
 }
 
 # ══════════════════════════════════════════════════════════════════
@@ -458,10 +508,15 @@ SKIP_RELATION_DEFAULT = {
     "husband", "son", "daughter", "father", "mother", "children", "child",
     "newborn", "baby", "neonatal", "infant", "nbb",
     "pregnancy", "delivery", "caesarean", "c-section", "normal delivery",
+    "maternal mortality", "infant mortality", "neonatal mortality",
+    "stillbirth", "total deliveries", "complications during pregnancy",
+    "pregnancy complication", "birth weight", "newborn weight",
 }
 SKIP_ADMSN_TYPE_DEFAULT = {
-    "transfer", "transferred", "readmitted", "readmission", "found dead",
+    "transfer", "transferred", "transferred in", "transferred out",
+    "readmitted", "readmission", "found dead", "brought dead",
     "medical board", "recat", "review", "referred", "relapse", "old case",
+    "suicide", "self harm", "absconded",
 }
 
 # ══════════════════════════════════════════════════════════════════
@@ -491,11 +546,16 @@ GROUP_KEYWORDS = {
                      "injury", "fracture", "cancer", "respiratory", "pneumonia",
                      "infectious", "surgical", "musculoskeletal", "back pain",
                      "alcohol", "depression", "epilepsy", "asthma", "copd",
-                     "kidney", "liver", "thyroid", "stroke", "snake bite"],
+                     "kidney", "liver", "thyroid", "stroke", "snake bite",
+                     "dog bite", "burn", "heat stroke", "cold injury", "frostbite",
+                     "altitude", "stress fracture", "training injury",
+                     "suicide", "self harm", "poisoning", "lifestyle",
+                     "communicable", "pregnancy", "delivery", "caesarean",
+                     "maternal", "neonatal", "stillbirth", "complication"],
     "derived_features": ["age group", "season", "monsoon", "summer", "winter",
                          "autumn", "monthly", "yearly", "trend", "rate",
-                         "is death", "medboard", "transfer in"],
-    "quality_flags": ["suspect", "data quality", "flag", "invalid"],
+                         "is death", "medboard", "transfer in", "mortality",
+                         "mortality rate", "death rate"],
 }
 
 logger.info(f"Medical domain dictionary loaded: {len(ABBREVIATIONS)} abbreviations, "

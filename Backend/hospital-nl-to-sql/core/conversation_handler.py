@@ -16,17 +16,26 @@ DESIGN PHILOSOPHY:
   *** CRITICAL: This layer NEVER modifies the SQL generation path. ***
   *** Data queries pass through completely untouched. ***
 
-Session Memory:
-  Stores last 3 query-response pairs per session for follow-up resolution.
-  In-memory only — resets on server restart (stateless deployment).
+Conversation Memory:
+  Uses MongoDB chat history as the primary source for follow-up resolution
+  and prompt context. In-memory history is only a fallback for local/dev paths
+  where Mongo is unavailable.
 """
+import contextvars
 import re
 import time
+import random
 import logging
 from dataclasses import dataclass, field
 from typing import Optional
+from datetime import datetime
 
 logger = logging.getLogger("medical.conversation")
+
+_ACTIVE_CONVERSATION_CONTEXT = contextvars.ContextVar(
+    "active_conversation_context",
+    default="",
+)
 
 
 @dataclass
@@ -59,11 +68,45 @@ class SessionMemory:
         turns = self.sessions.get(session_id, [])
         return turns[-1] if turns else None
 
+    def get_last_n_turns(self, session_id: str, n: int = 3) -> list[ConversationTurn]:
+        """Get last N turns for context injection."""
+        turns = self.sessions.get(session_id, [])
+        return turns[-n:] if turns else []
+
     def get_history(self, session_id: str) -> list[ConversationTurn]:
         return self.sessions.get(session_id, [])
 
     def clear_session(self, session_id: str):
         self.sessions.pop(session_id, None)
+
+    def get_recent_context(self, session_id: str, n: int = 3) -> str:
+        """
+        Build a formatted context string from last N turns for prompt injection.
+
+        Returns a string like:
+            Turn 1: "How many malaria cases?" → SQL: SELECT COUNT(*)...
+            Turn 2: "Break down by hospital" → SQL: SELECT medical_unit...
+
+        Designed for token efficiency:
+        - SQL truncated to 200 chars
+        - Answer truncated to 150 chars
+        - Returns empty string if no history (so it's safe to always call)
+        """
+        turns = self.get_last_n_turns(session_id, n)
+        if not turns:
+            return ""
+
+        lines = []
+        for i, turn in enumerate(turns, 1):
+            sql_preview = turn.sql[:200] + "..." if len(turn.sql) > 200 else turn.sql
+            answer_preview = turn.answer[:150] + "..." if len(turn.answer) > 150 else turn.answer
+            lines.append(
+                f'Turn {i}: "{turn.query}"\n'
+                f'  SQL: {sql_preview}\n'
+                f'  Result: {answer_preview}'
+            )
+
+        return "\n".join(lines)
 
 
 # ══════════════════════════════════════════════════════════════
@@ -138,53 +181,106 @@ _DATA_SIGNALS = [
     r"\b(icd|diagnosis|chapter|command|unit|category)\b",
     r"\b(heart|cardiac|respiratory|mental|psychiatric|cancer|fracture)\b",
     r"\b(compare|comparison|higher|lower|most|least|distribution)\b",
+    # Expanded coverage for 90-question test set
+    r"\b(burn|burns|dog\s+bite|snake\s+bite|heat\s+stroke|cold\s+injury)\b",
+    r"\b(altitude|frostbite|hypothermia|stress\s+fracture|training\s+injury)\b",
+    r"\b(suicide|self\s+harm|poisoning|accident|absconded?)\b",
+    r"\b(maternal|neonatal|infant|stillbirth|birth\s+weight|delivery)\b",
+    r"\b(caesarean|c-section|normal\s+delivery|complication)\b",
+    r"\b(communicable|lifestyle|non\s+communicable|infectious)\b",
+    r"\b(transfer|readmission|readmitted|referred|invalided)\b",
+    r"\b(mortality\s+rate|death\s+rate|fatality|survived|expired)\b",
+    r"\b(age\s+group|religion|state|district|station|formation)\b",
+    r"\b(sick\s+leave|disposal|discharge|fresh|admitted)\b",
 ]
 _COMPILED_DATA = [re.compile(p, re.IGNORECASE) for p in _DATA_SIGNALS]
 
 
 # ══════════════════════════════════════════════════════════════
-# RESPONSE TEMPLATES
+# RESPONSE TEMPLATES — Warm, relatable, industry-grade chatbot UX
 # ══════════════════════════════════════════════════════════════
 
+def _time_greeting() -> str:
+    """Return a time-appropriate greeting word."""
+    hour = datetime.now().hour
+    if hour < 12:
+        return "Good morning"
+    elif hour < 17:
+        return "Good afternoon"
+    else:
+        return "Good evening"
+
+
 GREETING_RESPONSES = [
-    "Hello! 👋 I'm your Military Hospital Analytics Assistant. I can help you explore admission records, disease trends, mortality rates, and much more from our 1.65 million record database.\n\nJust ask me a question like:\n• \"How many malaria cases were there in 2023?\"\n• \"Which hospital has the highest mortality rate?\"\n• \"Average length of stay for heart disease patients\"\n\nHow can I help you today?",
+    lambda: f"**{_time_greeting()}! Welcome to Ekam Analytics** 👋\n\nI'm your Military Hospital Data Assistant — I can help you explore **1.65 million admission records** across 2021–2024.\n\nJust ask me anything in plain English, like:\n• _\"How many malaria cases were there in 2023?\"_\n• _\"Show the top 5 hospitals by mortality rate\"_\n• _\"Compare heart disease admissions between officers and JCOs\"_\n\nWhat would you like to know?",
+
+    lambda: f"**{_time_greeting()}! Ekam Analytics at your service** 🏥\n\nI'm here to help you make sense of military hospital data — admissions, diseases, mortality trends, and more.\n\nTry asking something like:\n• _\"What was the infant mortality rate in 2024?\"_\n• _\"Which command has the most heat stroke cases?\"_\n• _\"Show me a seasonal breakdown of respiratory diseases\"_\n\nGo ahead, I'm ready!",
+
+    lambda: f"**{_time_greeting()}!** 👋 Welcome to **Ekam Analytics** — your military hospital intelligence system.\n\nI analyze **1.65M hospital records** and can answer questions about admissions, diseases, demographics, mortality, and more.\n\nSome things you can ask:\n• _\"How many deaths occurred in 2022?\"_\n• _\"Average length of stay for burn patients\"_\n• _\"Top diseases among dependents\"_\n\nWhat's on your mind?",
 ]
 
 FAREWELL_RESPONSES = [
-    "Goodbye! 👋 Feel free to come back anytime you need insights from the hospital data. Take care!",
+    "Glad I could help! Feel free to come back anytime you need hospital data insights. Take care! 👋",
+    "Thanks for using Ekam Analytics! I'll be here whenever you need more data analysis. Goodbye! 😊",
+    "Hope the analysis was useful! Come back anytime — I'm always ready to crunch the numbers. Bye! 👋",
 ]
 
 APPRECIATION_RESPONSES = [
-    "You're welcome! 😊 Feel free to ask more questions about the hospital data — I'm here to help!",
+    "Happy to help! 😊 If you have more questions about the hospital data, I'm right here.",
+    "Glad that was useful! Feel free to ask anything else — I love digging into the data. 📊",
+    "You're welcome! If you want to explore more trends or compare different metrics, just ask away.",
 ]
 
-HELP_RESPONSE = """I'm a Military Hospital Data Analytics Assistant. Here's what I can do:
+HELP_RESPONSE = """**Here's what I can help you with!** 😊
 
-📊 **Data Queries I Handle:**
-• **Counts & Totals**: "How many admissions in 2023?", "Total deaths from malaria"
-• **Averages & Rates**: "Average length of stay", "Mortality rate by disease"
-• **Rankings**: "Top 5 hospitals by admissions", "Most common diseases"
-• **Trends**: "Year-over-year admission trends", "Monthly malaria cases"
-• **Comparisons**: "Compare officers vs soldiers mortality", "LOS by age group"
-• **Disease Analysis**: "Dengue cases in monsoon", "Heart disease by hospital"
-• **Complex Analysis**: "Hospitals with above-average mortality", "Readmission rates"
+I'm **Ekam Analytics** — I turn your plain English questions into precise database queries across **1.65 million military hospital records** (2021–2024).
 
-🏥 **Data Coverage:**
-• 1.65 million admission records (2021-2024)
-• 71 data columns including diagnosis, demographics, outcomes
-• ICD-10 disease classification
-• Military-specific fields (rank, command, category)
+📊 **What you can ask me:**
 
-💡 **Tips for Better Results:**
-• Be specific: "malaria cases in 2023" works better than "disease cases"
-• Use common abbreviations: TB, BP, LOS, OR, JCO
-• Mention specific parameters: year, hospital, rank, disease name
+🏥 **Hospital Analysis**
+  _"Which hospital had the most admissions in 2023?"_
+  _"Compare mortality rates across hospitals"_
 
-What would you like to know?"""
+📈 **Trends & Patterns**
+  _"Show the year-over-year trend for dengue cases"_
+  _"Monthly breakdown of admissions in 2024"_
 
-OUT_OF_SCOPE_RESPONSE = "I appreciate your question, but I'm specifically designed to answer questions about **military hospital data** — admissions, diseases, mortality rates, length of stay, etc.\n\nI can't help with general knowledge, weather, calculations, or other topics. 😊\n\nTry asking something like: \"How many dengue cases were there in 2023?\" or \"What is the mortality rate for cardiac patients?\""
+👥 **Demographics**
+  _"How do disease patterns differ between officers and jawans?"_
+  _"What's the average age of cardiac patients?"_
 
-CHITCHAT_REDIRECT = "That's an interesting thought! However, I'm specifically trained to analyze **military hospital admission data**.\n\nI can tell you about disease trends, mortality rates, hospital comparisons, and much more from our 1.65 million records.\n\nWould you like to ask a data question? For example: \"Which hospital has the most admissions?\""
+💊 **Disease Intelligence**
+  _"Top 10 diseases by admission count"_
+  _"Mortality rate for snake bite cases"_
+
+👶 **Specialized Metrics**
+  _"What is the infant mortality rate?"_
+  _"Caesarean vs normal delivery ratio"_
+
+💡 **Tips for better results:**
+  • Be specific — mention the year, hospital, or disease if you can
+  • I understand follow-ups — ask "what about 2024?" after a 2023 query
+  • I can compare, rank, aggregate, and break down data by any dimension
+
+Ask me anything!"""
+
+OUT_OF_SCOPE_RESPONSE = """I appreciate the curiosity! 😊 Unfortunately, I'm specialized in **military hospital data** only — things like admissions, diseases, mortality, and demographic trends across 2021–2024.
+
+I can't help with general knowledge, calculations, or topics outside the hospital database.
+
+**But here's what I'm great at!** Try asking something like:
+• _"What was the mortality rate for pneumonia in 2023?"_
+• _"Show the top 5 commands by snake bite admissions"_
+• _"How many transfer cases were there last year?"_"""
+
+CHITCHAT_REDIRECT = """I'd love to chat, but I'm best at crunching hospital data! 😄
+
+Try asking me something like:
+• _"How many admissions happened in 2024?"_
+• _"Which diseases have the highest mortality rate?"_
+• _"Compare length of stay between officers and other ranks"_
+
+I promise I'll give you a thorough answer!"""
 
 
 class ConversationHandler:
@@ -210,6 +306,7 @@ class ConversationHandler:
         """
         q = query.strip()
         q_lower = q.lower()
+        _ACTIVE_CONVERSATION_CONTEXT.set(self.get_context_for_prompt(session_id))
 
         # ── Priority 1: Check if it's clearly a data query ────
         # Data signals override everything except safety
@@ -227,10 +324,12 @@ class ConversationHandler:
         # ── Priority 2: Greeting ──────────────────────────────
         if any(p.match(q_lower) for p in _COMPILED_GREETINGS):
             logger.info("Intent: GREETING")
+            # Pick a random greeting and call it (they're lambdas for time-awareness)
+            greeting_fn = random.choice(GREETING_RESPONSES)
             return {
                 "intent": "GREETING",
                 "is_data_query": False,
-                "response": GREETING_RESPONSES[0],
+                "response": greeting_fn(),
                 "enriched_query": q,
             }
 
@@ -240,7 +339,7 @@ class ConversationHandler:
             return {
                 "intent": "FAREWELL",
                 "is_data_query": False,
-                "response": FAREWELL_RESPONSES[0],
+                "response": random.choice(FAREWELL_RESPONSES),
                 "enriched_query": q,
             }
 
@@ -250,7 +349,7 @@ class ConversationHandler:
             return {
                 "intent": "APPRECIATION",
                 "is_data_query": False,
-                "response": APPRECIATION_RESPONSES[0],
+                "response": random.choice(APPRECIATION_RESPONSES),
                 "enriched_query": q,
             }
 
@@ -266,7 +365,7 @@ class ConversationHandler:
 
         # ── Priority 6: Follow-up (needs session context) ────
         if any(p.search(q_lower) for p in _COMPILED_FOLLOWUP):
-            last_turn = self.session_memory.get_last_turn(session_id)
+            last_turn = self.get_last_turn(session_id)
             if last_turn:
                 enriched = self._resolve_follow_up(q, last_turn)
                 logger.info(f"Intent: FOLLOW_UP — enriched: '{enriched[:100]}'")
@@ -328,6 +427,96 @@ class ConversationHandler:
             columns_used=columns_used or [],
         )
         self.session_memory.add_turn(session_id, turn)
+
+    def get_last_turn(self, session_id: str) -> Optional[ConversationTurn]:
+        """Return the latest completed turn from Mongo, falling back to memory."""
+        mongo_turns = self._get_mongo_recent_turns(session_id, n=1)
+        if mongo_turns:
+            return mongo_turns[-1]
+        return self.session_memory.get_last_turn(session_id)
+
+    def get_context_for_prompt(self, session_id: str, n: int = 3) -> str:
+        """
+        Get formatted conversation context for injection into Agent 1 and Agent 5 prompts.
+
+        Returns an empty string if no prior turns exist — safe to always call.
+        This method is the single entry point for all context injection.
+        MongoDB is primary. In-memory history is used only when Mongo has no
+        completed turns or cannot be reached.
+        """
+        mongo_turns = self._get_mongo_recent_turns(session_id, n=n)
+        if mongo_turns:
+            return self._format_turns_for_prompt(mongo_turns)
+        return self.session_memory.get_recent_context(session_id, n)
+
+    def get_active_context(self) -> str:
+        """Return request-local context captured during conversation routing."""
+        return _ACTIVE_CONVERSATION_CONTEXT.get()
+
+    def _get_mongo_recent_turns(self, session_id: str, n: int = 3) -> list[ConversationTurn]:
+        """Load last completed user/assistant turns from EKAM Mongo chat storage."""
+        if not session_id:
+            return []
+
+        try:
+            from database import mongo_client
+        except Exception as e:
+            logger.debug(f"Mongo context unavailable during import: {e}")
+            return []
+
+        if not mongo_client:
+            return []
+
+        try:
+            messages = list(
+                mongo_client.hospital_chats.chat_messages.find(
+                    {"session_id": session_id}
+                ).sort("timestamp", 1)
+            )
+        except Exception as e:
+            logger.warning(f"Could not load Mongo conversation context: {e}")
+            return []
+
+        turns: list[ConversationTurn] = []
+        pending_user_query = ""
+
+        for message in messages:
+            role = message.get("role")
+            if role == "user":
+                pending_user_query = message.get("content", "") or ""
+                continue
+
+            if role == "assistant" and pending_user_query:
+                turns.append(
+                    ConversationTurn(
+                        query=pending_user_query,
+                        sql=message.get("sql_query") or "",
+                        answer=message.get("content") or "",
+                        timestamp=self._timestamp_to_epoch(message.get("timestamp")),
+                    )
+                )
+                pending_user_query = ""
+
+        return turns[-n:] if turns else []
+
+    def _format_turns_for_prompt(self, turns: list[ConversationTurn]) -> str:
+        """Format completed turns exactly once for prompt injection."""
+        lines = []
+        for i, turn in enumerate(turns, 1):
+            sql_preview = turn.sql[:200] + "..." if len(turn.sql) > 200 else turn.sql
+            answer_preview = turn.answer[:150] + "..." if len(turn.answer) > 150 else turn.answer
+            lines.append(
+                f'Turn {i}: "{turn.query}"\n'
+                f'  SQL: {sql_preview}\n'
+                f'  Result: {answer_preview}'
+            )
+        return "\n".join(lines)
+
+    @staticmethod
+    def _timestamp_to_epoch(value) -> float:
+        if isinstance(value, datetime):
+            return value.timestamp()
+        return time.time()
 
     def _resolve_follow_up(self, query: str, last_turn: ConversationTurn) -> str:
         """

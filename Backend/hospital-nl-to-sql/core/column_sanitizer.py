@@ -22,7 +22,7 @@ ALGORITHM:
      b. Substring containment (admission → admsn_date)
      c. Jaro-Winkler similarity
      d. Token overlap (split on _ and check shared tokens)
-  4. If best score ≥ 0.65: auto-replace in SQL string
+  4. If best score ≥ 0.78: auto-replace in SQL string
   5. Return fixed SQL + list of corrections
 """
 import re
@@ -95,7 +95,7 @@ def sanitize_columns(sql: str, valid_columns: set[str],
             col_ref, valid_set, valid_lower_map, valid_tokens_map
         )
 
-        if best_match and best_score >= 0.65:
+        if best_match and best_score >= 0.78:
             fixed_sql = _safe_replace(fixed_sql, col_ref, best_match)
             corrections.append(
                 f"FUZZY_FIX ({match_type}): {col_ref} → {best_match} "
@@ -140,9 +140,10 @@ def _extract_column_refs(sql: str, valid_columns: set, table_name: str = None) -
         from sqlglot import exp
 
         parsed = sqlglot.parse_one(sql)
+        aliases = _select_aliases(parsed)
         for col_node in parsed.find_all(exp.Column):
             name = col_node.name
-            if name and name != '*':
+            if name and name != '*' and name.lower() not in aliases:
                 refs.add(name)
         if refs:
             return list(refs)
@@ -178,6 +179,19 @@ def _extract_column_refs(sql: str, valid_columns: set, table_name: str = None) -
             refs.add(token)
 
     return list(refs)
+
+
+def _select_aliases(parsed) -> set[str]:
+    """Return SELECT aliases so sanitizer does not rewrite valid ORDER BY aliases."""
+    aliases = set()
+    try:
+        for projection in parsed.expressions or []:
+            alias = getattr(projection, "alias", None)
+            if alias:
+                aliases.add(alias.lower())
+    except Exception:
+        pass
+    return aliases
 
 
 def _find_best_column(query_col: str, valid_columns: set,
