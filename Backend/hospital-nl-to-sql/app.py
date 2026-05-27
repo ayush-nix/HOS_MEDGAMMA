@@ -6,7 +6,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi_offline import FastAPIOffline
 
 from config import STATIC_DIR
-from startup import on_startup
+from startup import on_startup, on_shutdown
 from routes import chat, admin, upload
 
 # ── Logging ───────────────────────────────────────────────────
@@ -52,3 +52,9 @@ app.include_router(upload.router)
 @app.on_event("startup")
 async def startup_event():
     await on_startup()
+
+
+# ── Shutdown ──────────────────────────────────────────────────
+@app.on_event("shutdown")
+async def shutdown_event():
+    await on_shutdown()

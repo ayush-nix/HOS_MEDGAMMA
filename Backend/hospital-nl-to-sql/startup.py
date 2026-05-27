@@ -2,7 +2,7 @@ import logging
 import os
 
 from config import UPLOAD_DIR, CLEANED_DATA_DIR, STATIC_DIR
-from database import init_hospital_db
+from database import init_pools, close_pools, init_hospital_db
 from routes.chat import db_executor, schema_introspector, schema_pruner
 
 logger = logging.getLogger("medical")
@@ -21,6 +21,10 @@ async def on_startup():
     logger.info(f"Cleaned data directory: {CLEANED_DATA_DIR}")
     logger.info(f"Static directory:       {STATIC_DIR}")
 
+    # Initialize database connection pools
+    logger.info("Initializing asyncpg connection pools...")
+    await init_pools()
+
     # Connect the SQL executor
     db_dsn = os.getenv(
         "POSTGRES_CONNECTION_HOSPITAL",
@@ -32,7 +36,7 @@ async def on_startup():
     # Initialise DB tables
     try:
         logger.info("Initializing hospital database tables...")
-        init_hospital_db()
+        await init_hospital_db()
         logger.info("Hospital database tables ready.")
     except Exception as e:
         logger.error(f"Failed to initialize hospital database: {e}", exc_info=True)
@@ -53,3 +57,10 @@ async def on_startup():
         logger.error(f"Failed to load schema: {e}", exc_info=True)
 
     logger.info("=" * 50)
+
+
+async def on_shutdown():
+    """Run cleanup tasks when the app shuts down."""
+    logger.info("Shutting down Medical NL2SQL API...")
+    await close_pools()
+    logger.info("Database pools closed.")
