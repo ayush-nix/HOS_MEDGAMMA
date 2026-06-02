@@ -200,9 +200,14 @@ async def add_password_pdf(file: UploadFile = File(...), password: str = Form(..
     
     input_path = save_upload(file)
     output_path = input_path.replace(".pdf", "_protected.pdf")
+    watermarked_input_path = None
 
     try:
-        with pikepdf.open(input_path) as pdf:
+        source_ip = resolve_client_ip(request)
+        watermark_text = build_ip_watermark_text(source_ip)
+        watermarked_input_path = watermark_pdf_to_temp_copy(input_path, watermark_text)
+
+        with pikepdf.open(watermarked_input_path) as pdf:
             pdf.save(
                 output_path,
                 encryption=pikepdf.Encryption(
@@ -214,8 +219,15 @@ async def add_password_pdf(file: UploadFile = File(...), password: str = Form(..
             )
 
         background_tasks.add_task(os.remove, output_path)
-        return _pdf_download_response(output_path, os.path.basename(output_path), request)
+        return FileResponse(
+            output_path,
+            filename=os.path.basename(output_path),
+            media_type="application/pdf",
+        )
+
     finally:
+        if watermarked_input_path and os.path.exists(watermarked_input_path):
+            os.remove(watermarked_input_path)
         os.remove(input_path)
 
 
