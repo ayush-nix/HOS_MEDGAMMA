@@ -7,14 +7,14 @@ import { Button } from '@/Components/UI/Button';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
     Shield, CheckCircle2, XCircle, Clock, Loader2, ShieldOff,
-    ChevronDown, MessageSquare, Send, X,
+    ChevronDown, MessageSquare, Send, X, Code, Copy,
 } from 'lucide-react';
 import { Badge } from '@/Components/UI/Badge';
 import { toast } from '@/Hooks/useToast';
 import axios from 'axios';
 import {
     aiaasGetAllRequests, aiaasApproveRequest, aiaasRejectRequest,
-    aiaasRevokeAccess, aiaasAdminReply,
+    aiaasRevokeAccess, aiaasAdminReply, aiaasAdminGetWidgetCode,
 } from '@/lib/constants';
 import { sessionLoggedOut } from '@/lib/utils';
 import { useRouter } from 'next/navigation';
@@ -293,6 +293,118 @@ function ThreadModal({
 }
 
 
+/* ── Widget Code Modal ──────────────────────────────────────────────────── */
+function WidgetCodeModal({
+    request,
+    onClose,
+}: {
+    request: AIaaSRequest;
+    onClose: () => void;
+}) {
+    const [widgetCode, setWidgetCode] = useState<string | null>(null);
+    const [loading, setLoading] = useState(true);
+    const router = useRouter();
+
+    useEffect(() => {
+        let cancelled = false;
+        (async () => {
+            try {
+                setLoading(true);
+                const res = await axios.get(aiaasAdminGetWidgetCode(request.id), { withCredentials: true });
+                if (!cancelled) setWidgetCode(res.data.widget_code);
+            } catch (error) {
+                if (!cancelled) sessionLoggedOut(error, toast, router);
+            } finally {
+                if (!cancelled) setLoading(false);
+            }
+        })();
+        return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [request.id]);
+
+    const handleCopy = () => {
+        if (widgetCode) {
+            navigator.clipboard.writeText(widgetCode);
+            toast({ title: 'Copied!', description: 'Widget code copied to clipboard.' });
+        }
+    };
+
+    return (
+        <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm"
+            onClick={onClose}
+        >
+            <motion.div
+                initial={{ opacity: 0, scale: 0.95 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.95 }}
+                transition={{ duration: 0.15 }}
+                className="relative bg-white rounded-xl shadow-2xl w-full max-w-2xl mx-4 flex flex-col max-h-[80vh]"
+                onClick={(e) => e.stopPropagation()}
+            >
+                {/* Header */}
+                <div className="flex items-start justify-between px-5 py-4 border-b border-gray-100">
+                    <div>
+                        <h2 className="font-bold text-army-forest font-serif text-base flex items-center gap-2">
+                            <Code size={16} /> Widget Code
+                        </h2>
+                        <p className="text-xs text-gray-400 mt-0.5">
+                            {request.website_name} · <span className="font-mono">{request.requester_user_id}</span>
+                        </p>
+                    </div>
+                    <button
+                        onClick={onClose}
+                        className="p-1 rounded hover:bg-gray-100 transition-colors text-gray-400 hover:text-gray-700"
+                    >
+                        <X size={18} />
+                    </button>
+                </div>
+
+                {/* Body */}
+                <div className="flex-1 min-h-0 overflow-y-auto px-5 py-4">
+                    {loading ? (
+                        <div className="flex justify-center py-10">
+                            <Loader2 className="animate-spin text-army-olive" size={28} />
+                        </div>
+                    ) : widgetCode ? (
+                        <>
+                            <p className="text-xs text-gray-500 mb-3">
+                                Paste this snippet before <code className="bg-gray-100 px-1 rounded">&lt;/body&gt;</code> in the requester&apos;s website HTML.
+                            </p>
+                            <pre className="bg-gray-900 text-green-400 p-4 rounded-lg text-xs overflow-y-auto max-h-[340px] font-mono whitespace-pre-wrap break-all">
+                                {widgetCode}
+                            </pre>
+                        </>
+                    ) : (
+                        <p className="text-sm text-gray-500 text-center py-8">Widget code unavailable.</p>
+                    )}
+                </div>
+
+                {/* Footer */}
+                <div className="flex justify-end gap-2 px-5 py-3 border-t border-gray-100">
+                    <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={onClose}
+                        className="text-xs"
+                    >
+                        Hide
+                    </Button>
+                    <Button
+                        size="sm"
+                        disabled={!widgetCode || loading}
+                        onClick={handleCopy}
+                        className="bg-army-olive text-white hover:bg-army-forest text-xs"
+                    >
+                        <Copy size={13} className="mr-1.5" /> Copy Code
+                    </Button>
+                </div>
+            </motion.div>
+        </div>
+    );
+}
+
+
 /* ── Main page ──────────────────────────────────────────────────────────── */
 export default function AIaaSAdmin() {
     const [requests, setRequests] = useState<AIaaSRequest[]>([]);
@@ -310,6 +422,9 @@ export default function AIaaSAdmin() {
 
     // Thread modal
     const [threadModal, setThreadModal] = useState<AIaaSRequest | null>(null);
+
+    // Widget code modal
+    const [widgetCodeModal, setWidgetCodeModal] = useState<AIaaSRequest | null>(null);
 
     const fetchRequests = useCallback(async () => {
         try {
@@ -462,6 +577,7 @@ export default function AIaaSAdmin() {
                                                     <ColumnFilterDropdown label="Status" options={statusOptions} value={filterStatus} onChange={setFilterStatus} />
                                                 </th>
                                                 <th className="py-3 px-2 font-semibold text-gray-600">Thread</th>
+                                                <th className="py-3 px-2 font-semibold text-gray-600">Widget</th>
                                                 <th className="py-3 px-2 font-semibold text-gray-600">Action</th>
                                             </tr>
                                         </thead>
@@ -523,6 +639,20 @@ export default function AIaaSAdmin() {
                                                                     )}
                                                                 </button>
                                                             </td>
+                                                            {/* Widget code button — only for approved chatbot requests */}
+                                                            <td className="py-3 px-2">
+                                                                {req.status === 'approved' && req.approved_features?.includes('chatbot') ? (
+                                                                    <button
+                                                                        onClick={() => setWidgetCodeModal(req)}
+                                                                        className="flex items-center gap-1 text-xs text-army-olive hover:text-army-forest font-medium transition-colors"
+                                                                    >
+                                                                        <Code size={14} />
+                                                                        <span>View</span>
+                                                                    </button>
+                                                                ) : (
+                                                                    <span className="text-gray-300 text-xs">—</span>
+                                                                )}
+                                                            </td>
                                                             {/* Action buttons */}
                                                             <td className="py-3 px-2">
                                                                 {req.status === 'pending' && (
@@ -568,7 +698,7 @@ export default function AIaaSAdmin() {
                                             </AnimatePresence>
                                             {filteredRequests.length === 0 && !loading && (
                                                 <tr>
-                                                    <td colSpan={7} className="text-center py-8 text-gray-400 text-sm">
+                                                    <td colSpan={8} className="text-center py-8 text-gray-400 text-sm">
                                                         No requests match the current filters.
                                                     </td>
                                                 </tr>
@@ -589,6 +719,16 @@ export default function AIaaSAdmin() {
                         request={threadModal}
                         onClose={() => setThreadModal(null)}
                         onReplySent={handleReplySent}
+                    />
+                )}
+            </AnimatePresence>
+
+            {/* Widget code modal */}
+            <AnimatePresence>
+                {widgetCodeModal && (
+                    <WidgetCodeModal
+                        request={widgetCodeModal}
+                        onClose={() => setWidgetCodeModal(null)}
                     />
                 )}
             </AnimatePresence>

@@ -23,9 +23,8 @@ import {
   removeWhitelistedUser,
   getWhitelistedUsers,
   getAllUsers,
-  aiaasGetMyRequests,
-  aiaasGetWidgetCode,
-  aiaasPublishChatbot,
+  aiaasGetWidgetCodeByDomain,
+  aiaasPublishChatbotByDomain,
   publishMILBotStatus,
 } from "@/lib/constants";
 import { sessionLoggedOut } from "@/lib/utils";
@@ -557,7 +556,11 @@ const SubadminPanel: React.FC = () => {
                         ? "army-gradient-primary text-white shadow-lg border border-army-olive/30"
                         : "hover:bg-army-olive/10 border border-transparent hover:border-army-olive/20"
                         }`}
-                      onClick={() => setSelectedDomain(domain)}
+                      onClick={() => {
+                        setSelectedDomain(domain);
+                        setWidgetCode(null);
+                        setShowWidgetCode(false);
+                      }}
                     >
                       <div className="text-left w-full">
                         <div className="font-medium text-sm">{domain.name}</div>
@@ -646,17 +649,10 @@ const SubadminPanel: React.FC = () => {
                           onClick={async () => {
                             try {
                               setLoadingWidgetCode(true);
-                              // Fetch user's aiaas requests to find the one matching this domain
-                              const reqsRes = await axios.get(aiaasGetMyRequests, { withCredentials: true });
-                              const matchingReq = reqsRes.data.find(
-                                (r: { milbot_domain_name: string; status: string }) =>
-                                  r.milbot_domain_name === selectedDomain.name && r.status === 'approved'
+                              const codeRes = await axios.get(
+                                aiaasGetWidgetCodeByDomain(selectedDomain.name),
+                                { withCredentials: true }
                               );
-                              if (!matchingReq) {
-                                toast({ title: 'Error', description: 'No approved AIaaS request found for this domain', variant: 'destructive' });
-                                return;
-                              }
-                              const codeRes = await axios.get(aiaasGetWidgetCode(matchingReq.id), { withCredentials: true });
                               setWidgetCode(codeRes.data.widget_code);
                               setShowWidgetCode(true);
                             } catch (error) {
@@ -730,17 +726,11 @@ const SubadminPanel: React.FC = () => {
                           onClick={async () => {
                             try {
                               setPublishing(true);
-                              const reqsRes = await axios.get(aiaasGetMyRequests, { withCredentials: true });
-                              const matchingReq = reqsRes.data.find(
-                                (r: { milbot_domain_name: string; status: string; approved_features: string[] | null }) =>
-                                  r.milbot_domain_name === selectedDomain.name && r.status === 'approved' && r.approved_features?.includes('chatbot')
+                              const pubRes = await axios.post(
+                                aiaasPublishChatbotByDomain(selectedDomain.name),
+                                {},
+                                { withCredentials: true }
                               );
-                              if (!matchingReq) {
-                                toast({ title: 'Error', description: 'No approved AIaaS chatbot request found for this domain', variant: 'destructive' });
-                                setPublishing(false);
-                                return;
-                              }
-                              const pubRes = await axios.post(aiaasPublishChatbot(matchingReq.id), {}, { withCredentials: true });
                               const jobId = pubRes.data?.job_id;
                               toast({ title: 'Publishing Started', description: `${selectedDomain.name} is being published. This may take a moment.` });
                               if (jobId) {

@@ -571,13 +571,49 @@ async def admin_reply(
 # ║  CHATBOT — WIDGET CODE GENERATION                                     ║
 # ╚══════════════════════════════════════════════════════════════════════════╝
 
+async def _build_widget_code(req: AIaaSRequest) -> str:
+    """Read the widget template and inject token + base URL."""
+    loop = asyncio.get_event_loop()
+    template_content = await loop.run_in_executor(
+        _thread_pool,
+        lambda: Path(WIDGET_TEMPLATE_PATH).read_text(encoding="utf-8"),
+    )
+    ekam_base_url = os.getenv("EKAM_BASE_URL", "https://ekam.army.mil")
+    return (
+        template_content
+        .replace("{{WIDGET_TOKEN}}", req.widget_token)
+        .replace("{{EKAM_BASE_URL}}", ekam_base_url)
+    )
+
+
+@router.get("/requests/{request_id}/widget-code")
+async def admin_get_widget_code(
+    request_id: int,
+    current_user: User = Depends(admin_required),
+    db: AsyncSession = Depends(get_db),
+):
+    """Admin: retrieve the embeddable widget code for any approved chatbot request."""
+    stmt = select(AIaaSRequest).where(AIaaSRequest.id == request_id)
+    result = await db.execute(stmt)
+    req = result.scalar_one_or_none()
+    if not req:
+        raise HTTPException(status_code=404, detail="Request not found")
+    if req.status != "approved":
+        raise HTTPException(status_code=400, detail="Request is not approved")
+    if not req.widget_token or "chatbot" not in (req.approved_features or []):
+        raise HTTPException(status_code=400, detail="Chatbot feature not approved or widget token missing")
+
+    html_code = await _build_widget_code(req)
+    return {"widget_code": html_code, "widget_token": req.widget_token}
+
+
 @router.get("/chatbot/{request_id}/widget-code")
 async def get_widget_code(
     request_id: int,
     current_user: User = Depends(get_current_active_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Generate the embeddable HTML widget code for a chatbot request."""
+    """Generate the embeddable HTML widget code for a chatbot request (requester only)."""
     stmt = select(AIaaSRequest).where(AIaaSRequest.id == request_id)
     result = await db.execute(stmt)
     req = result.scalar_one_or_none()
@@ -588,23 +624,44 @@ async def get_widget_code(
     if not req.widget_token or "chatbot" not in (req.approved_features or []):
         raise HTTPException(status_code=400, detail="Chatbot feature not approved or widget token missing")
 
-    # Read widget template and populate placeholders
-    loop = asyncio.get_event_loop()
-    template_content = await loop.run_in_executor(
-        _thread_pool,
-        lambda: Path(WIDGET_TEMPLATE_PATH).read_text(encoding="utf-8"),
+    html_code = await _build_widget_code(req)
+    return {"widget_code": html_code, "widget_token": req.widget_token}
+
+
+@router.get("/domain/{domain_name}/widget-code")
+async def get_widget_code_by_domain(
+    domain_name: str,
+    current_user: User = Depends(get_current_active_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Return the embeddable widget code for an AIaaS domain.
+    Accessible by the original requester OR any subadmin of the domain.
+    """
+    # Find the approved AIaaS request for this domain
+    stmt = select(AIaaSRequest).where(
+        and_(
+            AIaaSRequest.milbot_domain_name == domain_name,
+            AIaaSRequest.status == "approved",
+        )
     )
+    result = await db.execute(stmt)
+    req = result.scalar_one_or_none()
+    if not req:
+        raise HTTPException(status_code=404, detail="No approved AIaaS request found for this domain")
+    if not req.widget_token or "chatbot" not in (req.approved_features or []):
+        raise HTTPException(status_code=400, detail="Chatbot feature not approved or widget token missing")
 
-    # Determine base URL — use the EKAM_BASE_URL env, or fallback
-    ekam_base_url = os.getenv("EKAM_BASE_URL", "https://ekam.army.mil")
+    user_id = str(current_user.id)
+    # Allow the original requester or any subadmin of the domain
+    is_requester = req.requester_user_id == user_id
+    if not is_requester:
+        domain_service = get_domain_service()
+        subadmins = await domain_service.repository.get_subadmins(domain_name)
+        if user_id not in subadmins:
+            raise HTTPException(status_code=403, detail="Not authorized")
 
-    # Only inject token and base URL; bot name/domain are fetched at runtime
-    html_code = (
-        template_content
-        .replace("{{WIDGET_TOKEN}}", req.widget_token)
-        .replace("{{EKAM_BASE_URL}}", ekam_base_url)
-    )
-
+    html_code = await _build_widget_code(req)
     return {"widget_code": html_code, "widget_token": req.widget_token}
 
 
@@ -655,6 +712,58 @@ async def publish_chatbot(
     _aiaas_publish_tasks.add(task)
     task.add_done_callback(_aiaas_publish_tasks.discard)
     logger.info("AIaaS publish job queued", extra={"domain": domain_name, "job_id": job_id, "request_id": request_id})
+
+    return {"job_id": job_id, "status": "queued", "domain": domain_name}
+
+
+@router.post("/domain/{domain_name}/publish", status_code=202)
+async def publish_chatbot_by_domain(
+    domain_name: str,
+    current_user: User = Depends(get_current_active_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Publish an AIaaS MIL-Bot by domain name.
+    Accessible by the original requester OR any subadmin of the domain.
+    """
+    stmt = select(AIaaSRequest).where(
+        and_(
+            AIaaSRequest.milbot_domain_name == domain_name,
+            AIaaSRequest.status == "approved",
+        )
+    )
+    result = await db.execute(stmt)
+    req = result.scalar_one_or_none()
+    if not req:
+        raise HTTPException(status_code=404, detail="No approved AIaaS request found for this domain")
+    if "chatbot" not in (req.approved_features or []):
+        raise HTTPException(status_code=400, detail="Chatbot feature not approved")
+
+    user_id = str(current_user.id)
+    is_requester = req.requester_user_id == user_id
+    if not is_requester:
+        domain_service_check = get_domain_service()
+        subadmins = await domain_service_check.repository.get_subadmins(domain_name)
+        if user_id not in subadmins:
+            raise HTTPException(status_code=403, detail="Not authorized")
+
+    domain_service = get_domain_service()
+    job_id = str(uuid.uuid4())
+    acquired = await domain_service.try_start_publishing(domain_name, job_id)
+    if not acquired:
+        logger.warning("AIaaS publish already in progress", extra={"domain": domain_name})
+        raise HTTPException(
+            status_code=409,
+            detail="A publish is already in progress for this domain.",
+        )
+
+    task = asyncio.create_task(
+        _run_aiaas_publish_job(domain_name, job_id),
+        name=f"aiaas_publish:{domain_name}",
+    )
+    _aiaas_publish_tasks.add(task)
+    task.add_done_callback(_aiaas_publish_tasks.discard)
+    logger.info("AIaaS publish job queued (by domain)", extra={"domain": domain_name, "job_id": job_id, "user": user_id})
 
     return {"job_id": job_id, "status": "queued", "domain": domain_name}
 
