@@ -188,9 +188,6 @@ const TextToVoice = () => {
                     maxLength={MAX_TEXT_CHARS}
                     required={inputMethod === 'text'}
                   />
-                  <p className="text-xs text-muted-foreground text-right mt-1">
-                    {text.length}/{MAX_TEXT_CHARS}
-                  </p>
                 </div>
               ) : (
                 <div>
@@ -330,12 +327,7 @@ const TextToVoice = () => {
 
             <div className="flex justify-between items-center">
               <div className="text-sm text-muted-foreground">
-                {inputMethod === 'text' 
-                  ? `Character count: ${text.length}/${MAX_TEXT_CHARS}` 
-                  : textFile 
-                    ? `File: ${textFile.name}` 
-                    : 'No file selected'
-                }
+                {inputMethod === 'file' && (textFile ? `File: ${textFile.name}` : 'No file selected')}
               </div>
               <Button
                 type="submit"

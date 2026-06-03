@@ -815,9 +815,6 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ className }) => {
                               rows={3}
                               autoFocus
                             />
-                            <p className="text-right text-xs text-white/70">
-                              {editingValue.length}/{INPUT_MAX_CHARS}
-                            </p>
                             <div className="flex items-center justify-end gap-2">
                               <Button
                                 type="button"
@@ -1059,7 +1056,6 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ className }) => {
               AI models can make mistakes. Consider checking important information.
               {selectedImages.length > 0 && ` • ${selectedImages.length} image${selectedImages.length > 1 ? 's' : ''} ready to send`}
               {selectedModel?.multiModal && ' • Images: max 5MB each'}
-              {` • ${input.length}/${INPUT_MAX_CHARS}`}
             </p>
           </div>
         </div>

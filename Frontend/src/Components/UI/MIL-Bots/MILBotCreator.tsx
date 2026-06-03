@@ -584,9 +584,6 @@ const MILBotCreator: React.FC<MILBotCreatorProps> = ({
                 disabled={loadingCategories}
                 className="h-9"
               />
-              <p className="text-xs text-muted-foreground text-right">
-                {categoryName.length}/{MAX_CATEGORY_CHARS}
-              </p>
               {categoryOptions.length > 0 && (
                 <p className="text-xs text-muted-foreground">
                   {categoryOptions.length} existing categories available
@@ -606,9 +603,6 @@ const MILBotCreator: React.FC<MILBotCreatorProps> = ({
                 maxLength={MAX_BOT_NAME_CHARS}
                 disabled={loadingBotData}
               />
-              <p className="text-xs text-muted-foreground text-right">
-                {milBotName.length}/{MAX_BOT_NAME_CHARS}
-              </p>
             </div>
           </div>
 
@@ -761,9 +755,6 @@ const MILBotCreator: React.FC<MILBotCreatorProps> = ({
               maxLength={MAX_DESCRIPTION_CHARS}
               disabled={loadingBotData}
             />
-            <p className="text-xs text-muted-foreground text-right">
-              {description.length}/{MAX_DESCRIPTION_CHARS}
-            </p>
           </div>
 
           <div className="space-y-1.5">
@@ -780,9 +771,6 @@ const MILBotCreator: React.FC<MILBotCreatorProps> = ({
               maxLength={MAX_CUSTOM_PROMPT_CHARS}
               disabled={loadingBotData}
             />
-            <p className="text-xs text-muted-foreground text-right">
-              {customPrompt.length}/{MAX_CUSTOM_PROMPT_CHARS}
-            </p>
           </div>
 
           <div className="space-y-1.5">
@@ -800,9 +788,6 @@ const MILBotCreator: React.FC<MILBotCreatorProps> = ({
               required
               disabled={loadingBotData}
             />
-            <p className="text-xs text-muted-foreground text-right">
-              {welcomePrompt.length}/{MAX_WELCOME_PROMPT_CHARS}
-            </p>
           </div>
 
           {!isEditing && (

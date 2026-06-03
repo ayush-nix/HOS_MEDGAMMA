@@ -363,9 +363,6 @@ const DocumentSummarizer = () => {
                     placeholder="Enter prompt for the summary"
                     maxLength={MAX_PROMPT_CHARS}
                   />
-                  <p className="text-xs text-muted-foreground text-right">
-                    {prompt.length}/{MAX_PROMPT_CHARS}
-                  </p>
                 </div>
               </div>
             </div>

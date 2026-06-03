@@ -123,9 +123,6 @@ const PresentationForm: React.FC<PresentationFormProps> = ({
               maxLength={MAX_TOPIC_CHARS}
               required
             />
-            <p className="text-xs text-muted-foreground mt-1">
-              {prompt.length}/{MAX_TOPIC_CHARS}
-            </p>
           </div>
 
           <div className="mb-6">
@@ -237,9 +234,6 @@ const PresentationForm: React.FC<PresentationFormProps> = ({
               rows={4}
               className="mt-2"
             />
-            <p className="text-xs text-muted-foreground mt-1 text-right">
-              {promptPPT.length}/{MAX_PROMPT_CHARS}
-            </p>
           </div>
 
           <div className="mt-8">

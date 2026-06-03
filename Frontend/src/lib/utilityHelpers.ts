@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { toast } from '@/Hooks/useToast';
 
 /**
  * Common utilities for PDF/file conversion operations
@@ -96,8 +97,21 @@ export const revokeUrl = (url: string | null): null => {
 /**
  * Clamp text input to a maximum length
  */
+let lastTextLimitToastAt = 0;
+
 export const clampTextInput = (value: string, maxChars: number): string => {
   if (maxChars <= 0) return '';
+  if (value.length >= maxChars && typeof window !== 'undefined') {
+    const now = Date.now();
+    if (now - lastTextLimitToastAt > 2500) {
+      toast({
+        title: 'Character limit reached',
+        description: `Maximum ${maxChars} characters allowed.`,
+        variant: 'destructive',
+      });
+      lastTextLimitToastAt = now;
+    }
+  }
   if (value.length <= maxChars) return value;
   return value.slice(0, maxChars);
 };

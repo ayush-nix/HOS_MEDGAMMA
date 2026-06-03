@@ -224,9 +224,6 @@ const MessagesAdminPage = () => {
                 }
                 maxLength={MAX_MESSAGE_CHARS}
               />
-              <p className="text-xs text-muted-foreground text-right">
-                {createForm.text.length}/{MAX_MESSAGE_CHARS}
-              </p>
             </div>
             <div className="flex justify-end">
               <Button onClick={handleCreate} disabled={isCreating}>
@@ -357,9 +354,6 @@ const MessagesAdminPage = () => {
                             }
                             maxLength={MAX_MESSAGE_CHARS}
                           />
-                          <p className="text-xs text-muted-foreground text-right">
-                            {editForm.text.length}/{MAX_MESSAGE_CHARS}
-                          </p>
                         </>
                       ) : (
                         <p className="text-base text-army-olive dark:text-black">{message.text}</p>

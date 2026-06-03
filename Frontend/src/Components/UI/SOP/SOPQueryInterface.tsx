@@ -71,9 +71,6 @@ const SOPQueryInterface: React.FC<SOPQueryInterfaceProps> = ({
             <Send size={16} className="transition-transform group-hover:translate-x-0.5" />
           </Button>
         </div>
-        <p className="text-right text-xs text-muted-foreground">
-          {currentQuestion.length}/{MAX_QUERY_CHARS}
-        </p>
       </form>
     </div>
   );

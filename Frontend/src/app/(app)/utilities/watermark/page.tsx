@@ -327,9 +327,6 @@ const WatermarkPdf = () => {
                   maxLength={MAX_WATERMARK_CHARS}
                 />
               </div>
-              <p className="text-xs text-muted-foreground text-right">
-                {watermarkText.length}/{MAX_WATERMARK_CHARS}
-              </p>
             </div>
 
             {error && (

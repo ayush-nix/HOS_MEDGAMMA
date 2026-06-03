@@ -640,9 +640,6 @@ const SLMChat: React.FC<SLMChatProps> = ({
                     disabled={isCurrentBusy}
                     className="min-h-[48px] max-h-40 resize-none rounded-xl border-2 focus-visible:border-army-olive/60 shadow-sm"
                   />
-                  <p className="mt-1 text-right text-xs text-muted-foreground">
-                    {input.length}/{SLM_INPUT_MAX_CHARS}
-                  </p>
                 </div>
                 <Button
                   type="submit"

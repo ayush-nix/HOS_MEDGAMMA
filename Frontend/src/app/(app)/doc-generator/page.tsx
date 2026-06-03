@@ -1449,9 +1449,6 @@ const DocumentGenerator = () => {
                           className="h-8 text-xs"
                           maxLength={SENDER_LIMITS.name}
                         />
-                        <p className="mt-1 text-right text-[11px] text-muted-foreground">
-                          {senderInfo.name.length}/{SENDER_LIMITS.name}
-                        </p>
                       </div>
                       <div>
                         <Label htmlFor="sender-rank" className="text-xs">
@@ -1471,9 +1468,6 @@ const DocumentGenerator = () => {
                           className="h-8 text-xs"
                           maxLength={SENDER_LIMITS.rank}
                         />
-                        <p className="mt-1 text-right text-[11px] text-muted-foreground">
-                          {senderInfo.rank.length}/{SENDER_LIMITS.rank}
-                        </p>
                       </div>
                       <div>
                         <Label htmlFor="sender-appointment" className="text-xs">
@@ -1493,9 +1487,6 @@ const DocumentGenerator = () => {
                           className="h-8 text-xs"
                           maxLength={SENDER_LIMITS.appointment}
                         />
-                        <p className="mt-1 text-right text-[11px] text-muted-foreground">
-                          {senderInfo.appointment.length}/{SENDER_LIMITS.appointment}
-                        </p>
                       </div>
                       <div>
                         <Label htmlFor="sender-phone" className="text-xs">
@@ -1515,9 +1506,6 @@ const DocumentGenerator = () => {
                           className="h-8 text-xs"
                           maxLength={SENDER_LIMITS.phone}
                         />
-                        <p className="mt-1 text-right text-[11px] text-muted-foreground">
-                          {senderInfo.phone_number.length}/{SENDER_LIMITS.phone}
-                        </p>
                       </div>
                       <div>
                         <Label htmlFor="sender-address" className="text-xs">
@@ -1537,9 +1525,6 @@ const DocumentGenerator = () => {
                           maxLength={SENDER_LIMITS.address}
                           className="w-full rounded-md border border-input bg-background px-3 py-2 text-xs ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
                         />
-                        <p className="mt-1 text-right text-[11px] text-muted-foreground">
-                          {senderInfo.address.length}/{SENDER_LIMITS.address}
-                        </p>
                       </div>
                       <Button
                         type="submit"

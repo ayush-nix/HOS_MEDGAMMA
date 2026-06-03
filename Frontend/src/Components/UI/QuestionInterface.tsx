@@ -75,11 +75,6 @@ const QuestionInterface: React.FC<QuestionInterfaceProps> = ({
           <Send size={16} className="transition-transform group-hover:translate-x-0.5" />
         </Button>
       </div>
-      {maxChars && (
-        <p className="text-right text-xs text-muted-foreground">
-          {currentQuestion.length}/{maxChars}
-        </p>
-      )}
     </form>
   );
 };

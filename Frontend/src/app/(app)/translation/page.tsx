@@ -327,9 +327,6 @@ const Translation = () => {
                     Indian native languages)
                   </span>
                 </label>
-                <div className="text-xs text-muted-foreground">
-                  {sourceText.length}/{MAX_TEXT_CHARS}
-                </div>
               </div>
               <textarea
                 className="w-full p-4 h-[55dvh] max-h-[55dvh] overflow-y-auto border border-input bg-background dark:bg-army-forest/20 text-foreground rounded-lg focus:ring-2 focus:ring-army-olive focus:border-army-olive placeholder:text-muted-foreground"

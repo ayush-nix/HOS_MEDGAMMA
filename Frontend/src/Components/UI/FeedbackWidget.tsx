@@ -197,9 +197,6 @@ export default function FeedbackWidget({
                              bg-background p-3 text-sm
                              focus:outline-none focus:ring-2 focus:ring-ring"
                 />
-                <p className="mt-1 text-right text-xs text-muted-foreground">
-                  {feedback.length}/{MAX_FEEDBACK_CHARS}
-                </p>
               </div>
 
               {/* File Input */}
