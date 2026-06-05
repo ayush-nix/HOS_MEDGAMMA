@@ -1,0 +1,95 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+  scrape_timeout: 10s
+  external_labels:
+    cluster: ekam
+    env: production
+
+rule_files:
+  - /etc/prometheus/rules/*.yml
+
+# ─── Alertmanager ────────────────────────────────────────────────────────────
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ['alertmanager:9093']
+      timeout: 10s
+      api_version: v2
+
+scrape_configs:
+
+  # ─── PROMETHEUS SELF MONITORING ──────────────────────────────
+  - job_name: prometheus
+    static_configs:
+      - targets: ['localhost:9090']
+    metrics_path: /metrics
+
+  # ─── HOST MACHINE ─────────────────────────────────────────────
+  - job_name: node-exporter
+    static_configs:
+      - targets: ['node-exporter:9100']
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: instance
+        replacement: ekam-host
+
+  # ─── CONTAINER METRICS ────────────────────────────────────────
+  - job_name: cadvisor
+    static_configs:
+      - targets: ['cadvisor:8080']
+    metric_relabel_configs:
+      - source_labels: [container_label_com_docker_compose_service]
+        target_label: service
+        regex: (.+)
+      - source_labels: [name]
+        target_label: container
+        regex: (.+)
+      # drop high cardinality metrics not needed
+      - source_labels: [__name__]
+        regex: 'container_tasks_state|container_memory_failures_total'
+        action: drop
+      # drop system level cgroups that have no container name
+      - source_labels: [container]
+        regex: ''
+        action: drop
+
+  # ─── KAFKA ────────────────────────────────────────────────────
+  - job_name: kafka
+    scrape_interval: 30s
+    static_configs:
+      - targets: ['kafka-exporter:9308']
+
+  # ─── MONGODB ──────────────────────────────────────────────────
+  - job_name: mongodb
+    scrape_interval: 30s
+    static_configs:
+      - targets: ['mongodb-exporter:9216']
+
+  # ─── POSTGRES ─────────────────────────────────────────────────
+  - job_name: postgres
+    scrape_interval: 30s
+    static_configs:
+      - targets: ['postgres-exporter:9187']
+
+  # ─── REDIS ────────────────────────────────────────────────────
+  - job_name: redis
+    scrape_interval: 30s
+    static_configs:
+      - targets: ['redis-exporter:9121']
+
+  # ─── OBSERVABILITY STACK SELF MONITORING ─────────────────────
+  - job_name: loki
+    static_configs:
+      - targets: ['loki:3100']
+    metrics_path: /metrics
+
+  - job_name: promtail
+    static_configs:
+      - targets: ['promtail:9080']
+    metrics_path: /metrics
+
+  - job_name: grafana
+    static_configs:
+      - targets: ['grafana:3000']
+    metrics_path: /metrics

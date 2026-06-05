@@ -1,0 +1,47 @@
+global:
+  resolve_timeout: 5m
+
+# ─── Routing tree ────────────────────────────────────────────────────────────
+route:
+  receiver: ekam-inapp
+  group_by: ['alertname', 'severity']
+
+  # group_wait: how long to wait for more alerts to arrive before sending the
+  # first notification for a NEW group.  Set high enough that a full compose
+  # down/up (which stops all containers within a few seconds) is captured in
+  # ONE webhook call rather than a series of individual calls.
+  group_wait: 3m
+
+  # group_interval: after the first notification, how long to wait before
+  # sending a follow-up notification for NEW alerts added to an existing group.
+  group_interval: 10m
+
+  # repeat_interval: how long to wait before re-notifying on an alert that is
+  # still firing and has already been notified about.
+  repeat_interval: 8h
+
+  routes:
+    # Critical alerts (ContainerDown, HostHighMemory, HostDiskSpaceCritical)
+    # get a slightly shorter repeat_interval — you still want reminders.
+    # group_wait is kept at 3m (inherited) so all related containers/hosts
+    # that go down together still collapse into one notification.
+    - matchers:
+        - severity = critical
+      repeat_interval: 2h
+
+# ─── Receivers ───────────────────────────────────────────────────────────────
+receivers:
+  - name: ekam-inapp
+    webhook_configs:
+      - url: 'http://backend:8000/api/v1/alerts/webhook'
+        send_resolved: true
+
+# ─── Inhibition rules ────────────────────────────────────────────────────────
+# When a critical alert is firing, suppress the warning-level alert for the
+# same alertname and instance so admins don't get duplicate notifications.
+inhibit_rules:
+  - source_matchers:
+      - severity = critical
+    target_matchers:
+      - severity = warning
+    equal: ['alertname', 'instance']

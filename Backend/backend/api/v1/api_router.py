@@ -15,6 +15,7 @@ from api.v1.endpoints import (
     analytics,
     notifications,
     notification_ws,
+    alert_webhook,
 )
 
 # from api.v1.multi_language_translation import mlt_endpoints
@@ -42,3 +43,4 @@ api_router.include_router(aiaas.router, prefix="/aiaas", tags=["aiaas"])
 api_router.include_router(analytics.router, prefix="/api/v1/analytics", tags=["analytics"])
 api_router.include_router(notifications.router, tags=["notifications"])
 api_router.include_router(notification_ws.router, tags=["notifications"])
+api_router.include_router(alert_webhook.router, tags=["alerts"])

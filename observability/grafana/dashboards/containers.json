@@ -1,0 +1,151 @@
+{
+  "id": null,
+  "uid": "ekam-containers",
+  "title": "EKAM - Container Metrics",
+  "description": "Per-container CPU, memory, network, and restart metrics via cAdvisor",
+  "tags": ["ekam", "containers", "cadvisor"],
+  "timezone": "browser",
+  "refresh": "30s",
+  "schemaVersion": 38,
+  "version": 1,
+  "time": { "from": "now-1h", "to": "now" },
+  "timepicker": {},
+  "annotations": { "list": [] },
+  "templating": {
+    "list": [
+      {
+        "name": "container",
+        "label": "Container",
+        "type": "query",
+        "datasource": { "type": "prometheus", "uid": "ekam-prometheus" },
+        "query": "label_values(container_cpu_usage_seconds_total{name!=\"\", name!~\"POD|.*pause.*\"}, name)",
+        "refresh": 2,
+        "multi": true,
+        "includeAll": true,
+        "allValue": ".+"
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Running Containers",
+      "type": "stat",
+      "gridPos": { "h": 4, "w": 6, "x": 0, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "ekam-prometheus" },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "orientation": "auto", "textMode": "auto", "colorMode": "background", "graphMode": "none" },
+      "fieldConfig": {
+        "defaults": { "unit": "none", "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }] } }
+      },
+      "targets": [{ "datasource": { "type": "prometheus", "uid": "ekam-prometheus" }, "expr": "count(container_last_seen{name!=\"\", name!~\"POD|.*pause.*\"})", "legendFormat": "Containers", "refId": "A" }]
+    },
+    {
+      "id": 2,
+      "title": "Total Container CPU",
+      "type": "stat",
+      "gridPos": { "h": 4, "w": 6, "x": 6, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "ekam-prometheus" },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "orientation": "auto", "textMode": "auto", "colorMode": "background", "graphMode": "area" },
+      "fieldConfig": {
+        "defaults": { "unit": "percent", "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }, { "color": "yellow", "value": 70 }, { "color": "red", "value": 85 }] } }
+      },
+      "targets": [{ "datasource": { "type": "prometheus", "uid": "ekam-prometheus" }, "expr": "sum(rate(container_cpu_usage_seconds_total{name!=\"\", name!~\"POD|.*pause.*\"}[5m])) * 100", "legendFormat": "Total CPU %", "refId": "A" }]
+    },
+    {
+      "id": 3,
+      "title": "Total Container Memory",
+      "type": "stat",
+      "gridPos": { "h": 4, "w": 6, "x": 12, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "ekam-prometheus" },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "orientation": "auto", "textMode": "auto", "colorMode": "background", "graphMode": "area" },
+      "fieldConfig": {
+        "defaults": { "unit": "bytes", "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }, { "color": "yellow", "value": 8589934592 }, { "color": "red", "value": 17179869184 }] } }
+      },
+      "targets": [{ "datasource": { "type": "prometheus", "uid": "ekam-prometheus" }, "expr": "sum(container_memory_usage_bytes{name!=\"\", name!~\"POD|.*pause.*\"})", "legendFormat": "Total Memory", "refId": "A" }]
+    },
+    {
+      "id": 4,
+      "title": "Container Restarts (1h)",
+      "type": "stat",
+      "gridPos": { "h": 4, "w": 6, "x": 18, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "ekam-prometheus" },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "orientation": "auto", "textMode": "auto", "colorMode": "background", "graphMode": "none" },
+      "fieldConfig": {
+        "defaults": { "unit": "none", "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }, { "color": "yellow", "value": 1 }, { "color": "red", "value": 3 }] } }
+      },
+      "targets": [{ "datasource": { "type": "prometheus", "uid": "ekam-prometheus" }, "expr": "count(changes(container_start_time_seconds{name!=\"\", name!~\"POD|.*pause.*\"}[1h]) > 0) or vector(0)", "legendFormat": "Restarted", "refId": "A" }]
+    },
+    {
+      "id": 10,
+      "title": "Container CPU Usage %",
+      "type": "timeseries",
+      "gridPos": { "h": 9, "w": 24, "x": 0, "y": 4 },
+      "datasource": { "type": "prometheus", "uid": "ekam-prometheus" },
+      "options": { "tooltip": { "mode": "multi", "sort": "desc" }, "legend": { "displayMode": "table", "placement": "right", "calcs": ["mean", "max"] } },
+      "fieldConfig": {
+        "defaults": { "unit": "percent", "min": 0, "custom": { "lineWidth": 1, "fillOpacity": 5 }, "color": { "mode": "palette-classic" } }
+      },
+      "targets": [{ "datasource": { "type": "prometheus", "uid": "ekam-prometheus" }, "expr": "rate(container_cpu_usage_seconds_total{name=~\"$container\", name!~\"POD|.*pause.*\"}[5m]) * 100", "legendFormat": "{{ name }}", "refId": "A" }]
+    },
+    {
+      "id": 11,
+      "title": "Container Memory Usage",
+      "type": "timeseries",
+      "gridPos": { "h": 9, "w": 24, "x": 0, "y": 13 },
+      "datasource": { "type": "prometheus", "uid": "ekam-prometheus" },
+      "options": { "tooltip": { "mode": "multi", "sort": "desc" }, "legend": { "displayMode": "table", "placement": "right", "calcs": ["mean", "max"] } },
+      "fieldConfig": {
+        "defaults": { "unit": "bytes", "custom": { "lineWidth": 1, "fillOpacity": 5 }, "color": { "mode": "palette-classic" } }
+      },
+      "targets": [{ "datasource": { "type": "prometheus", "uid": "ekam-prometheus" }, "expr": "container_memory_usage_bytes{name=~\"$container\", name!~\"POD|.*pause.*\"}", "legendFormat": "{{ name }}", "refId": "A" }]
+    },
+    {
+      "id": 12,
+      "title": "Container Network Receive",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 22 },
+      "datasource": { "type": "prometheus", "uid": "ekam-prometheus" },
+      "options": { "tooltip": { "mode": "multi" }, "legend": { "displayMode": "list", "placement": "bottom" } },
+      "fieldConfig": {
+        "defaults": { "unit": "Bps", "custom": { "lineWidth": 1, "fillOpacity": 5 }, "color": { "mode": "palette-classic" } }
+      },
+      "targets": [{ "datasource": { "type": "prometheus", "uid": "ekam-prometheus" }, "expr": "rate(container_network_receive_bytes_total{name=~\"$container\", name!~\"POD|.*pause.*\"}[5m])", "legendFormat": "{{ name }}", "refId": "A" }]
+    },
+    {
+      "id": 13,
+      "title": "Container Network Transmit",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 22 },
+      "datasource": { "type": "prometheus", "uid": "ekam-prometheus" },
+      "options": { "tooltip": { "mode": "multi" }, "legend": { "displayMode": "list", "placement": "bottom" } },
+      "fieldConfig": {
+        "defaults": { "unit": "Bps", "custom": { "lineWidth": 1, "fillOpacity": 5 }, "color": { "mode": "palette-classic" } }
+      },
+      "targets": [{ "datasource": { "type": "prometheus", "uid": "ekam-prometheus" }, "expr": "rate(container_network_transmit_bytes_total{name=~\"$container\", name!~\"POD|.*pause.*\"}[5m])", "legendFormat": "{{ name }}", "refId": "A" }]
+    },
+    {
+      "id": 14,
+      "title": "Container CPU - Top 10 (current)",
+      "type": "bargauge",
+      "gridPos": { "h": 10, "w": 12, "x": 0, "y": 30 },
+      "datasource": { "type": "prometheus", "uid": "ekam-prometheus" },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "orientation": "horizontal", "displayMode": "gradient", "showUnfilled": true },
+      "fieldConfig": {
+        "defaults": { "unit": "percent", "min": 0, "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }, { "color": "yellow", "value": 50 }, { "color": "red", "value": 80 }] } }
+      },
+      "targets": [{ "datasource": { "type": "prometheus", "uid": "ekam-prometheus" }, "expr": "topk(10, rate(container_cpu_usage_seconds_total{name!=\"\", name!~\"POD|.*pause.*\"}[5m]) * 100)", "legendFormat": "{{ name }}", "instant": true, "refId": "A" }]
+    },
+    {
+      "id": 15,
+      "title": "Container Memory - Top 10 (current)",
+      "type": "bargauge",
+      "gridPos": { "h": 10, "w": 12, "x": 12, "y": 30 },
+      "datasource": { "type": "prometheus", "uid": "ekam-prometheus" },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "orientation": "horizontal", "displayMode": "gradient", "showUnfilled": true },
+      "fieldConfig": {
+        "defaults": { "unit": "bytes", "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }, { "color": "yellow", "value": 1073741824 }, { "color": "red", "value": 4294967296 }] } }
+      },
+      "targets": [{ "datasource": { "type": "prometheus", "uid": "ekam-prometheus" }, "expr": "topk(10, container_memory_usage_bytes{name!=\"\", name!~\"POD|.*pause.*\"})", "legendFormat": "{{ name }}", "instant": true, "refId": "A" }]
+    }
+  ]
+}

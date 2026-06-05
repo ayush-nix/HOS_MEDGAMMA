@@ -265,16 +265,16 @@ services:
     networks:
       - ai-network
 
-  encoder-model:
-    image: encoder:latest
-    build:
-      context: ./Backend/encoder
-      dockerfile: Dockerfile
-    container_name: encoder
-    expose:
-      - "8015"
-    networks:
-      - ai-network
+  # encoder-model:
+  #   image: encoder:latest
+  #   build:
+  #     context: ./Backend/encoder
+  #     dockerfile: Dockerfile
+  #   container_name: encoder
+  #   expose:
+  #     - "8015"
+  #   networks:
+  #     - ai-network
 
   postgres:
     image: postgres:latest
@@ -345,7 +345,7 @@ services:
       - redis
       - mongodb
       - pgbouncer
-      - ekam_analytics
+      # - ekam_analytics
       - kafka
     env_file:
       - .env
@@ -438,21 +438,21 @@ services:
     networks:
       - ai-network
 
-  ekam_analytics:
-    image: ekam-analytics:latest
-    build:
-      context: ./Ekam-analytics
-      dockerfile: Dockerfile
-    container_name: ekam-analytics
-    expose:
-      - "5000"
-    volumes:
-      - ./Ekam-analytics:/app
-    environment:
-      - TZ=Asia/Kolkata
-    restart: unless-stopped
-    networks:
-      - ai-network
+  # ekam_analytics:
+  #   image: ekam-analytics:latest
+  #   build:
+  #     context: ./Ekam-analytics
+  #     dockerfile: Dockerfile
+  #   container_name: ekam-analytics
+  #   expose:
+  #     - "5000"
+  #   volumes:
+  #     - ./Ekam-analytics:/app
+  #   environment:
+  #     - TZ=Asia/Kolkata
+  #   restart: unless-stopped
+  #   networks:
+  #     - ai-network
 
   logger:
     image: logger:latest
@@ -510,6 +510,195 @@ services:
     networks:
       - ai-network
 
+  # ─── Observability Stack ─────────────────────────────────────────────────────
+
+  loki:
+    image: grafana/loki:3.2.0
+    container_name: loki
+    command: -config.file=/etc/loki/local-config.yaml
+    expose:
+      - "3100"
+    volumes:
+      - ./observability/loki/loki-config.yml:/etc/loki/local-config.yaml:ro
+      - loki_data:/loki
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://localhost:3100/ready || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    environment:
+      - GF_METRICS_ENABLED=true
+    networks:
+      - ai-network
+
+  promtail:
+    image: grafana/promtail:3.2.0
+    container_name: promtail
+    command: -config.file=/etc/promtail/config.yml
+    volumes:
+      - promtail_positions:/var/lib/promtail   # ← positions file lives here
+      - ./observability/promtail/promtail-config.yml:/etc/promtail/config.yml
+      - /var/lib/docker/containers:/var/lib/docker/containers:ro
+      - /var/run/docker.sock:/var/run/docker.sock
+    restart: unless-stopped
+    depends_on:
+      loki:
+        condition: service_healthy
+    networks:
+      - ai-network
+
+  alertmanager:
+    image: prom/alertmanager:v0.27.0
+    container_name: alertmanager
+    command:
+      - --config.file=/etc/alertmanager/alertmanager.yml
+      - --storage.path=/alertmanager
+      - --web.external-url=http://alertmanager:9093
+    expose:
+      - "9093"
+    volumes:
+      - ./observability/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - alertmanager_data:/alertmanager
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://localhost:9093/-/healthy || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - ai-network
+
+  prometheus:
+    image: prom/prometheus:v2.54.1
+    container_name: prometheus
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=30d
+      - --storage.tsdb.retention.size=10GB
+      - --web.enable-lifecycle
+      - --web.enable-admin-api
+      - --web.console.libraries=/usr/share/prometheus/console_libraries
+      - --web.console.templates=/usr/share/prometheus/consoles
+    expose:
+      - "9090"
+    volumes:
+      - ./observability/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./observability/prometheus/rules:/etc/prometheus/rules:ro
+      - prometheus_data:/prometheus
+    restart: unless-stopped
+    depends_on:
+      alertmanager:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://localhost:9090/-/healthy || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    networks:
+      - ai-network
+
+  node-exporter:
+    image: prom/node-exporter:v1.8.2
+    container_name: node-exporter
+    command:
+      - --path.procfs=/host/proc
+      - --path.sysfs=/host/sys
+      - --path.rootfs=/rootfs
+      - --collector.filesystem.mount-points-exclude=^/(sys|proc|dev|host|etc)($$|/)
+      - --collector.disable-defaults
+      - --collector.cpu
+      - --collector.meminfo
+      - --collector.diskstats
+      - --collector.filesystem
+      - --collector.loadavg
+      - --collector.netdev
+      - --collector.stat
+      - --collector.time
+      - --collector.uname
+      - --collector.vmstat
+    expose:
+      - "9100"
+    volumes:
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - /:/rootfs:ro
+    restart: unless-stopped
+    pid: host
+    networks:
+      - ai-network
+
+  cadvisor:
+    image: gcr.io/cadvisor/cadvisor:v0.51.0
+    container_name: cadvisor
+    command:
+      - --docker_only=true
+      - --housekeeping_interval=15s
+      - --max_housekeeping_interval=30s
+      - --store_container_labels=true
+      - --whitelisted_container_labels=com.docker.compose.service,com.docker.compose.project
+    environment:
+      - DOCKER_API_VERSION=1.44
+    expose:
+      - "8080"
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker:/var/lib/docker:ro
+      - /dev/disk:/dev/disk:ro
+    restart: unless-stopped
+    privileged: true
+    devices:
+      - /dev/kmsg
+    networks:
+      - ai-network
+
+  grafana:
+    image: grafana/grafana:11.3.0
+    container_name: grafana
+    expose:
+      - "3000"
+    environment:
+      # Sub-path serving — must match nginx location /grafana/
+      GF_SERVER_ROOT_URL: "https://%(domain)s/grafana"
+      GF_SERVER_SERVE_FROM_SUB_PATH: "true"
+      # Admin credentials — override in .env for production
+      GF_SECURITY_ADMIN_USER: "${GRAFANA_ADMIN_USER:-admin}"
+      GF_SECURITY_ADMIN_PASSWORD: "${GRAFANA_ADMIN_PASSWORD:-ekamai}"
+      GF_SECURITY_DISABLE_GRAVATAR: "true"
+      GF_SECURITY_COOKIE_SECURE: "true"
+      GF_SECURITY_COOKIE_SAMESITE: "lax"
+      # Disable telemetry (air-gapped)
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_PLUGINS_ENABLE_ALPHA: "false"
+      # Performance
+      GF_DATABASE_WAL: "true"
+      GF_SERVER_ENABLE_GZIP: "true"
+      # Provisioning
+      GF_PATHS_PROVISIONING: /etc/grafana/provisioning
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    restart: unless-stopped
+    depends_on:
+      prometheus:
+        condition: service_healthy
+      loki:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://localhost:3000/api/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
   hospital-api:
     image: hospital-api:latest
     container_name: hospital-api
@@ -582,10 +771,15 @@ networks:
 
 volumes:
   postgres_data:
+  alertmanager_data:
   postgres_Hospital_data:
   mongodb_data:
     name: mongodb_data
     external: true
   voice-storage:
   output-storage:
+  loki_data:
+  prometheus_data:
+  grafana_data:
+  promtail_positions:
   redis_data:
