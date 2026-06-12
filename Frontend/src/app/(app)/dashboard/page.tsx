@@ -496,24 +496,24 @@ const createTools = (userRole: string | null, isSubadmin: boolean = false, hasHo
       },
     ]
     : []),
-  ...(hasHospitalAccess
-    ? [{
-        iconName: "MessageCircle",
-        title: "Hospital AI Chat",
-        description:
-          "Chat with hospital medical records using natural language queries.",
-        features: [
-          "Natural language to SQL",
-          "Chat with patient data",
-          "Query hospital records",
-          "AI-powered insights",
-        ],
-        path: "/hospital-chat",
-        color: "army-card border-army-olive/30",
-        tags: ["nl2sql", "hospital", "medical", "chatbot", "ai"],
-        videoSrc: "/videos/tools-cards/LLM-chat.mp4",
-      }]
-    : []),
+  // ...(hasHospitalAccess
+  //   ? [{
+  //       iconName: "MessageCircle",
+  //       title: "Hospital AI Chat",
+  //       description:
+  //         "Chat with hospital medical records using natural language queries.",
+  //       features: [
+  //         "Natural language to SQL",
+  //         "Chat with patient data",
+  //         "Query hospital records",
+  //         "AI-powered insights",
+  //       ],
+  //       path: "/slm/hospital-chat",
+  //       color: "army-card border-army-olive/30",
+  //       tags: ["nl2sql", "hospital", "medical", "chatbot", "ai"],
+  //       videoSrc: "/videos/tools-cards/LLM-chat.mp4",
+  //     }]
+  //   : []),
   ...(isHospitalAdmin
     ? [{
         iconName: "Settings",

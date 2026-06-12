@@ -1,33 +1,41 @@
-'use client';
+"use client";
 
-import React, { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
-import axios, { AxiosError } from 'axios';
-import ReactMarkdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
-import rehypeRaw from 'rehype-raw';
-import { Bot, Send, User, Plus, Copy, Check, Sparkles } from 'lucide-react';
+import React, {
+  memo,
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import axios, { AxiosError } from "axios";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
+import rehypeRaw from "rehype-raw";
+import { Bot, Send, User, Plus, Copy, Check, Sparkles } from "lucide-react";
 
-import { Button } from '@/Components/UI/Button';
-import { Textarea } from '@/Components/UI/TextArea';
-import { ScrollArea } from '@/Components/UI/scroll-area';
-import ChatLoader from '@/Components/UI/ChatLoader';
-import { toast } from '@/Hooks/useToast';
-import { cn, sessionLoggedOut } from '@/lib/utils';
-import { useRouter } from 'next/navigation';
-import { clampTextInput } from '@/lib/utilityHelpers';
+import { Button } from "@/Components/UI/Button";
+import { Textarea } from "@/Components/UI/TextArea";
+import { ScrollArea } from "@/Components/UI/scroll-area";
+import ChatLoader from "@/Components/UI/ChatLoader";
+import { toast } from "@/Hooks/useToast";
+import { cn, sessionLoggedOut } from "@/lib/utils";
+import { useRouter } from "next/navigation";
+import { clampTextInput } from "@/lib/utilityHelpers";
 import {
   slmHistory,
   slmNewChat,
   slmQuery,
   slmQueryStream,
-} from '@/lib/constants';
+} from "@/lib/constants";
 import {
   SLMMessage,
   SLMSession,
   SLMType,
   useSLMChatStore,
-} from '@/lib/stores/slmChatStore';
-import SLMHistorySidebar from '@/Components/UI/SLM/SLMHistorySidebar';
+} from "@/lib/stores/slmChatStore";
+import SLMHistorySidebar from "@/Components/UI/SLM/SLMHistorySidebar";
 
 interface SLMChatProps {
   slmType: SLMType;
@@ -40,7 +48,7 @@ interface HistoryChat {
   chat_id: string;
   title?: string;
   messages: Array<{
-    role: 'user' | 'assistant';
+    role: "user" | "assistant";
     content: string;
     ts?: string;
     meta?: Record<string, unknown>;
@@ -51,28 +59,39 @@ interface HistoryChat {
 
 const DEFAULT_SUGGESTIONS: Record<SLMType, string[]> = {
   procurement: [
-    'Draft an RFP for 50 laptops',
-    'Explain the difference between RFI and EOI',
-    'What clauses are mandatory in an SOC?',
-    'Summarise the DPP 2020 procurement categories',
+    "Draft an RFP for 50 laptops",
+    "Explain the difference between RFI and EOI",
+    "What clauses are mandatory in an SOC?",
+    "Summarise the DPP 2020 procurement categories",
   ],
-  staffcollege: ['Coming soon'],
+  staffcollege: [
+    "Explain the 'Del fwd Principle'?",
+    "What do you understand by Compo Repair Gps(crg)?",
+    "What are the 'A' services/duties?",
+    "What are the principles of MED EVAC of CAS?",
+  ],
   militarylaw: [
-    'What is an army order?',
-    'When was army law created?',
-    'What should be done if an officer is found intoxicated during duty?',
-    'What is court of enquiry?',
+    "What is an army order?",
+    "When was army law created?",
+    "What should be done if an officer is found intoxicated during duty?",
+    "What is court of enquiry?",
   ],
   asaan: [
-    'What is the name of fund created for Agniveers under Agneepath scheme?',
-    'What is the interest rate applicable to Agniveer corpus fund?',
-    'What is the form in which a nomination has to be made by the subscriber?',
-    'What is the name of package given to Agniveers under Agniveer corpus fund?'
+    "What is the name of fund created for Agniveers under Agneepath scheme?",
+    "What is the interest rate applicable to Agniveer corpus fund?",
+    "What is the form in which a nomination has to be made by the subscriber?",
+    "What is the name of package given to Agniveers under Agniveer corpus fund?",
+  ],
+  "hospital-chat": [
+    "Show admission trends for the last 6 months",
+    "What are the most common diagnoses this quarter?",
+    "Compare department-wise bed occupancy rates",
+    "List top reasons for emergency admissions",
   ],
 };
 
 const formatTime = (date: Date) =>
-  date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
 const SLM_INPUT_MAX_CHARS = 3000;
 
@@ -97,19 +116,23 @@ const AssistantMarkdown: React.FC<{ content: string }> = memo(({ content }) => {
     </div>
   );
 });
-AssistantMarkdown.displayName = 'AssistantMarkdown';
+AssistantMarkdown.displayName = "AssistantMarkdown";
 
-const MessageBubbleImpl: React.FC<MessageBubbleProps> = ({ message, copied, onCopy }) => {
-  const content = String(message.content || '');
+const MessageBubbleImpl: React.FC<MessageBubbleProps> = ({
+  message,
+  copied,
+  onCopy,
+}) => {
+  const content = String(message.content || "");
 
   return (
     <div
       className={cn(
-        'flex gap-3 mb-6',
-        message.role === 'user' ? 'justify-end' : 'justify-start'
+        "flex gap-3 mb-6",
+        message.role === "user" ? "justify-end" : "justify-start",
       )}
     >
-      {message.role === 'assistant' && (
+      {message.role === "assistant" && (
         <div className="flex-shrink-0 w-10 h-10 rounded-full bg-gradient-to-br from-army-olive to-army-forest flex items-center justify-center shadow-md">
           <Bot size={20} className="text-white" />
         </div>
@@ -117,17 +140,17 @@ const MessageBubbleImpl: React.FC<MessageBubbleProps> = ({ message, copied, onCo
 
       <div
         className={cn(
-          'max-w-[85%] rounded-xl p-4 relative shadow-sm',
-          message.role === 'user'
-            ? 'bg-gradient-to-r from-army-olive to-army-forest text-white'
+          "max-w-[85%] rounded-xl p-4 relative shadow-sm",
+          message.role === "user"
+            ? "bg-gradient-to-r from-army-olive to-army-forest text-white"
             : message.isError
-            ? 'bg-red-50 dark:bg-red-950/30 text-red-900 dark:text-red-100 border-2 border-red-200 dark:border-red-800'
-            : 'bg-card text-card-foreground border border-border/50'
+              ? "bg-red-50 dark:bg-red-950/30 text-red-900 dark:text-red-100 border-2 border-red-200 dark:border-red-800"
+              : "bg-card text-card-foreground border border-border/50",
         )}
       >
         {message.loading && !content ? (
           <ChatLoader />
-        ) : message.role === 'assistant' ? (
+        ) : message.role === "assistant" ? (
           // Stream straight into ReactMarkdown — partial content is parsed
           // every frame. rAF coalescing (≤60 fps), useDeferredValue, and
           // React.memo keep this smooth without falling back to plain text.
@@ -141,13 +164,15 @@ const MessageBubbleImpl: React.FC<MessageBubbleProps> = ({ message, copied, onCo
         <div className="flex items-center justify-between mt-2">
           <p
             className={cn(
-              'text-xs',
-              message.role === 'user' ? 'text-white/70' : 'text-muted-foreground'
+              "text-xs",
+              message.role === "user"
+                ? "text-white/70"
+                : "text-muted-foreground",
             )}
           >
             {formatTime(message.timestamp)}
           </p>
-          {message.role === 'assistant' && !message.loading && content && (
+          {message.role === "assistant" && !message.loading && content && (
             <Button
               variant="ghost"
               size="sm"
@@ -165,7 +190,7 @@ const MessageBubbleImpl: React.FC<MessageBubbleProps> = ({ message, copied, onCo
         </div>
       </div>
 
-      {message.role === 'user' && (
+      {message.role === "user" && (
         <div className="flex-shrink-0 w-10 h-10 rounded-full bg-gradient-to-r from-slate-100 to-slate-200 dark:from-slate-700 dark:to-slate-800 flex items-center justify-center shadow-md">
           <User size={20} className="text-slate-600 dark:text-slate-300" />
         </div>
@@ -190,7 +215,7 @@ const MessageBubble = memo(MessageBubbleImpl, (a, b) => {
     m1.role === m2.role
   );
 });
-MessageBubble.displayName = 'MessageBubble';
+MessageBubble.displayName = "MessageBubble";
 
 const SLMChat: React.FC<SLMChatProps> = ({
   slmType,
@@ -211,10 +236,10 @@ const SLMChat: React.FC<SLMChatProps> = ({
   const slice = getSlice(slmType);
   const currentSession: SLMSession | null = useMemo(
     () => slice.sessions.find((s) => s.id === slice.currentSessionId) ?? null,
-    [slice.sessions, slice.currentSessionId]
+    [slice.sessions, slice.currentSessionId],
   );
 
-  const [input, setInput] = useState('');
+  const [input, setInput] = useState("");
   const [copiedId, setCopiedId] = useState<string | null>(null);
   // Tracks which chat sessions currently have an in-flight stream. Kept as a
   // ref so turning a switch on/off doesn't force a re-render by itself — we
@@ -231,25 +256,34 @@ const SLMChat: React.FC<SLMChatProps> = ({
   const getViewport = useCallback((): HTMLElement | null => {
     const root = scrollRootRef.current;
     if (!root) return null;
-    return root.querySelector<HTMLElement>('[data-radix-scroll-area-viewport]');
+    return root.querySelector<HTMLElement>("[data-radix-scroll-area-viewport]");
   }, []);
 
-  const scrollToBottom = useCallback((smooth = true) => {
-    const vp = getViewport();
-    if (vp) {
-      vp.scrollTo({ top: vp.scrollHeight, behavior: smooth ? 'smooth' : 'auto' });
-    } else {
-      messagesEndRef.current?.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'nearest' });
-    }
-  }, [getViewport]);
+  const scrollToBottom = useCallback(
+    (smooth = true) => {
+      const vp = getViewport();
+      if (vp) {
+        vp.scrollTo({
+          top: vp.scrollHeight,
+          behavior: smooth ? "smooth" : "auto",
+        });
+      } else {
+        messagesEndRef.current?.scrollIntoView({
+          behavior: smooth ? "smooth" : "auto",
+          block: "nearest",
+        });
+      }
+    },
+    [getViewport],
+  );
 
   useEffect(() => {
     if (!textareaRef.current) return;
     const el = textareaRef.current;
-    el.style.height = 'auto';
+    el.style.height = "auto";
     const maxHeight = 160;
     el.style.height = `${Math.min(el.scrollHeight, maxHeight)}px`;
-    el.style.overflowY = el.scrollHeight > maxHeight ? 'auto' : 'hidden';
+    el.style.overflowY = el.scrollHeight > maxHeight ? "auto" : "hidden";
   }, [input]);
 
   const toSessions = useCallback((chats: HistoryChat[]): SLMSession[] => {
@@ -258,13 +292,15 @@ const SLMChat: React.FC<SLMChatProps> = ({
       const messages: SLMMessage[] = (c.messages || []).map((m, idx) => ({
         id: `${c.chat_id}-${idx}`,
         role: m.role,
-        content: String(m.content || ''),
-        timestamp: m.ts ? new Date(m.ts) : new Date(created.getTime() + idx * 1000),
+        content: String(m.content || ""),
+        timestamp: m.ts
+          ? new Date(m.ts)
+          : new Date(created.getTime() + idx * 1000),
         meta: m.meta,
       }));
       return {
         id: c.chat_id,
-        title: c.title || 'New Chat',
+        title: c.title || "New Chat",
         messages,
         createdAt: created,
         updatedAt: new Date(c.updated_at),
@@ -277,7 +313,9 @@ const SLMChat: React.FC<SLMChatProps> = ({
     historyLoadedRef.current = true;
     (async () => {
       try {
-        const res = await axios.get(slmHistory(slmType), { withCredentials: true });
+        const res = await axios.get(slmHistory(slmType), {
+          withCredentials: true,
+        });
         const data = res.data as { chats: HistoryChat[] };
         const sessions = toSessions(data.chats || []);
         setSessions(slmType, sessions);
@@ -288,8 +326,9 @@ const SLMChat: React.FC<SLMChatProps> = ({
         }
         toast({
           title: `Failed to load ${slmLabel} history`,
-          description: err instanceof Error ? err.message : 'An unknown error occurred',
-          variant: 'destructive',
+          description:
+            err instanceof Error ? err.message : "An unknown error occurred",
+          variant: "destructive",
         });
       }
     })();
@@ -298,7 +337,9 @@ const SLMChat: React.FC<SLMChatProps> = ({
 
   const handleNewChat = useCallback(async () => {
     try {
-      const res = await axios.post(slmNewChat(slmType), null, { withCredentials: true });
+      const res = await axios.post(slmNewChat(slmType), null, {
+        withCredentials: true,
+      });
       const chat_id: string = res.data.chat_id;
       createSession(slmType, chat_id);
     } catch (err: unknown) {
@@ -307,9 +348,10 @@ const SLMChat: React.FC<SLMChatProps> = ({
         return;
       }
       toast({
-        title: 'Failed to start new chat',
-        description: err instanceof Error ? err.message : 'An unknown error occurred',
-        variant: 'destructive',
+        title: "Failed to start new chat",
+        description:
+          err instanceof Error ? err.message : "An unknown error occurred",
+        variant: "destructive",
       });
     }
   }, [slmType, createSession, router]);
@@ -317,7 +359,9 @@ const SLMChat: React.FC<SLMChatProps> = ({
   const ensureSession = useCallback(async (): Promise<string | null> => {
     if (slice.currentSessionId) return slice.currentSessionId;
     try {
-      const res = await axios.post(slmNewChat(slmType), null, { withCredentials: true });
+      const res = await axios.post(slmNewChat(slmType), null, {
+        withCredentials: true,
+      });
       const chat_id: string = res.data.chat_id;
       createSession(slmType, chat_id);
       return chat_id;
@@ -326,9 +370,10 @@ const SLMChat: React.FC<SLMChatProps> = ({
         sessionLoggedOut(err, toast, router);
       } else {
         toast({
-          title: 'Failed to start chat',
-          description: err instanceof Error ? err.message : 'An unknown error occurred',
-          variant: 'destructive',
+          title: "Failed to start chat",
+          description:
+            err instanceof Error ? err.message : "An unknown error occurred",
+          variant: "destructive",
         });
       }
       return null;
@@ -338,9 +383,9 @@ const SLMChat: React.FC<SLMChatProps> = ({
   const streamResponse = useCallback(
     async (sessionId: string, prompt: string, assistantMsgId: string) => {
       const res = await fetch(slmQueryStream(slmType), {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ chat_id: sessionId, prompt }),
       });
 
@@ -352,9 +397,9 @@ const SLMChat: React.FC<SLMChatProps> = ({
         const fallback = await axios.post(
           slmQuery(slmType),
           { chat_id: sessionId, prompt },
-          { withCredentials: true }
+          { withCredentials: true },
         );
-        const answer = String(fallback.data?.answer || '');
+        const answer = String(fallback.data?.answer || "");
         updateMessage(slmType, sessionId, assistantMsgId, {
           content: answer,
           loading: false,
@@ -365,15 +410,15 @@ const SLMChat: React.FC<SLMChatProps> = ({
 
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
-      let buffer = '';
-      let accumulated = '';
+      let buffer = "";
+      let accumulated = "";
       let finalMeta: Record<string, unknown> | undefined;
 
       // rAF-coalesced flush: we may receive many tokens in a single tick but
       // only push ONE React update per animation frame (~16ms). This caps the
       // re-render rate at 60 FPS regardless of how fast the server streams.
       let rafId: number | null = null;
-      let pendingContent = '';
+      let pendingContent = "";
       const flush = () => {
         rafId = null;
         updateMessage(slmType, sessionId, assistantMsgId, {
@@ -400,24 +445,25 @@ const SLMChat: React.FC<SLMChatProps> = ({
           buffer += decoder.decode(value, { stream: true });
 
           let separatorIdx;
-          while ((separatorIdx = buffer.indexOf('\n\n')) !== -1) {
+          while ((separatorIdx = buffer.indexOf("\n\n")) !== -1) {
             const rawEvent = buffer.slice(0, separatorIdx);
             buffer = buffer.slice(separatorIdx + 2);
             if (!rawEvent.trim()) continue;
 
-            const lines = rawEvent.split('\n');
-            let eventName = 'message';
+            const lines = rawEvent.split("\n");
+            let eventName = "message";
             const dataLines: string[] = [];
             for (const line of lines) {
-              if (line.startsWith('event:')) eventName = line.slice(6).trim();
-              else if (line.startsWith('data:')) dataLines.push(line.slice(5).trimStart());
+              if (line.startsWith("event:")) eventName = line.slice(6).trim();
+              else if (line.startsWith("data:"))
+                dataLines.push(line.slice(5).trimStart());
             }
-            const data = dataLines.join('\n');
+            const data = dataLines.join("\n");
             if (!data) continue;
 
             try {
               const parsed = JSON.parse(data);
-              if (eventName === 'done') {
+              if (eventName === "done") {
                 cancelFlush();
                 const finalAnswer: string = parsed.answer || accumulated;
                 finalMeta = parsed.meta;
@@ -428,10 +474,10 @@ const SLMChat: React.FC<SLMChatProps> = ({
                 });
                 accumulated = finalAnswer;
                 pendingContent = finalAnswer;
-              } else if (eventName === 'error') {
+              } else if (eventName === "error") {
                 cancelFlush();
                 updateMessage(slmType, sessionId, assistantMsgId, {
-                  content: String(parsed.error || 'An error occurred'),
+                  content: String(parsed.error || "An error occurred"),
                   loading: false,
                   isError: true,
                 });
@@ -462,7 +508,7 @@ const SLMChat: React.FC<SLMChatProps> = ({
         cancelFlush();
       }
     },
-    [slmType, updateMessage, router]
+    [slmType, updateMessage, router],
   );
 
   const sendMessage = useCallback(
@@ -477,10 +523,10 @@ const SLMChat: React.FC<SLMChatProps> = ({
       streamingIdsRef.current.add(sessionId);
       setSessionLoading(slmType, sessionId, true);
 
-      addMessage(slmType, sessionId, { role: 'user', content: text });
+      addMessage(slmType, sessionId, { role: "user", content: text });
       const assistantPlaceholder = addMessage(slmType, sessionId, {
-        role: 'assistant',
-        content: '',
+        role: "assistant",
+        content: "",
         loading: true,
       });
 
@@ -492,7 +538,8 @@ const SLMChat: React.FC<SLMChatProps> = ({
         await streamResponse(sessionId, text, assistantPlaceholder.id);
       } catch (err: unknown) {
         updateMessage(slmType, sessionId, assistantPlaceholder.id, {
-          content: err instanceof Error ? err.message : 'An unknown error occurred',
+          content:
+            err instanceof Error ? err.message : "An unknown error occurred",
           loading: false,
           isError: true,
         });
@@ -509,7 +556,7 @@ const SLMChat: React.FC<SLMChatProps> = ({
       streamResponse,
       updateMessage,
       scrollToBottom,
-    ]
+    ],
   );
 
   const handleSubmit = useCallback(
@@ -517,17 +564,21 @@ const SLMChat: React.FC<SLMChatProps> = ({
       e?.preventDefault();
       const text = input.trim();
       if (!text) {
-        toast({ title: 'Empty message', description: 'Please enter a message', variant: 'destructive' });
+        toast({
+          title: "Empty message",
+          description: "Please enter a message",
+          variant: "destructive",
+        });
         return;
       }
-      setInput('');
+      setInput("");
       await sendMessage(text);
     },
-    [input, sendMessage]
+    [input, sendMessage],
   );
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
+    if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
       handleSubmit();
     }
@@ -540,9 +591,9 @@ const SLMChat: React.FC<SLMChatProps> = ({
       setTimeout(() => setCopiedId(null), 1600);
     } catch {
       toast({
-        title: 'Copy failed',
-        description: 'Could not copy to clipboard',
-        variant: 'destructive',
+        title: "Copy failed",
+        description: "Could not copy to clipboard",
+        variant: "destructive",
       });
     }
   }, []);
@@ -562,9 +613,13 @@ const SLMChat: React.FC<SLMChatProps> = ({
                   <Sparkles size={16} className="text-white" />
                 </div>
                 <div className="min-w-0">
-                  <h2 className="text-sm font-bold truncate leading-tight">{slmLabel}</h2>
+                  <h2 className="text-sm font-bold truncate leading-tight">
+                    {slmLabel}
+                  </h2>
                   {description && (
-                    <p className="text-xs text-muted-foreground truncate leading-tight">{description}</p>
+                    <p className="text-xs text-muted-foreground truncate leading-tight">
+                      {description}
+                    </p>
                   )}
                 </div>
               </div>
@@ -579,7 +634,10 @@ const SLMChat: React.FC<SLMChatProps> = ({
             </div>
 
             {/* Messages */}
-            <ScrollArea ref={scrollRootRef} className="flex-1 p-4 overflow-y-auto custom-scrollbar">
+            <ScrollArea
+              ref={scrollRootRef}
+              className="flex-1 p-4 overflow-y-auto custom-scrollbar"
+            >
               <div className="max-w-4xl mx-auto space-y-6">
                 {showWelcome ? (
                   <div className="flex flex-col items-center justify-center text-center px-4 py-12">
@@ -590,7 +648,7 @@ const SLMChat: React.FC<SLMChatProps> = ({
                       Welcome to {slmLabel}
                     </h3>
                     <p className="text-muted-foreground mb-8 max-w-md">
-                      {description ?? 'Ask a question below to get started.'}
+                      {description ?? "Ask a question below to get started."}
                     </p>
                     {activeSuggestions.length > 0 && (
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-3 max-w-3xl w-full">
@@ -632,7 +690,11 @@ const SLMChat: React.FC<SLMChatProps> = ({
                   <Textarea
                     ref={textareaRef}
                     value={input}
-                    onChange={(e) => setInput(clampTextInput(e.target.value, SLM_INPUT_MAX_CHARS))}
+                    onChange={(e) =>
+                      setInput(
+                        clampTextInput(e.target.value, SLM_INPUT_MAX_CHARS),
+                      )
+                    }
                     onKeyDown={handleKeyDown}
                     placeholder={`Ask ${slmLabel}...`}
                     rows={1}

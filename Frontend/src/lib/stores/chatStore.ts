@@ -75,11 +75,11 @@ interface ChatState {
 }
 
 const defaultModels: LLMModel[] = [
-  { id: 'llama3.1:8b', name: 'Model 1', description: 'Fastest' },
+  // { id: 'llama3.1:8b', name: 'Model 1', description: 'Fastest' },
   // { id: 'llama4:16x17b', name: 'Model 1', description: 'Reasoning' },
+  { id: 'gemma4:31b', name: 'Model 1', description: 'Multi Modal', multiModal: true },
   { id: 'gpt-oss:120b', name: 'Model 2', description: 'Deep Reasoning' },
   // { id: 'mistral:7b', name: 'mistral:7b', description: 'Faster response' },
-  { id: 'gemma4:31b', name: 'Model 3', description: 'Multi Modal', multiModal: true },
 ];
 
 const hasMessages = (session: ChatSession) => session.messages.length > 0;

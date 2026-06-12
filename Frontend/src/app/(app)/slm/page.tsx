@@ -1,11 +1,14 @@
 'use client';
 
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Bot, Lock, GraduationCap, FileText, ShieldCheck, Database } from 'lucide-react';
+import { Bot, Lock, GraduationCap, FileText, ShieldCheck, Database, HeartPulse } from 'lucide-react';
+import axios from 'axios';
 import DashboardLayout from '@/Components/Layout/DashboardLayout';
 import { Card, CardDescription, CardHeader, CardTitle } from '@/Components/UI/Card';
 import { cn } from '@/lib/utils';
 import { SLMType } from '@/lib/stores/slmChatStore';
+import { HOSPITAL_CHAT_ACCESS } from '@/lib/constants';
 
 interface SLMCard {
   type: SLMType;
@@ -21,14 +24,14 @@ const SLM_CARDS: SLMCard[] = [
     title: 'Procurement',
     description: 'Assists in navigating defence procurement workflows, policies, and documentation under DAP and related regulations.',
     icon: FileText,
-    enabled: false,
+    enabled: true,
   },
   {
     type: 'staffcollege',
     title: 'Staff College',
     description: 'Supports staff college studies with doctrinal insights, military planning concepts, and training material analysis.',
     icon: GraduationCap,
-    enabled: false,
+    enabled: true,
   },
   {
     type: 'militarylaw',
@@ -42,18 +45,43 @@ const SLM_CARDS: SLMCard[] = [
     title: 'Asaan',
     description: 'Delivers answers from ASAAN knowledge base, which digitally manages and tracks Agniveer data across recruitment, training, and service lifecycle.',
     icon: Database,
+    enabled: false,
+  },
+  {
+    type: 'hospital-chat',
+    title: 'Hospital Chat',
+    description: 'Enables natural-language querying over hospital datasets for patient trends, clinical insights, and operational reporting.',
+    icon: HeartPulse,
     enabled: true,
   },
 ];
 
 const SLMIndexPage = () => {
+  const [hasHospitalAccess, setHasHospitalAccess] = useState(false);
+
+  useEffect(() => {
+    const checkHospitalAccess = async () => {
+      try {
+        const response = await axios.get(HOSPITAL_CHAT_ACCESS, {
+          withCredentials: true,
+        });
+        setHasHospitalAccess(response.data.has_access === true);
+      } catch {
+        setHasHospitalAccess(false);
+      }
+    };
+    checkHospitalAccess();
+  }, []);
+
   return (
     <DashboardLayout
       title="Small Language Models"
       description="Specialised, domain-tuned chat assistants"
     >
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 p-2">
-        {SLM_CARDS.map((card) => {
+        {SLM_CARDS
+          .filter((card) => card.type !== 'hospital-chat' || hasHospitalAccess)
+          .map((card) => {
           const Icon = card.icon;
           const cardBody = (
             <Card
@@ -96,7 +124,7 @@ const SLMIndexPage = () => {
               {cardBody}
             </div>
           );
-        })}
+          })}
       </div>
 
       <div className="mt-4 text-xs text-muted-foreground flex items-center gap-1 px-2">

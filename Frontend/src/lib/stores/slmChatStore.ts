@@ -1,7 +1,12 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 
-export type SLMType = 'procurement' | 'staffcollege' | 'militarylaw' | 'asaan';
+export type SLMType =
+  | 'procurement'
+  | 'staffcollege'
+  | 'militarylaw'
+  | 'asaan'
+  | 'hospital-chat';
 
 export interface SLMMessage {
   id: string;
@@ -88,6 +93,7 @@ export const useSLMChatStore = create<SLMChatState>()(
         staffcollege: emptySlice(),
         militarylaw: emptySlice(),
         asaan: emptySlice(),
+        'hospital-chat': emptySlice(),
       },
       sidebarOpen: true,
 
