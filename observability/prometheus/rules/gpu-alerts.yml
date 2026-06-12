@@ -1,0 +1,77 @@
+groups:
+  - name: gpu_alerts
+    interval: 30s
+    rules:
+      - alert: GPUExporterDown
+        expr: up{job="dcgm"} == 0
+        for: 3m
+        labels:
+          severity: critical
+        annotations:
+          summary: "DCGM exporter on {{ $labels.instance }} is down"
+          description: "Prometheus cannot scrape GPU metrics from {{ $labels.instance }} for 3m. GPU host down, exporter crashed, or firewall blocked port 9400."
+
+      - alert: GPUCountUnexpected
+        expr: count(DCGM_FI_DEV_GPU_UTIL{job="dcgm"}) < 6
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Fewer than 6 H200 GPUs visible ({{ $value }} reporting)"
+          description: "Only {{ $value }} GPUs reporting (expected 6). A card may have fallen off the PCIe bus (XID 79). Check nvidia-smi and dmesg on the GPU host."
+
+      - alert: GPUTempHigh
+        expr: DCGM_FI_DEV_GPU_TEMP{job="dcgm"} > 85
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "GPU {{ $labels.gpu }} hot ({{ $value }}C)"
+          description: "GPU {{ $labels.gpu }} core temp is {{ $value }}C (>85C) for 5m. Check cooling and airflow on the H200 host."
+
+      - alert: GPUTempCritical
+        expr: DCGM_FI_DEV_GPU_TEMP{job="dcgm"} > 90
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "GPU {{ $labels.gpu }} critically hot ({{ $value }}C)"
+          description: "GPU {{ $labels.gpu }} is {{ $value }}C (>90C). Thermal throttling or emergency shutdown is imminent."
+
+      - alert: GPUMemoryHigh
+        expr: |
+          (DCGM_FI_DEV_FB_USED{job="dcgm"}
+           / (DCGM_FI_DEV_FB_USED{job="dcgm"} + DCGM_FI_DEV_FB_FREE{job="dcgm"})) * 100 > 95
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "GPU {{ $labels.gpu }} VRAM >95% ({{ $value | printf \"%.1f\" }}%)"
+          description: "GPU {{ $labels.gpu }} framebuffer is {{ $value | printf \"%.1f\" }}% full. Risk of CUDA OOM on next model load."
+
+      - alert: GPUXidError
+        expr: DCGM_FI_DEV_XID_ERRORS{job="dcgm"} != 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "GPU {{ $labels.gpu }} XID error {{ $value }}"
+          description: "GPU {{ $labels.gpu }} reported XID {{ $value }}. XID is a hardware/driver fault code — cross-reference NVIDIA's XID error table."
+
+      - alert: GPUEccDoubleBit
+        expr: increase(DCGM_FI_DEV_ECC_DBE_VOL_TOTAL{job="dcgm"}[10m]) > 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "GPU {{ $labels.gpu }} uncorrectable (DBE) ECC error"
+          description: "GPU {{ $labels.gpu }} had an uncorrectable double-bit ECC memory error in the last 10m. The card likely needs row-remap or RMA."
+
+      - alert: GPUThrottling
+        expr: DCGM_FI_DEV_CLOCK_THROTTLE_REASONS{job="dcgm"} > 0
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "GPU {{ $labels.gpu }} clock throttled for 10m"
+          description: "GPU {{ $labels.gpu }} clocks throttled (reason bitmask={{ $value }}) for 10m. Inference latency may be degraded. Check temp and power cap."

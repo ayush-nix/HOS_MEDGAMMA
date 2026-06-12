@@ -34,6 +34,19 @@ scrape_configs:
         target_label: instance
         replacement: ekam-host
 
+  # ─── GPU METRICS (DCGM Exporter on the H200 host) ────────────
+  - job_name: dcgm
+    scrape_interval: 10s
+    scrape_timeout: 8s
+    static_configs:
+      - targets: ['152.160.6.33:9400']
+        labels:
+          gpu_host: h200-node-1
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: instance
+        replacement: h200-node-1
+
   # ─── CONTAINER METRICS ────────────────────────────────────────
   - job_name: cadvisor
     static_configs:

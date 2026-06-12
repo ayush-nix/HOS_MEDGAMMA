@@ -1,0 +1,29 @@
+services:
+  dcgm-exporter:
+    image: nvcr.io/nvidia/k8s/dcgm-exporter:3.3.9-3.6.1-ubuntu22.04
+    container_name: dcgm-exporter
+    restart: unless-stopped
+
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu, utility]
+
+    # SYS_ADMIN is required for DCGM profiling (DCP) metrics — DCGM_FI_PROF_*
+    # (tensor-core active, DRAM active, NVLink/PCIe bytes). Without it those
+    # metrics silently go missing.
+    cap_add:
+      - SYS_ADMIN
+
+    command: ["-f", "/etc/dcgm-exporter/custom-counters.csv"]
+
+    volumes:
+      - ./custom-counters.csv:/etc/dcgm-exporter/custom-counters.csv:ro
+
+    # Bind only to the VDI-facing NIC so the metrics port isn't open to the whole subnet.
+    # Replace 152.160.6.33 if the GPU host IP changes.
+    ports:
+      - "152.160.6.33:9400:9400"
